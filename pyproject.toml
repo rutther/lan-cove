@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asset-team"
+version = "0.1.0"
+description = "An offline-first production asset team desk for assignments, reviews and delivery"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["Flask>=3.1.2,<4", "waitress>=3.0.2,<4"]
+
+[project.scripts]
+asset-team = "assetlibrary.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["assetlibrary*"]
+
+[tool.setuptools.package-data]
+assetlibrary = ["static/*", "demo/*"]
