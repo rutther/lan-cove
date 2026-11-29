@@ -29,7 +29,7 @@ def make_release(out, msi_python=None, makensis=None):
     staging=build/"staging"
     staging.mkdir(exist_ok=True)
     shutil.copy2(build/"app"/"AssetTeam.exe",staging/"AssetTeam.exe")
-    shutil.copy2(ROOT/"README.md",staging/"使用说明.md")
+    shutil.copy2(ROOT/"docs/release/usage.md",staging/"使用说明.md")
     shutil.copy2(ROOT/"docs/release/1.1/迁移与回退.md",staging/"storage-and-recovery.md")
     shutil.copy2(ROOT/"LICENSE",staging/"LICENSE")
     notices=staging/"third-party-licenses"
@@ -56,6 +56,7 @@ def make_release(out, msi_python=None, makensis=None):
     entries=[ROOT/x for x in ("LICENSE","README.md","pyproject.toml",".gitignore")]
     for d in ("assetlibrary","tools","tests"):entries.extend(files(ROOT/d))
     entries.extend(files(ROOT/"docs"/"release"))
+    entries.extend(files(ROOT/"docs"/"images"))
     for name in ("资产库-版本分类与AI接口.md", "界面与标识设计.md", "三维场景.md"):
         product=ROOT/"docs"/"product"/name
         if product.is_file():entries.append(product)

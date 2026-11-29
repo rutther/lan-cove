@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="204" height="42" viewBox="0 0 204 42" role="img" aria-label="下载 Windows x64 .exe">
+  <rect x=".5" y=".5" width="203" height="41" rx="7" fill="#0032ff" stroke="#6684ff"/>
+  <path d="M22 12v13m-5-5 5 5 5-5m-12 5v4h14v-4" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="41" y="26" font-family="Arial,sans-serif" font-size="16" font-weight="bold" fill="white">Windows x64</text>
+  <text x="189" y="26" text-anchor="end" font-family="Arial,sans-serif" font-size="13" fill="white">.exe</text>
+</svg>
