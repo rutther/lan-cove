@@ -15,21 +15,42 @@ def read_snapshot(path):
     db = sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True)
     try:
         db.execute("PRAGMA trusted_schema=OFF")
-        if db.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (1, 2, SCHEMA_VERSION):
             raise Problem("备份格式与当前版本不匹配。")
         if db.execute("PRAGMA quick_check").fetchone()[0]!="ok" or db.execute("PRAGMA foreign_key_check").fetchone():
             raise Problem("备份资料表校验失败。")
         actual = dict(db.execute("SELECT name,type FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"))
         tables = ("assets","versions","uses","events","members","projects","jobs","job_log","sessions","invitations","workspace_state")
         expected = dict.fromkeys(tables,"table") | dict.fromkeys(("use_assets","use_events","job_project"),"index")
+        if version >= 2:
+            from .catalog import TABLES, INDEXES
+            expected.update(dict.fromkeys(TABLES,"table"))
+            expected.update(dict.fromkeys(INDEXES,"index"))
+            # Opening older catalog backups adds these optional tables.
+            for name in ("quick_filters","folder_colors"):
+                if name not in actual:
+                    expected.pop(name)
+        if version >= 3:
+            from . import production, snapshots, storage, maintenance, handoff
+            expected.update(dict.fromkeys(production.TABLES+snapshots.TABLES+storage.TABLES+maintenance.TABLES+handoff.TABLES,"table"))
+            expected.update(dict.fromkeys(production.INDEXES+snapshots.INDEXES+handoff.INDEXES,"index"))
+        if version>=3 and "access_keys" in actual:
+            expected.update(dict.fromkeys(("access_settings","access_keys","access_branches","access_sessions","access_attempts","access_flags","owner_credentials","owner_sessions"),"table"))
+            expected["access_session_key"]="index"
+            if "access_issuer" in actual:
+                expected["access_issuer"]="table"
         if actual!=expected:
             raise Problem("资料表结构与本软件不匹配。")
-        return {r[0] for r in db.execute("SELECT digest FROM versions UNION SELECT preview FROM versions WHERE preview IS NOT NULL")}
+        digests = "SELECT digest FROM versions UNION SELECT preview FROM versions WHERE preview IS NOT NULL"
+        if version >= 2:
+            digests += " UNION SELECT digest FROM files"
+        return {r[0] for r in db.execute(digests)}
     finally:
         db.close()
 
 
-def write_snapshot(lib, target):
+def write_snapshot(lib, target, progress=None):
     with tempfile.TemporaryDirectory() as temp:
         snap = Path(temp)/"library.sqlite3"
         dest = sqlite3.connect(snap)
@@ -39,6 +60,13 @@ def write_snapshot(lib, target):
             dest.execute("PRAGMA secure_delete=ON")
             dest.execute("DELETE FROM sessions")
             dest.execute("DELETE FROM invitations")
+            if dest.execute("SELECT 1 FROM sqlite_master WHERE name='access_keys'").fetchone():
+                if dest.execute("SELECT 1 FROM sqlite_master WHERE name='access_issuer'").fetchone():
+                    dest.execute("DELETE FROM access_issuer")
+                for table in ("owner_credentials","owner_sessions","access_sessions","access_attempts","access_flags","access_branches","access_keys"):
+                    dest.execute("DELETE FROM "+table)
+            if dest.execute("SELECT 1 FROM sqlite_master WHERE name='agent_grants'").fetchone():
+                dest.execute("DELETE FROM agent_grants")
             dest.commit()
             dest.execute("PRAGMA journal_mode=DELETE")
         finally:
@@ -47,19 +75,35 @@ def write_snapshot(lib, target):
         with snap.open("rb") as db_file:
             db_digest, _ = digest_stream(db_file)
         with zipfile.ZipFile(target, "w", allowZip64=True) as archive:
-            archive.writestr("manifest.json", json.dumps({"format":FORMAT,"created":now(),"database_sha256":db_digest}))
+            description={"format":FORMAT,"created":now(),"database_sha256":db_digest}
+            with sqlite3.connect(snap) as inventory:
+                if inventory.execute("PRAGMA user_version").fetchone()[0]>=3:
+                    description["external_excluded"]=[dict(zip(("version_id","part_key","bytes","sha256"),r)) for r in
+                        inventory.execute("SELECT version_id,part_key,bytes,sha256 FROM external_members")]
+                    description["managed_objects"]=len(objects)
+            inventory.close()
+            archive.writestr("manifest.json", json.dumps(description,ensure_ascii=False))
             archive.write(snap,"library.sqlite3",compress_type=zipfile.ZIP_DEFLATED)
             for key in objects:
                 try:
                     with lib.path(key).open("rb") as src, archive.open("objects/"+key,"w",force_zip64=True) as out:
-                        actual, _ = digest_stream(src,out)
+                        if progress:
+                            import hashlib
+                            checker=hashlib.sha256()
+                            while chunk:=src.read(8*1024**2):
+                                out.write(chunk)
+                                checker.update(chunk)
+                                progress(len(chunk))
+                            actual=checker.hexdigest()
+                        else:
+                            actual, _ = digest_stream(src,out)
                 except FileNotFoundError as e:
                     raise Problem("库内有文件丢失，备份未完成。",409) from e
                 if actual!=key:
                     raise Problem("库内文件与登记的摘要不符，备份未完成。",409)
 
 
-def backup_file(lib, target):
+def backup_file(lib, target, progress=None):
     target = Path(target).resolve()
     if target.exists():
         raise Problem("备份文件已经存在，请换一个文件名。")
@@ -67,7 +111,7 @@ def backup_file(lib, target):
     fd, temp = tempfile.mkstemp(dir=target.parent)
     try:
         with os.fdopen(fd,"w+b") as out:
-            write_snapshot(lib,out)
+            write_snapshot(lib,out,progress)
             out.flush()
             os.fsync(out.fileno())
         if os.name=="nt":
@@ -103,7 +147,12 @@ def restore(archive_path, target):
             keys=read_snapshot(dbfile)
             if set(names)!={"manifest.json","library.sqlite3",*("objects/"+key for key in keys)}:
                 raise Problem("备份内的文件不齐全或包含额外条目。")
-            lib=Library(staged)
+            lib=Library(staged,restoring=True)
+            with lib.connect(write=True,maintenance=True) as db:
+                db.execute("DELETE FROM write_barrier")
+                db.execute("DELETE FROM agent_grants")
+                db.execute("UPDATE storage_roots SET location=NULL,enabled=0")
+                db.execute("UPDATE imports SET state='cancelled' WHERE state NOT IN ('committed','cancelled')")
             for key in keys:
                 dest=lib.path(key)
                 dest.parent.mkdir(exist_ok=True)
@@ -111,6 +160,16 @@ def restore(archive_path, target):
                     actual,_=digest_stream(src,out)
                 if actual!=key:
                     raise Problem("资产文件摘要不符，恢复已中止。")
+            from .library import ident
+            with lib.connect(write=True) as db:
+                db.execute("DELETE FROM sessions")
+                db.execute("DELETE FROM invitations")
+                if db.execute("SELECT 1 FROM sqlite_master WHERE name='access_issuer'").fetchone():
+                    db.execute("DELETE FROM access_issuer")
+                for table in ("owner_credentials","owner_sessions","access_sessions","access_attempts","access_flags","access_branches","access_keys"):
+                    db.execute("DELETE FROM "+table)
+                db.execute("UPDATE library_identity SET instance_id=?,name=CASE WHEN name='library' THEN ? ELSE name END",
+                           (ident(),target.name))
         if target.exists():
             raise Problem("恢复目的地已经被使用。")
         staged.rename(target)

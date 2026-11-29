@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="892.5 26.5 672 672" role="img" aria-labelledby="icon-title">
+<title id="icon-title">览库 -CO</title>
+<rect x="892.5" y="26.5" width="672" height="672" fill="#fff"/>
+<defs>
+    <circle id="round-letter" cx="0" cy="0" r="119" fill="none" stroke="#0032FF" stroke-width="72"/>
+    <clipPath id="c-openings" clipPathUnits="userSpaceOnUse">
+      <path d="M-200 -200H190.1269L37.3941 0H0V-44H-200Z M-200 200H190.1269L37.3941 0H0V44H-200Z"/>
+    </clipPath>
+  </defs>
+<g id="hyphen-CO" fill="#0032FF" transform="translate(1120 362.5)">
+    <use id="C" href="#round-letter" clip-path="url(#c-openings)"/>
+    <use id="O" href="#round-letter" x="268"/>
+    <rect id="hyphen" x="-206" y="-32" width="158" height="64"/>
+  </g>
+</svg>

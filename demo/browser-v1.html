@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f8f9f7">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; media-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'">
+  <title>资产库 · 资产管理</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="library.css">
+  <script type="module" src="library.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#library"><span class="library-mark" aria-hidden="true"><i></i><i></i><i></i></span>资产管理</a>
+    <label class="search"><span aria-hidden="true" class="magnify"></span><input id="search" type="search" aria-label="搜索资产或文件名" placeholder="搜索资产或文件名" autocomplete="off"></label>
+    <span class="local-indicator"><i aria-hidden="true"></i>本机资产库</span>
+  </header>
+  <div class="layout">
+    <aside class="sidebar" aria-label="资产组">
+      <nav id="nav" aria-label="浏览资产"></nav>
+      <div class="sidebar-bottom"><span class="disk" aria-hidden="true"></span>保存在此浏览器</div>
+    </aside>
+    <main id="workspace" aria-label="资产工作区"><p class="loading">正在打开资产库…</p></main>
+  </div>
+  <dialog id="editor" aria-labelledby="dialog-title">
+    <div class="dialog-header"><h2 id="dialog-title"></h2><button class="icon-close" type="button" data-cmd="close" aria-label="关闭对话框">×</button></div>
+    <form id="editor-form"><div id="fields"></div><p id="error" role="alert" hidden></p><div class="dialog-actions"><button type="button" data-cmd="close" class="secondary">取消</button><button id="confirm" class="primary" type="submit">保存</button></div></form>
+  </dialog>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <noscript>请启用 JavaScript 以打开资产库。</noscript>
+</body>
+</html>

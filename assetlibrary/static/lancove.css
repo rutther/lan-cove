@@ -1,0 +1,47 @@
+:root {
+  --lancove-ink: #313841;
+  --lancove-accent: #0032ff;
+}
+:root[data-scheme="dark"] {
+  --lancove-ink: #fff;
+  --lancove-accent: #6684ff;
+}
+:root[data-scheme="dark"] .lc-brand {
+  color: #fff;
+  --lancove-accent: #4084ff;
+}
+a.lc-brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font: 700 19px/1.2 "Microsoft YaHei UI",system-ui,sans-serif;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.lc-brand lancove-logo {display:block;width:6.85em;flex:none}
+.studio-header button.local-indicator[data-act="location"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 6px 10px;
+
+  font-family:inherit;font-size:13px;font-weight:600;line-height:1.5;
+  cursor: pointer;
+}
+.studio-header button.local-indicator[data-act="location"]:hover {background:var(--hover);border-color:var(--ink)}
+.studio-header button.local-indicator[data-act="location"]:focus-visible, .lc-brand:focus-visible {outline:2px solid var(--focus);outline-offset:3px}
+.studio-header button.local-indicator[data-act="location"]:active {background:var(--active)}
+@media(max-width:700px){
+  .lc-brand lancove-logo{width:6.55em}
+  a.lc-brand{font-size:17px;gap:5px}
+  .studio .studio-header:has(.search) .search{order:3;flex:1 1 120px;min-width:100px}
+  .studio-header:has(.search) button.local-indicator{order:4}
+  .studio-header:has(.search) .appearance{order:5}
+}

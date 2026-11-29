@@ -1,0 +1,202 @@
+import {renderList,showDetails} from "./access-list.js";
+import {$,escape as h} from "./common.js";
+
+let info, settings, editing;
+let messageTimer;
+const message=text=>{clearTimeout(messageTimer);$("#message").textContent=text;if(text)messageTimer=setTimeout(()=>$("#message").textContent="",6500);};
+
+async function call(path,method="GET",data){
+  const r=await fetch("/api/"+path,{method,headers:{"Content-Type":"application/json","X-Library-Request":"1"},
+    body:data===undefined?undefined:JSON.stringify(data)});
+  const result=await r.json();
+  if(!r.ok)throw Error(result.error||"请求失败");
+  return result;
+}
+function guarded(form,action,error){
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const button=form.querySelector('button.primary');
+    if(button.disabled)return;
+    button.disabled=true;error.textContent="";
+    try{await action(new FormData(form));}catch(e){error.textContent=e.message;}
+    finally{button.disabled=false;}
+  };
+}
+function draw(){
+  $("#require").checked=settings.required;
+  $("#policy-help").textContent=settings.required?"持有效密钥的访客只能查看授权范围。":
+    !settings.shared?"当前仅在本机运行。开启局域网免密浏览后，访客可浏览和下载全部素材。":
+    settings.lan_browse?"局域网访客可免密浏览和下载全部素材。需要限制目录时，请开启上方选项。":"服务当前关闭了免密浏览，访客仍需要凭证。";
+  $("#policy-summary").textContent=!settings.shared?"当前仅本机可访问。":settings.required||!settings.lan_browse?"局域网访客需要凭证。":"局域网访客可免密浏览和下载全部素材。";
+  renderList(settings.items,info);
+
+}
+async function refresh(){settings=await call("access/keys");draw();}
+$("#require").onchange=async e=>{
+  e.target.disabled=true;
+  try{await call("access/policy","POST",{required:e.target.checked});await refresh();}
+  catch(error){message(error.message);draw();}
+  finally{e.target.disabled=false;}
+};
+for(const b of document.querySelectorAll("[data-close]"))b.onclick=()=>b.closest("dialog").close();
+function branchPicker(parent=null){
+  const groups=info.folders.filter(f=>f.parent===parent);
+  if(!groups.length)return "";
+  return "<ul>"+groups.map(f=>{
+    const children=branchPicker(f.id);
+    const label='<label><input name="folder" type="checkbox" value="'+h(f.id)+'"> '+h(f.name)+'</label>';
+    return '<li>'+ (children?'<details open><summary>'+label+'</summary>'+children+'</details>':label)+'</li>';
+  }).join("")+"</ul>";
+}
+$("#branches").onchange=e=>{
+  if(!e.target.matches("input"))return;
+  for(const child of $("#branches").querySelectorAll("li input")){
+    let parent=child.closest("li").parentElement.closest("li");
+    let inherited=false;
+    while(parent){
+      if(parent.querySelector("input").checked){inherited=true;break;}
+      parent=parent.parentElement.closest("li");
+    }
+    child.disabled=inherited;
+    child.closest("label").classList.toggle("inherited",inherited);
+  }
+};
+$("#new-key").onclick=()=>{
+  $("#create").reset();$("#branches").hidden=true;$("#issue-error").textContent="";
+  $("#branches").innerHTML=branchPicker()||"暂无资产组";
+  $("#issue").showModal();
+};
+$("#create").elements.scope.onchange=e=>{$("#branches").hidden=e.target.value==="all";};
+guarded($("#create"),async f=>{
+  const all=f.get("scope")==="all";
+  const key=await call("access/keys","POST",{name:f.get("name"),duration:Number(f.get("duration")),unit:f.get("unit"),
+    can_download:f.has("download"),can_upload:f.has("upload"),can_create:f.has("create"),can_group:f.has("group"),all_folders:all,folders:all?[]:f.getAll("folder")});
+  $("#search-keys").value="";$("#filter-keys").value="全部状态";
+  $("#code-title").textContent="密钥已生成";$("#issue").close();$("#secret").value=key.code;$("#copy-key").textContent="复制密钥";$("#issued").showModal();
+  await refresh();
+},$("#issue-error"));
+$("#issued").onclose=()=>{$("#secret").value="";};
+$("#copy-key").onclick=async()=>{
+  $("#secret").select();
+  try{if(navigator.clipboard)await navigator.clipboard.writeText($("#secret").value);
+    else if(!document.execCommand("copy"))throw Error();
+    $("#copy-key").textContent="已复制";
+  }catch{$("#copy-key").textContent="已选中，请手动复制";}
+};
+let menuKey,anchor,detailKey;
+const menu=$("#key-menu");
+function updateView(){
+  const allowed=["keys","share","help"];
+  if(!$("#account-link").hidden)allowed.push("account");
+  const tab=allowed.includes(location.hash.slice(1))?location.hash.slice(1):"keys";
+  for(const panel of document.querySelectorAll("[data-view]"))panel.hidden=panel.dataset.view!==tab;
+  for(const link of document.querySelectorAll(".settings-nav a")) {
+    if(link.hash==="#"+tab)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+  }
+}
+window.addEventListener("hashchange",updateView);
+function updateList(){if(settings)renderList(settings.items,info)}
+$("#search-keys").oninput=updateList;
+$("#filter-keys").onchange=updateList;
+$("#list").onclick=e=>{
+  const row=e.target.closest("tr[data-id]");
+  if(!row)return;
+  const k=settings.items.find(item=>item.id===row.dataset.id);
+  if(e.target.closest(".key-name")){detailKey=k;showDetails(k,info);return}
+  const button=e.target.closest(".dots");
+  if(!button)return;
+  menuKey=k;anchor=button;
+  const active=!k.revoked && k.expires>Date.now()/1000;
+  const copy=menu.querySelector("[data-command=copy]");
+  copy.disabled=!active||!k.recoverable;
+  copy.textContent=!k.recoverable?"旧版密钥无法复制":"复制密钥";
+  menu.querySelector("[data-command=revoke]").hidden=!active;
+  menu.showPopover();
+  const rect=button.getBoundingClientRect();
+  menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,rect.right-menu.offsetWidth))+"px";
+  menu.style.top=(rect.bottom+menu.offsetHeight+5>innerHeight?Math.max(4,rect.top-menu.offsetHeight-4):rect.bottom+4)+"px";
+  button.setAttribute("aria-expanded","true");
+  menu.querySelector("button").focus();
+};
+menu.addEventListener("toggle",e=>{if(e.newState==="closed"&&anchor){anchor.setAttribute("aria-expanded","false");}});
+menu.onkeydown=e=>{
+  if(e.key==="Escape"){e.preventDefault();menu.hidePopover();anchor?.focus();return}
+  const buttons=[...menu.querySelectorAll("button:not(:disabled):not([hidden])")];
+  if(["ArrowDown","ArrowUp"].includes(e.key)){
+    e.preventDefault();buttons[(buttons.indexOf(document.activeElement)+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length].focus();
+  }
+};
+$("#show-code").onclick=async()=>{
+  try{
+    const {code}=await call("access/keys/"+encodeURIComponent(detailKey.id)+"/reveal","POST",{});
+    $("#code-title").textContent=detailKey.name+" · 访问密钥";
+    $("#secret").value=code;$("#copy-key").textContent="复制密钥";$("#issued").showModal();
+  }catch(err){$("#detail").close();message(err.message)}
+};
+menu.onclick=async e=>{
+  const cmd=e.target.closest("button")?.dataset.command;
+  if(!cmd)return;
+  const key=menuKey;
+  menu.hidePopover();anchor?.focus();
+  if(cmd==="view"){detailKey=key;showDetails(key,info);return}
+  if(cmd==="copy"){
+    try{
+      const {code}=await call("access/keys/"+encodeURIComponent(key.id)+"/reveal","POST",{});
+      try{
+        await navigator.clipboard.writeText(code);
+        message("已复制「"+key.name+"」的密钥");
+      }catch{
+        $("#code-title").textContent=key.name+" · 复制密钥";
+        $("#secret").value=code;$("#copy-key").textContent="复制密钥";$("#issued").showModal();
+        $("#copy-key").click();
+      }
+    }catch(err){message(err.message)}
+    return;
+  }
+  editing={id:key.id,rename:cmd==="rename"};
+  $("#edit-title").textContent=editing.rename?"修改密钥名称":"停用「"+key.name+"」？";
+  $("#edit-form").elements.name.value=key.name;$("#rename-label").hidden=!editing.rename;
+  $("#edit-note").textContent=editing.rename?"已分发的密钥继续有效。":"所有使用此密钥的浏览器将立即失去密钥权限。";
+  $("#edit-ok").textContent=editing.rename?"保存":"停用";$("#edit-error").textContent="";$("#edit").showModal();
+};
+guarded($("#edit-form"),async f=>{
+  await call("access/keys/"+editing.id,"PATCH",editing.rename?{name:f.get("name")}:{revoke:true});$("#edit").close();await refresh();
+},$("#edit-error"));
+guarded($("#login"),async f=>{await call("access/login","POST",{code:f.get("code")});location.replace("/library/");},$("#message"));
+guarded($("#remote-login"),async f=>{
+  await call("access/owner-login","POST",Object.fromEntries(f));location.replace("/library/");
+},$("#message"));
+guarded($("#credentials"),async f=>{
+  await call("access/owner","POST",Object.fromEntries(f));$("#credentials").elements.password.value="";
+  $("#owner-state").textContent="远程主账号登录已开启。";$("#disable-owner").hidden=false;
+},$("#message"));
+$("#disable-owner").onclick=async()=>{
+  try{await call("access/owner","POST",{disable:true});$("#credentials").reset();$("#disable-owner").hidden=true;
+    $("#owner-state").textContent="远程主账号登录已关闭。";}catch(e){message(e.message);}
+};
+$("#logout").onclick=async()=>{try{await call("access/logout","POST",{});location.replace("/library/");}catch(e){message(e.message);}};
+try{
+  const state=await call("info");
+  $("#logout").hidden=!state.shared||!["key","lead","member"].includes(state.actor?.role);
+  if(state.actor?.role==="lead"){
+    info=await call("v1/info");await refresh();$("#owner").hidden=false;
+    $("#version").textContent="览库 LAN-COVE · V"+info.version;
+    updateView();
+    document.addEventListener("visibilitychange",()=>{
+      if(!document.hidden && !document.querySelector("dialog[open]"))refresh().catch(e=>message(e.message));
+    });
+    setInterval(()=>{
+      if(document.hidden)return;
+      if($("#detail").open && detailKey)showDetails(detailKey,info);
+      if(!menu.matches(":popover-open") && !$("#list").contains(document.activeElement))updateList();
+    },15000);
+    if(location.hostname==="127.0.0.1"){
+      const owner=await call("access/owner");
+      $("#account-link").hidden=false;updateView();$("#credentials").elements.username.value=owner.username;
+      $("#disable-owner").hidden=!owner.username;
+      $("#owner-state").textContent=owner.username?"远程主账号登录已开启。":"可选。当前仅服务电脑可免密码管理。";
+      $("#logout").hidden=true;
+    }
+  }else $("#login-panel").hidden=false;
+}catch(e){$("#login-panel").hidden=false;message(e.message);}
+

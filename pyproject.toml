@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asset-team"
-version = "0.1.0"
-description = "An offline-first production asset team desk for assignments, reviews and delivery"
+version = "1.6.2"
+description = "A local media asset library with searchable groups, tags, immutable file versions and a REST API"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-dependencies = ["Flask>=3.1.2,<4", "waitress>=3.0.2,<4"]
+dependencies = ["Flask>=3.1.2,<4", "waitress>=3.0.2,<4", "pywin32>=312; sys_platform == 'win32'"]
 
 [project.scripts]
 asset-team = "assetlibrary.cli:main"
@@ -19,4 +19,4 @@ asset-team = "assetlibrary.cli:main"
 include = ["assetlibrary*"]
 
 [tool.setuptools.package-data]
-assetlibrary = ["static/*", "demo/*"]
+assetlibrary = ["static/*", "demo/*", "catalogui/*", "catalogui/vendor/*", "catalogui/manual/*"]

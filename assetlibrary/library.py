@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 3
 CATEGORIES = ("模型", "材质", "图像", "动画", "文档", "其他")
 RIGHTS = ("internal", "public", "unknown")
 KINDS = ("镜头", "网页", "其他")
@@ -92,7 +92,7 @@ def lookup(db, table, key):
 
 
 class Library:
-    def __init__(self, root):
+    def __init__(self, root, *, restoring=False):
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.blobs = self.root / "objects"
@@ -100,14 +100,28 @@ class Library:
         self.database = self.root / "library.sqlite3"
         with self.connect() as db:
             from .team import TEAM_TABLES
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, SCHEMA_VERSION):
-                raise Problem("资料库版本较新，请使用与它匹配的软件。")
+            from .catalog import CATALOG_SCHEMA, migrate
+            from . import production, snapshots, storage, maintenance, handoff, access_keys
             db.execute("PRAGMA journal_mode=WAL")
-            db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + TEAM_TABLES + f"\nPRAGMA user_version={SCHEMA_VERSION}; COMMIT;")
+            db.execute("BEGIN IMMEDIATE")
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, 1, 2, SCHEMA_VERSION):
+                raise Problem("资料库版本较新，请使用与它匹配的软件。")
+            if version in (1,2) and not restoring:
+                from .backup import backup_file
+                backup_file(self,self.root.parent/"AssetTeam-Rollback"/
+                            f"{self.root.name}-schema{version}-{ident()}.zip")
+            # executescript implicitly commits an existing transaction.
+            schemas=(SCHEMA,TEAM_TABLES,CATALOG_SCHEMA,production.SCHEMA,snapshots.SCHEMA,storage.SCHEMA,maintenance.SCHEMA,handoff.SCHEMA,access_keys.SCHEMA)
+            for statement in "".join(schemas).split(";"):
+                if statement.strip():
+                    db.execute(statement)
+            migrate(db)
+            production.initialize(db,version,self.root.name)
+            db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
     @contextmanager
-    def connect(self, write=False):
+    def connect(self, write=False, maintenance=False):
         db = sqlite3.connect(self.database, timeout=12, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
@@ -115,6 +129,10 @@ class Library:
             db.execute("PRAGMA trusted_schema=OFF")
             if write:
                 db.execute("BEGIN IMMEDIATE")
+                if not maintenance and db.execute("SELECT 1 FROM sqlite_master WHERE name='write_barrier'").fetchone():
+                    barrier=db.execute("SELECT target FROM write_barrier").fetchone()
+                    if barrier:
+                        raise Problem("资料库已停写。请查看迁移作业或切换到验证后的新库。",409)
             yield db
             if db.in_transaction:
                 if write and db.total_changes:
@@ -129,7 +147,21 @@ class Library:
     def path(self, digest):
         if not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest):
             raise Problem("文件摘要无效。")
-        return self.blobs / digest[:2] / digest
+        standard=self.blobs / digest[:2] / digest
+        if standard.is_file():
+            return standard
+        from .storage import mounted
+        with self.connect() as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='storage_roots'").fetchone():
+                return standard
+            for row in db.execute("SELECT * FROM storage_roots WHERE purpose='managed'"):
+                try:
+                    path=mounted(row)/"objects"/digest[:2]/digest
+                except Problem:
+                    continue
+                if path.is_file():
+                    return path
+        return standard
 
     def store(self, stream):
         fd, temp = tempfile.mkstemp(dir=self.blobs, prefix=".incoming-")
@@ -140,24 +172,47 @@ class Library:
                     raise Problem("文件是空的，请重新选择。")
                 out.flush()
                 os.fsync(out.fileno())
-            dest = self.path(digest)
-            dest.parent.mkdir(exist_ok=True)
-            # Concurrent writers to the same address have identical bytes.
-            if not dest.exists():
-                os.replace(temp, dest)
-            else:
-                with dest.open("rb") as saved:
-                    if digest_stream(saved) != (digest,size):
-                        raise Problem("库内已有文件校验失败，请从备份恢复。", 409)
+            self.publish_file(temp,digest,size)
             return digest, size
         finally:
             Path(temp).unlink(missing_ok=True)
+
+    def publish_file(self, temp, digest, size):
+        dest = self.path(digest)
+        if not dest.exists():
+            from .storage import selected, write_folder
+            with self.connect() as db:
+                root=selected(db,"managed")
+                if root:
+                    dest=write_folder(self,db,root["id"])/digest[:2]/digest
+        dest.parent.mkdir(exist_ok=True)
+        # Concurrent writers to the same address have identical bytes.
+        if dest.exists():
+            with dest.open("rb") as saved:
+                if digest_stream(saved)!=(digest,size):
+                    raise Problem("库内已有文件校验失败，请从备份恢复。",409)
+        else:
+            if os.stat(temp).st_dev==dest.parent.stat().st_dev:
+                os.replace(temp,dest)
+            else:
+                with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as staged:
+                    copied=Path(staged.name)
+                try:
+                    with open(temp,"rb") as src,copied.open("wb") as out:
+                        if digest_stream(src,out)!=(digest,size):
+                            raise Problem("跨盘复制的摘要不符。",409)
+                        out.flush();os.fsync(out.fileno())
+                    os.replace(copied,dest)
+                finally:
+                    copied.unlink(missing_ok=True)
 
     def add_asset(self, db, values):
         key = ident()
         db.execute("INSERT INTO assets VALUES(?,?,?,?,?,?)", (
             key, field(values,"name",140,required=True), choice(values,"category",CATEGORIES),
             field(values,"owner",100), field(values,"description",1500), now()))
+        from .catalog import legacy_asset
+        legacy_asset(db,key,values["category"])
         return key
 
     def add_version(self, db, asset, values, filename, blob, preview):
@@ -170,6 +225,8 @@ class Library:
         db.execute("""INSERT INTO versions(id,asset,num,filename,digest,size,preview,rights,note,created)
                   VALUES(?,?,?,?,?,?,?,?,?,?)""", (key,asset,number,filename,blob[0],blob[1],
                   preview,choice(values,"rights",RIGHTS),field(values,"note",1500),now()))
+        from .catalog import legacy_version
+        legacy_version(db,asset,key,filename,blob)
         return key
 
     def review(self, db, key, values):

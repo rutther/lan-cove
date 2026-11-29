@@ -18,7 +18,7 @@ def call(*args):
 def files(path):
     return sorted(f for f in path.rglob("*") if f.is_file() and "__pycache__" not in f.parts and f.suffix!=".pyc")
 
-def make_release(out):
+def make_release(out, msi_python=None, makensis=None):
     out.mkdir(parents=True,exist_ok=True)
     build=ROOT/"build"/"windows"
     build.mkdir(parents=True,exist_ok=True)
@@ -30,16 +30,20 @@ def make_release(out):
     staging.mkdir(exist_ok=True)
     shutil.copy2(build/"app"/"AssetTeam.exe",staging/"AssetTeam.exe")
     shutil.copy2(ROOT/"README.md",staging/"使用说明.md")
+    shutil.copy2(ROOT/"docs/release/1.1/迁移与回退.md",staging/"storage-and-recovery.md")
     shutil.copy2(ROOT/"LICENSE",staging/"LICENSE")
     notices=staging/"third-party-licenses"
     notices.mkdir(exist_ok=True)
     for source_license in (ROOT/"tools"/"licenses").glob("*.txt"):
         shutil.copy2(source_license,notices/source_license.name)
+    shutil.copy2(ROOT/"assetlibrary"/"catalogui"/"vendor"/"model-viewer.LICENSE",notices/"model-viewer-LICENSE.txt")
+    shutil.copy2(ROOT/"assetlibrary"/"catalogui"/"vendor"/"scene-three.LICENSE",notices/"three-LICENSE.txt")
+    shutil.copy2(ROOT/"assetlibrary"/"catalogui"/"vendor"/"client-zip.LICENSE",notices/"client-zip-LICENSE.txt")
     pybase=Path(sys.base_prefix)
     shutil.copy2(pybase/"LICENSE.txt",notices/"CPython-LICENSE.txt")
     for file in (pybase/"tcl").glob("*/license.terms"):
         shutil.copy2(file,notices/(file.parent.name+"-license.txt"))
-    for name in ("Flask","Werkzeug","Jinja2","MarkupSafe","itsdangerous","click","blinker","colorama","waitress","pyinstaller"):
+    for name in ("Flask","Werkzeug","Jinja2","MarkupSafe","itsdangerous","click","blinker","colorama","waitress","pyinstaller","pywin32"):
         dist=metadata.distribution(name)
         lic=[f for f in dist.files or [] if "license" in f.name.lower() or "copying" in f.name.lower()]
         if not lic:raise RuntimeError("Missing license for "+name)
@@ -51,14 +55,51 @@ def make_release(out):
     source=out/("asset-team-"+__version__+"-source.zip")
     entries=[ROOT/x for x in ("LICENSE","README.md","pyproject.toml",".gitignore")]
     for d in ("assetlibrary","tools","tests"):entries.extend(files(ROOT/d))
+    entries.extend(files(ROOT/"docs"/"release"))
+    for name in ("资产库-版本分类与AI接口.md", "界面与标识设计.md", "三维场景.md"):
+        product=ROOT/"docs"/"product"/name
+        if product.is_file():entries.append(product)
+    # Include the browser migration adapter and its v1 reader; project-specific media stay local.
+    legacy=ROOT/"demo"
+    if (legacy/"launch.js").is_file():
+        for name in ("index.html","review-01.html","offline.html","launch.js","browser-v1.html","data.js","library.js","library.css","library-data.js","library-store.js"):
+            entries.append(legacy/name)
+        entries.extend(files(legacy/"vendor"))
     with zipfile.ZipFile(source,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for f in sorted(entries):z.write(f,"asset-team-"+__version__+"/"+f.relative_to(ROOT).as_posix())
     wheels=list(out.glob("asset_team-"+__version__+"-*.whl"))
-    summary="".join(hashlib.sha256(f.read_bytes()).hexdigest()+"  "+f.name+"\n" for f in sorted([source,binary,*wheels]))
+    frontend=out/("asset-team-"+__version__+"-web.zip")
+    ui=ROOT/"assetlibrary"/"catalogui"
+    with zipfile.ZipFile(frontend,"w",zipfile.ZIP_DEFLATED) as bundle:
+        for folder,prefix in [(ui,"library-ui"),(ROOT/"assetlibrary"/"static","static")]:
+            for f in files(folder):
+                bundle.write(f,prefix+"/"+f.relative_to(folder).as_posix())
+        for dest in ("index.html","library/index.html"):
+            bundle.write(ui/"index.html",dest)
+        bundle.write(ui/"works.html","works/index.html")
+        bundle.write(ROOT/"LICENSE","LICENSE")
+    installers=[]
+    if msi_python:
+        installer=out/("asset-team-"+__version__+"-windows-x64.msi")
+        subprocess.run([msi_python, str(ROOT/"tools"/"build_msi.py"), str(staging), str(installer), __version__,
+                        "--makensis", str(makensis or "makensis")], check=True)
+        installers.append(installer)
+        if makensis:
+            setup = out / f"LanCove-{__version__}-Windows-x64-Setup.exe"
+            subprocess.run([makensis, "/V2", "/INPUTCHARSET", "UTF8", f"/DVERSION={__version__}",
+                            f"/DMSI={installer}", f"/DSETUP={setup}",
+                            str(ROOT / "tools" / "setup.nsi")], check=True)
+            installers.append(setup)
+    summary="".join(hashlib.sha256(f.read_bytes()).hexdigest()+"  "+f.name+"\n" for f in sorted([source,binary,frontend,*wheels,*installers]))
     (out/"SHA256SUMS.txt").write_text(summary,encoding="ascii")
     print(summary)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--out",type=Path,default=ROOT/"dist")
-    make_release(p.parse_args().out.resolve())
+    p.add_argument("--msi-python", help="Windows build Python with msilib (3.10–3.12)")
+    p.add_argument("--makensis", help="Path to NSIS 3 makensis.exe to build the Windows setup wizard")
+    args=p.parse_args()
+    if args.makensis and not args.msi_python:
+        p.error("--makensis requires --msi-python")
+    make_release(args.out.resolve(),args.msi_python,args.makensis)

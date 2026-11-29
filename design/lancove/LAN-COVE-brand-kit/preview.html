@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>览库 · 字标主题预览</title>
+<link rel="icon" href="web/favicon-adaptive.svg?rev=co-2" type="image/svg+xml">
+<script defer src="web/lancove-logo.js?rev=co-2"></script>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    color-scheme: light;
+    --paper: #fff; --text: #26303a; --rule: #d3d7dc;
+    --default-ink: #313841; --default-accent: #0032FF;
+    --lancove-ink: var(--default-ink); --lancove-accent: var(--default-accent);
+  }
+  :root[data-resolved="dark"] {
+    color-scheme: dark;
+    --paper: #000; --text: #e0e4ea; --rule: #373c44;
+    --default-ink: #B8BFC8; --default-accent: #6684FF;
+  }
+  body { margin: 0; font: 16px/1.5 "Microsoft YaHei", system-ui, sans-serif; color: var(--text); background: var(--paper); }
+  main { width: min(1100px, 100%); margin: 0 auto; padding: clamp(20px, 5vw, 64px); }
+  header, .controls, .swatch { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header { justify-content: space-between; border-bottom: 1px solid var(--rule); padding-bottom: 16px; }
+  h1 { margin: 0; font-size: 21px; font-weight: 600; }
+  select, button { padding: 7px 10px; color: inherit; font: inherit; background: var(--paper); border: 1px solid var(--rule); border-radius: 5px; }
+  .mark { display: flex; align-items: center; justify-content: center; min-height: clamp(180px, 35vw, 330px); }
+  .mark lancove-logo { width: 100%; }
+  .controls { border-top: 1px solid var(--rule); padding-top: 20px; gap: 18px 28px; }
+  .swatch { gap: 6px; }
+  input[type="color"] { width: 34px; height: 28px; padding: 0; border: 0; cursor: pointer; }
+  output { font: 14px/1.4 Consolas, monospace; }
+  button { cursor: pointer; }
+  aside { margin-top: 26px; display: flex; align-items: center; gap: 12px; }
+  aside lancove-logo { width: 52px; }
+</style>
+<main>
+  <header>
+    <h1>览库字标</h1>
+    <label>背景 <select id="theme"><option value="auto">跟随系统</option><option value="light">纯白</option><option value="dark">纯黑</option></select></label>
+  </header>
+  <div class="mark"><lancove-logo></lancove-logo></div>
+  <div class="controls">
+    <label class="swatch">LAN / VE <input type="color" id="ink" aria-label="LAN 和 VE 的颜色"><output for="ink"></output></label>
+    <label class="swatch">-CO <input type="color" id="accent" aria-label="-CO 的颜色"><output for="accent"></output></label>
+    <button type="button" id="reset">恢复主题配色</button>
+  </div>
+  <aside>网站图标 <lancove-logo variant="icon"></lancove-logo></aside>
+</main>
+<script>
+  const root = document.documentElement;
+  const theme = document.querySelector("#theme");
+  const systemDark = matchMedia("(prefers-color-scheme: dark)");
+  const pickers = document.querySelectorAll('input[type="color"]');
+
+  function applyTheme() {
+    root.dataset.resolved = theme.value === "auto" ? (systemDark.matches ? "dark" : "light") : theme.value;
+    for (const input of pickers) {
+      root.style.removeProperty("--lancove-" + input.id);
+      input.value = getComputedStyle(root).getPropertyValue("--default-" + input.id).trim();
+      input.nextElementSibling.value = input.value.toUpperCase();
+    }
+  }
+  for (const input of pickers) {
+    input.addEventListener("input", () => {
+      root.style.setProperty("--lancove-" + input.id, input.value);
+      input.nextElementSibling.value = input.value.toUpperCase();
+    });
+  }
+  theme.addEventListener("change", applyTheme);
+  systemDark.addEventListener("change", () => { if (theme.value === "auto") applyTheme(); });
+  document.querySelector("#reset").addEventListener("click", applyTheme);
+  applyTheme();
+</script>
+</html>

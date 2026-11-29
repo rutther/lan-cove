@@ -1,0 +1,66 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import ProxyHandler, build_opener
+
+from assetlibrary.desktop_service import DesktopService, check_remembered
+
+
+class DesktopSwitchTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.service = DesktopService(self.root / "desktop.json")
+        self.addCleanup(self.service.close)
+        self.client = build_opener(ProxyHandler({}))
+        self.service.activate(self.root / "original", False, "127.0.0.1", preferred_port=0)
+
+    def info(self):
+        with self.client.open(self.service.url + "api/v2/info", timeout=3) as resp:
+            return json.load(resp)
+
+    def test_preference_failure_keeps_live_library(self):
+        previous = self.info()
+        url = self.service.url
+        preferences = self.service.preferences.read_bytes()
+        with patch("assetlibrary.desktop_service.os.replace", side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                self.service.activate(self.root / "other", False, "127.0.0.1", preferred_port=0)
+        self.assertEqual(self.service.url, url)
+        self.assertEqual(self.info(), previous)
+        self.assertEqual(self.service.preferences.read_bytes(), preferences)
+
+    def test_switch_separates_libraries_and_network_access(self):
+        original = self.info()
+        old_url = self.service.url
+        self.service.activate(self.root / "other", True, "127.0.0.1", preferred_port=0, lan_browse=False)
+        self.assertNotEqual(original["library_id"], self.service.identity["library_id"])
+        self.assertEqual(check_remembered(self.root / "original", original)["name"], "original")
+        with self.assertRaises(HTTPError) as exc:
+            self.info()
+        self.assertEqual(exc.exception.code, 401)
+        with self.assertRaises(OSError):
+            self.client.open(old_url + "api/v2/info", timeout=2)
+        self.service.activate(self.root / "original", False, "127.0.0.1", preferred_port=0)
+        self.assertEqual(self.info(), original)
+
+    def test_guest_switch_keeps_url_and_does_not_issue_session(self):
+        path = self.root / "original"
+        self.service.activate(path, True, "127.0.0.1", preferred_port=0)
+        url = self.service.url
+        with self.client.open(url + "api/v1/info") as res:
+            self.assertTrue(json.load(res)["guest"])
+            self.assertIsNone(res.headers.get("Set-Cookie"))
+        self.service.activate(path, True, "127.0.0.1", lan_browse=False)
+        self.assertEqual(self.service.url, url)
+        self.assertFalse(json.loads(self.service.preferences.read_text())["lan_browse"])
+        with self.assertRaises(HTTPError) as err:
+            self.client.open(url + "api/v1/info")
+        self.assertEqual(err.exception.code, 401)
+        self.service.activate(path, True, "127.0.0.1", lan_browse=True)
+        with self.client.open(url + "api/v1/info") as res:
+            self.assertFalse(json.load(res)["can_manage"])

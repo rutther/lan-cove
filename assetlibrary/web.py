@@ -1,3 +1,4 @@
+import ipaddress
 import sqlite3
 import tempfile
 from pathlib import Path
@@ -7,13 +8,24 @@ from werkzeug.exceptions import HTTPException
 
 from . import __version__
 from .backup import write_snapshot
-from .library import CATEGORIES, Library, Problem, choice, digest_stream, field, lookup
+from .library import CATEGORIES, Library, Problem, choice, digest_stream, field, lookup, now
 from .sample import examples
-from . import team
+from . import team, access_keys
 
 FILE_LIMIT = 256 * 1024 * 1024
 PIC_LIMIT = 12 * 1024 * 1024
 REQUEST_LIMIT = FILE_LIMIT + PIC_LIMIT + 2 * 1024 * 1024
+LAN_NETWORKS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","127.0.0.0/8"))
+GUEST_READS = {"info","catalog.info","catalog.listing","catalog.item","catalog.cover",
+               "catalog.download","catalog.open_site","catalog.site_resource"}
+
+
+def lan_peer(address):
+    try:
+        peer = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return any(peer in network for network in LAN_NETWORKS)
 
 
 def image_type(header):
@@ -24,27 +36,70 @@ def image_type(header):
     return None
 
 
-def create_app(root, *, shared=False, host="127.0.0.1"):
+def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False):
     lib = Library(root)
     static = Path(__file__).parent / "static"
     app = Flask(__name__,static_folder=str(static),static_url_path="/static")
-    app.config.update(MAX_CONTENT_LENGTH=REQUEST_LIMIT,MAX_FORM_MEMORY_SIZE=1024*1024,
+    app.config.update(LAN_BROWSE=lan_browse,MAX_CONTENT_LENGTH=REQUEST_LIMIT,MAX_FORM_MEMORY_SIZE=1024*1024,
                       TRUSTED_HOSTS=["127.0.0.1","localhost",host])
     app.json.ensure_ascii = False
     app.extensions["library"] = lib
 
     @app.before_request
     def local_editor():
+        if not shared and (request.remote_addr not in ("127.0.0.1","::1") or request.host.split(":")[0] not in ("localhost","127.0.0.1")):
+            raise Problem("本机管理入口只接受服务电脑的本地连接。",403)
         if request.method not in {"GET","HEAD","OPTIONS"}:
             if request.headers.get("X-Library-Request")!="1":
                 raise Problem("写入请求需由本资料库发起。",403)
             origin=request.headers.get("Origin")
             if origin and origin != request.host_url.rstrip("/"):
                 raise Problem("页面来源与当前资料库不一致。",403)
-        if not request.path.startswith("/api/"):
+        if not request.path.startswith("/api/") or request.endpoint in ("access_login","owner_login","access_logout"):
             return
         with lib.connect() as db:
             g.actor = team.actor_from_session(db,request.cookies.get("asset_team_session")) if shared else lookup(db,"members","lead")
+            if shared:
+                on_console=access_keys.local_owner_request() and app.config.get("OWNER_PORT")==request.environ.get("SERVER_PORT")
+                if on_console or access_keys.remote_owner(db):
+                    g.actor=lookup(db,"members","lead")
+                elif g.actor and g.actor["role"]=="lead" and request.remote_addr!="127.0.0.1":
+                    g.actor=None
+            g.access=None
+            if shared and not g.actor and request.cookies.get(access_keys.COOKIE) and request.endpoint!="exchange":
+                g.access=access_keys.auth(db,request.cookies[access_keys.COOKIE])
+                if g.access is None:
+                    raise Problem("访问密钥已失效，请重新输入。",401)
+                access_keys.authorize(db,g.access)
+                g.actor={"id":g.access["id"],"role":"key","name":g.access["name"]}
+            g.grant=None
+            header=request.headers.get("Authorization","")
+            if header:
+                from .handoff import resolve_grant
+                if not header.startswith("Bearer ") or not request.path.startswith("/api/v2/"):
+                    raise Problem("代理凭据仅适用于制作接口。",403)
+                g.grant=resolve_grant(db,header[7:])
+                g.actor={"id":"agent-"+g.grant["id"],"role":"agent","name":"项目代理"}
+            elif (shared and g.actor is None and app.config["LAN_BROWSE"] and not access_keys.mandatory(db) and lan_peer(request.remote_addr)
+                  and request.endpoint != "exchange"):
+                if request.method not in ("GET","HEAD") or request.endpoint not in GUEST_READS:
+                    raise Problem("此操作需要成员邀请。",403)
+                g.actor={"id":"lan-guest","role":"guest","name":"局域网访客"}
+                args=request.view_args or {}
+                if request.endpoint=="catalog.listing" and request.args.get("trash")=="1":
+                    raise Problem("回收站需要成员权限。",403)
+                key=args.get("key")
+                if args.get("version"):
+                    key=lookup(db,"versions",args["version"])["asset"]
+                if key and not db.execute("SELECT 1 FROM media WHERE asset=? AND deleted IS NULL",(key,)).fetchone():
+                    raise Problem("找不到该素材。",404)
+            if shared and g.actor and g.actor["role"]!="lead" and request.method in ("GET","HEAD"):
+                from .handoff import member_allowed
+                args=request.view_args or {}
+                if request.endpoint=="download" or (request.endpoint or "").startswith("catalog.") and (
+                        "/versions/" in request.path or "/view/" in request.path):
+                    version=args.get("version") or args.get("key")
+                    if version:member_allowed(db,version,g.actor)
         if request.endpoint in {"info","exchange"}:
             return
         if g.actor is None:
@@ -57,13 +112,27 @@ def create_app(root, *, shared=False, host="127.0.0.1"):
     def local_headers(res):
         res.headers["X-Content-Type-Options"]="nosniff"
         res.headers["Referrer-Policy"]="no-referrer"
-        res.headers["Content-Security-Policy"]="default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        res.headers.setdefault("Content-Security-Policy","default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         if request.path.startswith("/api/") or request.path=="/":
             res.headers["Cache-Control"]="no-store"
         return res
 
     @app.errorhandler(Problem)
     def problem(err):
+        if request.path.startswith("/api/v2/"):
+            from .library import ident
+            request_id=ident()
+            code=getattr(err,"code","REQUEST_REJECTED")
+            actor=getattr(g,"actor",None)
+            if actor and request.method in ("POST","PUT","PATCH","DELETE"):
+                try:
+                    with lib.connect(write=True) as db:
+                        db.execute("INSERT INTO production_audit(actor,action,object_id,created) VALUES(?,?,?,?)",
+                                   (actor["id"],f"{request.method} {request.path} · {code}",request_id,now()))
+                except (Problem,sqlite3.Error,OSError):
+                    pass  # A read-only or unavailable library must still return its original error.
+            return jsonify(code=code,message=str(err),
+                           recoverable=True,detail=getattr(err,"detail",{}),request_id=request_id),err.status
         return jsonify(error=str(err)),err.status
 
     @app.errorhandler(HTTPException)
@@ -84,6 +153,10 @@ def create_app(root, *, shared=False, host="127.0.0.1"):
 
     @app.get("/")
     def home():
+        return send_file(Path(__file__).parent/"catalogui"/"index.html")
+
+    @app.get("/team/")
+    def previous_workspace():
         return send_file(static/"index.html")
 
     @app.get("/api/info")
@@ -117,6 +190,9 @@ def create_app(root, *, shared=False, host="127.0.0.1"):
             db.execute("UPDATE assets SET name=?,category=?,owner=?,description=? WHERE id=?",
                        (field(values,"name",140,required=True),choice(values,"category",CATEGORIES),
                         field(values,"owner",100),field(values,"description",1500),key))
+            from .catalog import reindex
+            db.execute("UPDATE media SET rev=rev+1 WHERE asset=?",(key,))
+            reindex(db,key)
         return {"id":key}
 
     def file_input(name,limit,optional=False):
@@ -166,6 +242,8 @@ def create_app(root, *, shared=False, host="127.0.0.1"):
                 team.can_submit(j,g.actor)
             if key is None:
                 key=lib.add_asset(db,data)
+            if db.execute("SELECT 1 FROM media WHERE asset=? AND kind='scene'", (key,)).fetchone():
+                raise Problem("请通过场景编辑器或素材版本接口更新场景。")
             version=lib.add_version(db,key,data,item.filename,blob,preview)
             if job:
                 team.submit(db,j,version,g.actor)
@@ -260,6 +338,11 @@ def create_app(root, *, shared=False, host="127.0.0.1"):
             out.close()
             raise
 
+    access_keys.register(app,lib,shared)
     from .team_routes import register
     register(app,lib,shared,save_upload)
+    from .catalog_routes import register_catalog
+    register_catalog(app,lib,shared)
+    from .production_routes import register as register_production
+    register_production(app,lib,shared)
     return app

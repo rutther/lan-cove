@@ -22,7 +22,7 @@ function jobThumb(j){
 async function sessionReady(page,key){
   if(page==="invite"&&key){
     const token=key; history.replaceState(null,"","#/desk");
-    try {await api("session/exchange","POST",{token});session=null;}
+    try {await api("session/exchange","POST",{token});location.replace("/library/");return false;}
     catch(e){main.innerHTML=title("邀请未生效",e.message);return false;}
   }
   if(!session){

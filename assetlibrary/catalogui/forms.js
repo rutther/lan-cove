@@ -1,0 +1,164 @@
+import {groupColors} from "./groups.js";
+import {$,api,escape as h,folderOptions,folderPath,notify,newRequestKey} from "./common.js";
+let submitAction;
+const field = (label,control) => '<label class="field"><span>'+h(label)+'</span>'+control+'</label>';
+const input = (name,value="",more="") => '<input name="'+name+'" value="'+h(value)+'" '+more+'>';
+function show(title,contents,button,action) {
+  $("#dialog-title").textContent=title;
+  $("#fields").innerHTML=contents;
+  $("#error").hidden=true;
+  $("#confirm").textContent=button;
+  $("#confirm").hidden=!action;
+  $(".dialog-actions .secondary").textContent=action?"取消":"关闭";
+  submitAction=action;
+  if (!$("#editor").open) $("#editor").showModal();
+  ($("#fields input:not([type=file]),#fields select,#fields textarea") || $("#confirm")).focus();
+}
+$("#form").addEventListener("submit",async ev=>{
+  ev.preventDefault();
+  if(!submitAction) return;
+  const btn=$("#confirm");btn.disabled=true;
+  try {await submitAction(new FormData(ev.currentTarget));$("#editor").close();}
+  catch(err){$("#error").textContent=err.message;$("#error").hidden=false;}
+  finally{btn.disabled=false;}
+});
+function fileFields(local) {
+  return '<label class="upload-zone"><b>选择素材文件</b><input name="files" type="file" multiple></label>'+
+    '<label class="field"><span>或导入整个组件目录</span><input type="file" name="directory" webkitdirectory multiple></label><p class="help">目录导入保留相对路径。网页组件可包含 HTML、脚本、样式与图像。含 index.html 的 ZIP 也可预览。</p>'+
+    (local?'<details class="field"><summary>从本机路径导入</summary>'+field("每行一个绝对文件路径",'<textarea name="paths" class="path-input" placeholder="F:\\素材\\图纸.svg"></textarea>')+
+    '<p class="help">库中保存一份副本，并记录这里提供的来源路径。</p></details>':"");
+}
+const values = (d,name) => String(d.get(name)||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+function filePayload(data,fd) {
+  const out=new FormData();
+  out.set("meta",JSON.stringify({...data,paths:values(fd,"paths")}));
+  for(const f of fd.getAll("files")) if(f.name) out.append("files",f,f.name);
+  for(const f of fd.getAll("directory")) {
+    if(f.name && f.webkitRelativePath) out.append("files",f,f.webkitRelativePath.split("/").slice(1).join("/"));
+  }
+  return out;
+}
+function tagNames(s) {
+  return [...new Set(String(s||"").split(/[,，、;\n]/).map(x=>x.trim()).filter(Boolean))];
+}
+export function assetForm(info,folder,item,done) {
+  const edit=!!item;
+  const types=Object.entries(info.types).filter(([k])=>item?.kind==="scene" ? k==="scene" : k!=="scene").map(([k,n])=>'<option value="'+k+'" '+(item?.kind===k?"selected":"")+'>'+h(n)+'</option>').join("");
+  const chips=info.tags.slice(0,14).map(t=>'<button type="button" class="tagchip" data-apply-tag="'+h(t.name)+'">'+h(t.name)+'</button>').join("");
+  show(edit?"编辑素材":"新建素材",
+    (!edit && info.can_upload!==false?fileFields(info.local):"")+
+    field("素材名称",input("name",item?.name,"required maxlength=140 placeholder=\"例如：气动执行器\""))+
+    field("资产组",'<select name="folder"'+(info.restricted_folders?" required":"")+'>'+folderOptions(info,item?.folder||folder||(info.restricted_folders?info.folders[0]?.id:null),info.restricted_folders?"选择授权目录":"未分组")+'</select>')+
+    field("类型",'<select name="kind">'+(edit?"":'<option value="">从文件识别</option>')+types+'</select>')+
+    '<details class="optional-fields"><summary>标签与说明</summary>'+field("自定义标签",input("tags",(item?.tags||[]).join("，"),'placeholder="用逗号隔开，例如：设备，主视图"'))+
+    (chips?'<div class="tag-tools">'+chips+'</div>':"")+
+    field("说明（选填）",'<textarea name="description" maxlength="1500">'+h(item?.description)+'</textarea>')+'</details>',
+    edit?"保存修改":"创建素材",async fd=>{
+      const data={name:fd.get("name"),description:fd.get("description"),tags:tagNames(fd.get("tags")),folder:fd.get("folder")||null};
+      if(fd.get("kind")) data.kind=fd.get("kind");
+      let result;
+      if(edit) result=await api("/assets/"+item.id,"PATCH",{...data,rev:item.rev});
+      else result=await api("/assets","POST",filePayload(data,fd),requestKey);
+      await done(result);
+      notify(edit?"素材已更新":"素材已创建");
+    });
+  const requestKey=newRequestKey();
+  $("#fields").querySelectorAll("[data-apply-tag]").forEach(b=>b.onclick=()=>{
+    const t=$('#fields input[name="tags"]');
+    t.value=[...new Set([...tagNames(t.value),b.dataset.applyTag])].join("，");
+  });
+  const files=$('#fields input[name="files"]');
+  const directory=$('#fields input[name="directory"]');
+  if(directory) directory.onchange=()=>{
+    const name=$('#fields input[name="name"]');
+    if(!name.value && directory.files.length) name.value=directory.files[0].webkitRelativePath.split("/")[0];
+  };
+  if(files) files.onchange=()=>{
+    const name=$('#fields input[name="name"]');
+    if(!name.value && files.files.length) name.value=files.files[0].name.replace(/\.[^.]+$/,"");
+  };
+}
+export function groupForm(info,parent,done,group=null) {
+  const key=newRequestKey();
+  const excluded=new Set();
+  if(group){
+    const visit=id=>{excluded.add(id);info.folders.filter(f=>f.parent===id).forEach(f=>visit(f.id));};
+    visit(group.id);
+  }
+  const supportsColor=info.features?.includes("folder_colors");
+  const effective=groupColors(info).get(group?.id || parent) || "#1769d5";
+  const colorControls=supportsColor?'<fieldset class="group-color-field"><legend>分组颜色</legend>'+
+    '<label><input type="checkbox" id="group-custom-color"'+(group?.color?" checked":"")+'>使用自定义色</label>'+
+    '<input type="color" aria-label="自定义分组颜色" name="color" value="'+h(group?.color||(/^#[a-f0-9]{6}$/i.test(effective)?effective:"#1769d5"))+'"'+(group?.color?"":" disabled")+'>'+
+    '<p class="help">自动区分各组。自定义色会传给下级，下级也可单独选色。</p></fieldset>':"";
+  show(group?"编辑资产组":"新建资产组",field("上级资产组",'<select name="parent"'+(info.restricted_folders?' required':'')+'>'+folderOptions({...info,folders:info.folders.filter(f=>!excluded.has(f.id))},parent||(info.restricted_folders?info.folders[0]?.id:null),info.restricted_folders?"选择授权目录":"顶层")+'</select>')+
+    field("组名称",input("name",group?.name||"","required maxlength=100 placeholder=\"例如：检测设备\""))+colorControls,group?"保存修改":"创建资产组",async fd=>{
+    const data={name:fd.get("name"),parent:fd.get("parent")||null};
+    if(group)data.previous={name:group.name,parent:group.parent};
+    if(supportsColor){
+      const color=fd.get("color");
+      if(!group || color!==(group.color??null))data.color=color;
+      if(group)data.previous.color=group.color??null;
+    }
+    const f=await api(group?"/folders/"+group.id:"/folders",group?"PATCH":"POST",data,key);
+    await done(f);notify(group?"资产组已更新":"资产组已创建");
+  });
+  if(supportsColor){
+    $("#group-custom-color").onchange=e=>{$('#fields input[name="color"]').disabled=!e.target.checked;};
+  }
+}
+export function versionForm(info,item,done) {
+  const key=newRequestKey();
+  show("上传新版本",'<p class="form-target">'+h(item.name)+' · V'+(item.number+1)+'</p>'+
+    '<p class="help">选择新版本的全部文件。旧版本的文件仍可查看和下载。</p>'+fileFields(info.local)+
+    field("版本说明（选填）",'<textarea name="note" maxlength="1500" placeholder="这次改动了什么？"></textarea>'),"保存新版本",async fd=>{
+    const a=await api("/assets/"+item.id+"/versions","POST",filePayload({rev:item.rev,note:fd.get("note")},fd),key);
+    await done(a);notify("已保存 V"+a.number);
+  });
+}
+export function decision(title,message,button,action) {
+  show(title,'<p class="form-target">'+h(message)+'</p>',button,action);
+}
+export function moveForm(info,items,done) {
+  const key=newRequestKey();
+  const heading=items.length===1?items[0].name:items.slice(0,2).map(i=>i.name).join("、")+(items.length>2?" 等 "+items.length+" 件素材":"（2 件）");
+  show("移动到资产组",'<p class="form-target">'+h(heading)+'</p>'+
+    field("目标资产组",'<select name="destination" required>'+folderOptions(info,null,"选择目标资产组",true)+'</select>'),
+    "确认移动",async fd=>{
+      const target=fd.get("destination");
+      const folder=target==="unassigned"?null:target;
+      const result=await api("/assets/move","POST",{folder,items:items.map(({id,rev})=>({id,rev}))},key);
+      await done();
+      const where=folder?folderPath(info,folder):"未分组";
+      notify(result.moved?"已将 "+result.moved+" 件素材移至「"+where+"」":"所选素材已在「"+where+"」");
+    });
+}
+export function saveFilter(params,done) {
+  const p=new URLSearchParams(params);
+  p.delete("offset");p.delete("limit");
+  show("保存常用筛选",field("筛选名称",input("name",p.get("q")||p.getAll("tag").join("、"),"required maxlength=80")),"保存筛选",async fd=>{
+    await api("/filters","POST",{name:fd.get("name"),query:p.toString()});
+    await done();notify("已保存到常用筛选");
+  });
+}
+export function locationForm(info) {
+  show("资料库位置",'<div class="pathline"><span>资料库目录</span><code>'+h(info.root||"由服务器管理")+
+    '</code></div><p class="help">素材库 V'+h(info.version)+'</p><p class="form-target"><a class="download" href="/library-ui/access.html">管理访问密钥</a></p><p class="form-target"><a class="download" href="/api/backup">备份整个资料库（ZIP）</a></p>',
+    "",null);
+}
+export function manageTags(info,done) {
+  const contents=info.tags.map(t=>'<div class="tags-edit"><input aria-label="标签名称" data-tname="'+h(t.id)+'" value="'+h(t.name)+'" maxlength="60">'+
+    '<button type="button" class="quiet" data-tsave="'+h(t.id)+'">改名</button><button type="button" class="quiet danger" data-tdel="'+h(t.id)+'">删除</button></div>').join("");
+  show("管理标签", '<p class="form-target">新标签可在新建或编辑素材时添加。</p>'+contents,"",null);
+  $("#fields").onclick=async e=>{
+    const b=e.target.closest("[data-tsave],[data-tdel]");
+    if(!b) return;
+    const id=b.dataset.tsave||b.dataset.tdel;
+    const name=$('[data-tname="'+id+'"]').value;
+    try{
+      if(b.dataset.tdel){decision("删除标签","从所有素材移除标签「"+name+"」？素材文件会保留。","删除标签",async()=>{await api("/tags/"+id,"DELETE");await done();});return;}
+      await api("/tags/"+id,"PATCH",{name});await done();$("#editor").close();notify("标签已更新");
+    }catch(err){$("#error").textContent=err.message;$("#error").hidden=false;}
+  };
+}
+$("#editor").addEventListener("close",()=>{$("#fields").onclick=null;submitAction=null;});

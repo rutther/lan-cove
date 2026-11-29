@@ -1,0 +1,56 @@
+export const $ = s => document.querySelector(s);
+export const escape = v => String(v ?? "").replace(/[&<>"']/g, x => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[x]);
+export const enc = encodeURIComponent;
+export const fmt = n => n < 1024 ? n+" B" : n < 1048576 ? (n/1024).toFixed(1)+" KB" : (n/1048576).toFixed(1)+" MB";
+export const date = s => s ? new Date(s).toLocaleDateString("zh-CN") : "";
+export async function api(path, method="GET", payload, key) {
+  const headers = {"X-Library-Request":"1"};
+  if (key) headers["Idempotency-Key"]=key;
+  let body;
+  if (payload instanceof FormData) body=payload;
+  else if (payload !== undefined) {headers["Content-Type"]="application/json";body=JSON.stringify(payload);}
+  const res=await fetch("/api/v1"+path,{method,body,headers,cache:"no-store"});
+  const value=await res.json();
+  if (!res.ok) throw Object.assign(new Error(value.error || ("请求失败 "+res.status)),{status:res.status});
+  return value;
+}
+let timeout;
+export function notify(msg) {
+  $("#notice").textContent=msg;
+  clearTimeout(timeout);
+  timeout=setTimeout(()=>$("#notice").textContent="",3300);
+}
+const folderIndexes=new WeakMap();
+export function folderTrail(info,id) {
+  let index=folderIndexes.get(info.folders);
+  if(!index) {
+    index=new Map(info.folders.map(f=>[f.id,f]));
+    folderIndexes.set(info.folders,index);
+  }
+  const path=[], seen=new Set();
+  while(id && !seen.has(id)) {
+    const f=index.get(id);
+    if(!f) break;
+    seen.add(id);path.unshift(f);id=f.parent;
+  }
+  return path;
+}
+export function folderPath(info,id) {
+  return folderTrail(info,id).map(f=>f.name).join(" / ");
+}
+export function folderOptions(info,selected,rootLabel="未分组",showUnassigned=false) {
+  const options=info.folders.map(f=>({id:f.id,path:folderPath(info,f.id)}));
+  options.sort((a,b)=>a.path.localeCompare(b.path,"zh-CN"));
+  const unassigned=showUnassigned?'<option value="unassigned"'+(selected==="unassigned"?" selected":"")+'>未分组</option>':"";
+  return '<option value="">'+escape(rootLabel)+'</option>'+unassigned+options.map(f=>
+    '<option value="'+escape(f.id)+'" '+(selected===f.id?"selected":"")+'>'+escape(f.path)+'</option>').join("");
+}
+export async function copy(value) {
+  try {await navigator.clipboard.writeText(value);notify("已复制文件路径");}
+  catch {notify("请选中路径并复制");}
+}
+
+export function newRequestKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}

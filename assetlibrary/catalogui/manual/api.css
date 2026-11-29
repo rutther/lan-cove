@@ -1,0 +1,29 @@
+.docs{--doc-width:860px;background:var(--paper);color:var(--ink);font:15px/1.64 "Inter","Microsoft YaHei UI",system-ui,sans-serif}
+.docs-header{position:sticky;top:0;z-index:5;min-height:64px;display:flex;align-items:center;gap:18px;padding:0 clamp(16px,3vw,48px);border-bottom:1px solid var(--line);background:var(--paper)}
+.doc-name{padding-left:18px;border-left:1px solid var(--line);color:var(--muted);font-weight:550}.return{margin-left:auto;font-size:14px}.return:hover,.doc-link:hover,.next a:hover{text-decoration:underline}
+.docs-layout{max-width:1500px;margin:auto;display:grid;grid-template-columns:clamp(200px,20vw,270px) minmax(0,1fr)}
+.contents{position:sticky;top:64px;height:calc(100dvh - 64px);padding:25px clamp(15px,2.5vw,40px);border-right:1px solid var(--line);overflow:auto}
+.contents h2{margin:18px 0 7px;font-size:12px;letter-spacing:.06em;color:var(--muted)}
+.contents a{display:block;padding:6px 12px;border-left:2px solid transparent;color:var(--muted);font-size:14px}
+.contents a:hover{color:var(--ink);background:var(--hover)}.contents a[aria-current=page]{border-color:var(--lancove-accent);color:var(--ink);font-weight:650;background:var(--surface)}
+#toc-toggle{display:none}.docs main{min-width:0;width:100%;max-width:calc(var(--doc-width) + 10vw);padding:clamp(30px,4vw,64px) clamp(20px,5vw,80px) 72px}
+.docs section{scroll-margin-top:90px}.docs h1{font:700 clamp(31px,3vw,46px)/1.16 "Inter","Microsoft YaHei UI",sans-serif;margin:0 0 12px;letter-spacing:-.04em}
+.docs main h2{font-size:21px;line-height:1.35;margin:30px 0 10px}.docs p{margin:12px 0;line-height:1.8}.docs .lead{color:var(--muted);font-size:16px;margin-bottom:24px}
+.docs code,.docs pre,.method,.op-path{font-family:"IBM Plex Mono",Consolas,monospace}
+.docs code{font-size:.91em;overflow-wrap:anywhere}.docs p code,.docs li code,.docs td code{background:var(--surface);border-radius:3px;padding:2px 4px}
+.base-address{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-block:1px solid var(--line);padding:13px 0}.base-address>span{font-size:13px;color:var(--muted)}.base-address button{margin-left:auto}
+.docs button{border:1px solid var(--control-border);border-radius:5px;background:var(--paper);color:var(--ink);font-size:12px;padding:4px 9px}.docs button:hover{background:var(--hover)}
+.docs figure,.operation{margin:14px 0;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.docs figcaption{display:flex;justify-content:space-between;align-items:center;min-height:39px;padding:6px 14px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
+.docs pre{padding:16px;margin:0;overflow:auto;background:var(--surface);line-height:1.6;font-size:14px;tab-size:4}.docs pre code{font-size:inherit;overflow-wrap:normal}
+.next{margin-top:28px;border-top:1px solid var(--line);padding-top:18px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px}
+.next a,.doc-link{color:var(--lancove-accent);font-weight:600}.docs li{margin:10px 0}.docs ol{padding-left:1.4em}
+.docs table{width:100%;border-collapse:collapse;margin:20px 0;font-size:14px}.docs th,.docs td{padding:12px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.docs th{background:var(--surface);font-weight:600}
+.filter-label{display:block;font-size:13px;font-weight:650;margin:22px 0 5px}#endpoint-search{width:100%;padding:9px 12px;border:1px solid var(--control-border);background:var(--paper);color:var(--ink);border-radius:5px}
+.operation summary{cursor:pointer;display:flex;gap:12px;align-items:center;padding:12px;flex-wrap:wrap}.operation summary:after{content:"＋";margin-left:auto}.operation[open] summary:after{content:"−"}.method{font-size:12px;font-weight:700;color:var(--lancove-accent);min-width:46px}
+.op-path{font-size:14px;overflow-wrap:anywhere}.op-desc{font-size:12px;color:var(--muted)}.op-body{padding:0 14px 16px;border-top:1px solid var(--line)}.op-body h3{font-size:14px;margin:14px 0 7px}.op-body ul{padding-left:18px}.op-body li{font-size:13px;margin:4px 0}.op-body pre{max-height:320px}
+@media(max-width:760px){
+.docs-header{gap:9px;padding:8px 12px;min-height:54px;flex-wrap:wrap}.doc-name{padding-left:9px;font-size:13px}.return{font-size:12px}
+.docs-layout{display:block}.contents{position:static;height:auto;border:0;border-bottom:1px solid var(--line);padding:8px 16px}.contents h2{margin-top:12px}
+#toc-toggle{display:inline-block}.js-docs #toc-toggle[aria-expanded=false]+div{display:none}.docs main{padding:26px 16px 60px}.docs h1{font-size:31px}
+}

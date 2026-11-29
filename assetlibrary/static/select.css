@@ -1,0 +1,73 @@
+/* Single-choice fields share a trigger, selection mark and menu across workspaces. */
+:root {
+  --select-tint: color-mix(in srgb, var(--action) 10%, var(--paper));
+  --select-ring: color-mix(in srgb, var(--action) 22%, transparent);
+  --select-shadow: 0 8px 24px rgb(0 0 0 / 16%), 0 1px 4px rgb(0 0 0 / 8%);
+}
+html body select:not([multiple]):not([size]) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 34px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  line-height: 1.4;
+  cursor: pointer;
+}
+html body select:not([multiple]):not([size]):hover { border-color: var(--marker); }
+html body select:not([multiple]):not([size]):focus-visible,
+html body select[data-picker-open] {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+html body select:not([multiple]):not([size]):disabled { opacity: .55; cursor: default; }
+@supports (appearance: base-select) and selector(::picker(select)) {
+  html body select:not([multiple]):not([size]), select::picker(select) { appearance: base-select; }
+  select::picker-icon {
+    content: ""; width: 7px; height: 7px; margin-inline: auto 3px;
+    border: solid var(--muted); border-width: 0 1.6px 1.6px 0;
+    rotate: 45deg; translate: 0 -2px; flex-shrink: 0;
+  }
+  select:open::picker-icon { rotate: 225deg; translate: 0 2px; }
+  html body select:open { border-color: var(--action); }
+  select::picker(select) {
+    box-sizing: border-box; min-inline-size: anchor-size(width);
+    max-inline-size: min(34rem,calc(100vw - 16px)); max-block-size: min(20rem,48dvh);
+    margin-block: 4px; padding: 4px; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 9px; box-shadow: var(--select-shadow);
+  }
+  select option { display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    min-height: 34px; padding: 6px 10px; border-radius: 5px; color: var(--ink);
+    background: var(--paper); font: inherit; line-height: 1.45; overflow-wrap: anywhere; }
+  select option::checkmark { content: none; }
+  select option:checked { background: var(--select-tint); color: var(--action); font-weight: 600; }
+  select option:checked::after { content: ""; flex: none; width: 8px; height: 4px;
+    border: solid currentColor; border-width: 0 0 1.8px 1.8px; rotate: -45deg; }
+  select option:hover, select option:focus-visible { background: var(--hover); }
+  select option:focus-visible { outline: 1px solid var(--marker); outline-offset: -1px; }
+  select option:disabled { opacity: .55; }
+}
+.lc-select-menu {
+  position: fixed; z-index: 100; inset: auto; margin: 0; padding: 4px; box-sizing: border-box;
+  overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 9px;
+  box-shadow: var(--select-shadow); background: var(--paper); color: var(--ink);
+  font: inherit; outline: 0;
+}
+.lc-select-menu [role=option] { display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; min-height: 34px; padding: 6px 10px; border-radius: 5px; cursor: pointer; overflow-wrap: anywhere; }
+.lc-select-menu [aria-selected=true] { color: var(--action); background: var(--select-tint); font-weight: 600; }
+.lc-select-menu [aria-selected=true]::after { content: ""; flex: none; width: 8px; height: 4px;
+  border: solid currentColor; border-width: 0 0 1.8px 1.8px; rotate: -45deg; }
+.lc-select-menu [data-active] { outline: 1px solid var(--marker); outline-offset: -1px; }
+.lc-select-menu [role=option]:hover { background: var(--hover); }
+.lc-select-menu [aria-disabled=true] { opacity: .55; cursor: default; }
+@media (pointer:coarse) { select option, .lc-select-menu [role=option] { min-height: 44px; } }
+
