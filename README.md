@@ -15,6 +15,14 @@
 
 <p align="center"><a href="https://github.com/rutther/lan-cove/releases/tag/v1.6.2">1.6.2 发行说明</a> · <a href="https://github.com/rutther/lan-cove/releases/download/v1.6.2/SHA256SUMS.txt">SHA-256 校验文件</a></p>
 
+## 看一版作品用了哪些文件
+
+在「树状全览」里按素材「部件引线与图形」筛选。作品《活动尺钩》的 **V003** 引用素材 **V1**，**V004** 引用素材 **V2**。展开 V2，就能看到这一版实际用到的 `graphics.css`、`graphics.js` 等文件。
+
+![作品依赖树：《活动尺钩》V003 引用「部件引线与图形」V1，V004 引用 V2，右侧已展开 V2 的五个引用文件](./docs/images/work-dependencies.png)
+
+## 按资产组浏览素材
+
 ![览库实际界面：左侧按资产组导航，右侧预览输送机模型、俯视图和动作视频](./docs/images/library-grid.png)
 
 ## 开始使用
