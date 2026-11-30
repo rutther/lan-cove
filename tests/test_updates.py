@@ -1,0 +1,113 @@
+import contextlib
+import hashlib
+import io
+import json
+import sqlite3
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from assetlibrary import updates
+from assetlibrary.web import create_app
+
+
+class UpdatesTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.updater = updates.Updater(self.home, current="1.6.2")
+        self.root = self.home / "Library"
+        self.app = create_app(self.root, updater=self.updater)
+        self.client = self.app.test_client()
+        self.headers = {"X-Library-Request":"1", "Host":"127.0.0.1"}
+
+    def test_source_and_integrity(self):
+        version = "1.7.0"
+        filename = f"lancove-{version}-linux.tar.gz"
+        content = b"dummy release bytes"
+        asset = dict(name=filename, browser_download_url=f"{updates.REPOSITORY}/releases/download/v{version}/{filename}",
+                     size=len(content), digest="sha256:"+hashlib.sha256(content).hexdigest())
+        data = dict(tag_name="v"+version, body="Changes and impact", assets=[asset])
+        with patch.object(updates,"fetch",side_effect=lambda url: io.BytesIO(json.dumps(data).encode())):
+            result = updates.release_info("linux")
+            self.assertEqual(result["version"], version)
+            asset["browser_download_url"]="https://example.com/unrelated"
+            with self.assertRaises(ValueError):
+                updates.release_info("linux")
+        with patch.object(updates,"fetch",return_value=io.BytesIO(b"x"*len(content))):
+            with self.assertRaisesRegex(ValueError,"校验失败"):
+                updates.download(result, self.home)
+
+    def test_owner_and_preferences(self):
+        post = lambda data: self.client.post("/api/updates",json=data,headers=self.headers)
+        self.assertEqual(post({"action":"auto","enabled":False}).status_code,200)
+        self.assertFalse(updates.Updater(self.home).auto)
+        self.assertEqual(self.client.post("/api/updates",json={"action":"check"}).status_code,403)
+        self.assertEqual(self.client.get("/api/updates",headers=self.headers,
+                                        environ_base={"REMOTE_ADDR":"192.168.1.2"}).status_code,403)
+        self.assertEqual(post({"action":"install","version":"9.0.0"}).status_code,409)
+        with patch.object(updates,"release_info",return_value=dict(version="1.10.0",notes="impact")):
+            post({"action":"check"})
+            for _ in range(100):
+                if self.updater.state != "checking": break
+                time.sleep(.01)
+        result = self.client.get("/api/updates",headers=self.headers).get_json()
+        self.assertEqual((result["state"], result["notes"]), ("available","impact"))
+        self.assertEqual(post({"action":"auto","enabled":True}).status_code,200)
+
+    def test_snapshot_preserves_private_records_and_objects(self):
+        with contextlib.closing(sqlite3.connect(self.root / "library.sqlite3")) as db:
+            original = list(db.iterdump())
+        (self.home / "desktop.json").write_text('{"port":18888}')
+        out = self.home / "before"
+        out.mkdir()
+        updates.snapshot(self.root,self.home,out)
+        with contextlib.closing(sqlite3.connect(out / "library.sqlite3")) as copy:
+            self.assertEqual(original, list(copy.iterdump()))
+        self.assertEqual((out / "desktop.json").read_text(), '{"port":18888}')
+
+    def test_automatic_check_requests_one_release_and_waits_for_confirmation(self):
+        checked = threading.Event()
+        def available(_):
+            checked.set()
+            return dict(version="1.7.0", notes="使用影响")
+        with patch.object(updates, "release_info", side_effect=available) as feed:
+            self.updater.schedule()
+            try:
+                self.assertTrue(checked.wait(12))
+                for _ in range(100):
+                    if self.updater.state == "available":
+                        break
+                    time.sleep(.01)
+                self.assertEqual(self.updater.state, "available")
+                self.assertEqual(feed.call_count, 1)
+                self.assertFalse((self.home / "updates").exists())
+            finally:
+                self.updater.stop.set()
+
+    def test_offline_retry_and_rejected_package_leave_service_open(self):
+        with patch.object(updates, "release_info", side_effect=OSError("offline")):
+            self.updater.check()
+            for _ in range(100):
+                if self.updater.state == "error":
+                    break
+                time.sleep(.01)
+            self.assertIn("offline", self.updater.message)
+        self.updater.base = self.home
+        self.updater.finish = lambda: self.fail("Unexpected restart")
+        self.updater.state = "available"
+        self.updater.release = dict(version="1.7.0", name="qa", url="test", digest="0"*64, size=3)
+        with patch.object(updates,"fetch", return_value=io.BytesIO(b"bad")):
+            self.updater.install("1.7.0", self.root)
+            for _ in range(100):
+                if self.updater.state == "error":
+                    break
+                time.sleep(.01)
+            self.assertIn("校验失败", self.updater.message)
+            self.assertFalse(self.updater.draining)
+            self.assertFalse((self.home / "last-update.json").exists())
+            self.assertEqual(self.client.get("/api/v1/info",headers=self.headers).status_code,200)

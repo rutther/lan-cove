@@ -36,7 +36,7 @@ def image_type(header):
     return None
 
 
-def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False):
+def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, updater=None):
     lib = Library(root)
     static = Path(__file__).parent / "static"
     app = Flask(__name__,static_folder=str(static),static_url_path="/static")
@@ -44,6 +44,33 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False):
                       TRUSTED_HOSTS=["127.0.0.1","localhost",host])
     app.json.ensure_ascii = False
     app.extensions["library"] = lib
+    if updater:
+        app.wsgi_app = updater.middleware(app.wsgi_app)
+
+    @app.route("/api/updates", methods=["GET", "POST"])
+    def software_updates():
+        if not access_keys.local_owner_request() or g.actor["role"] != "lead" or (
+            shared and request.environ.get("SERVER_PORT") != app.config.get("OWNER_PORT")
+        ):
+            raise Problem("请在服务电脑通过本机管理地址检查更新。", 403)
+        if not updater:
+            raise Problem("当前启动方式未启用更新服务。", 503)
+        if request.method == "POST":
+            data = request.get_json()
+            if not isinstance(data, dict):
+                raise Problem("更新操作无效。")
+            if data.get("action") == "check":
+                updater.check()
+            elif data.get("action") == "auto" and type(data.get("enabled")) is bool:
+                updater.set_auto(data["enabled"])
+            elif data.get("action") == "install":
+                try:
+                    updater.install(data.get("version"), lib.root)
+                except ValueError as e:
+                    raise Problem(str(e), 409) from e
+            else:
+                raise Problem("未知更新操作。")
+        return jsonify(updater.status())
 
     @app.before_request
     def local_editor():

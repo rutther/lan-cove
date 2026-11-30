@@ -9,6 +9,8 @@ Var StartupChoice
 Var DesktopBox
 Var StartupBox
 Var InstalledVersion
+Var UpdateMode
+Var WaitCount
 !define SETTINGS "Software\AssetTeam\Installer"
 Name "览库"
 OutFile "${SETUP}"
@@ -47,6 +49,12 @@ Page custom OptionsPage SaveOptions
 
 Function .onInit
     SetRegView 64
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "/UPDATE" $1
+    ${IfNot} ${Errors}
+        StrCpy $UpdateMode 1
+    ${EndIf}
     StrCpy $DesktopChoice ${BST_CHECKED}
     StrCpy $StartupChoice ${BST_UNCHECKED}
     ReadRegStr $InstalledVersion HKCU "${SETTINGS}" "Version"
@@ -139,6 +147,12 @@ Function CheckRunningCopy
     ${EndIf}
     ${If} $7 == 32
     ${OrIf} $7 == 33
+        ${If} $UpdateMode == 1
+        ${AndIf} $WaitCount < 180
+            IntOp $WaitCount $WaitCount + 1
+            Sleep 500
+            Goto retry_open
+        ${EndIf}
         MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "程序文件正在使用中。请等当前上传完成，从通知区域退出览库后点「重试」。取消可保留当前版本。" /SD IDCANCEL IDRETRY retry_open
         SetErrorLevel 32
         Abort
@@ -203,4 +217,17 @@ Section
         Abort
     ${EndIf}
     SetErrorLevel $0
+    ${If} $UpdateMode == 1
+        WriteRegStr HKCU "${SETTINGS}" "UpdateResult" "$0"
+        Exec '"$INSTDIR\AssetTeam.exe" desktop --background'
+    ${EndIf}
 SectionEnd
+
+Function .onInstFailed
+    ${If} $UpdateMode == 1
+        GetErrorLevel $0
+        WriteRegStr HKCU "${SETTINGS}" "UpdateResult" "$0"
+        IfFileExists "$INSTDIR\AssetTeam.exe" 0 +2
+        Exec '"$INSTDIR\AssetTeam.exe" desktop --background'
+    ${EndIf}
+FunctionEnd

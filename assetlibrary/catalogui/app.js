@@ -385,6 +385,25 @@ async function render(refresh=false) {
       info=data;
       $("#guest-help").hidden=!!data.can_manage;
       $("#key-management").hidden=!data.can_manage;
+      if (data.can_manage && location.hostname === "127.0.0.1" && !document.getElementById("release-notice")) {
+        const notice = document.createElement("a");
+        notice.id = "release-notice";
+        notice.href = "/library-ui/updates.html";
+        notice.hidden = true;
+        $("#key-management").before(notice);
+        const checkNotice = async () => {
+          if (document.hidden) return;
+          try {
+            const response = await fetch("/api/updates", {cache:"no-store"});
+            if (!response.ok) return;
+            const update = await response.json();
+            notice.hidden = update.state !== "available";
+            notice.textContent = "可更新 · " + update.latest;
+          } catch { notice.hidden = true; }
+        };
+        checkNotice();
+        setInterval(checkNotice, 30000);
+      }
       $("#team-workspace").hidden=true;
       document.body.classList.toggle("key-create-group",!!data.access_key && !!data.can_group);
       document.body.classList.toggle("key-no-download",data.can_download===false);

@@ -54,7 +54,8 @@ def retire(server, thread):
 
 
 class DesktopService:
-    def __init__(self, preferences):
+    def __init__(self, preferences, updater=None):
+        self.updater = updater
         self.preferences = preferences
         self.server = self.thread = self.lib = None
         self.identity = {}
@@ -90,11 +91,11 @@ class DesktopService:
                 self.lan_browse = lan_browse
             return
         try:
-            server, lib, url = make_server(path, host, preferred_port, shared, lan_browse=lan_browse)
+            server, lib, url = make_server(path, host, preferred_port, shared, lan_browse=lan_browse, updater=self.updater)
         except OSError as exc:
             if exc.errno not in (errno.EADDRINUSE, 10048, 10013) and getattr(exc, "winerror", 0) not in (10048, 10013):
                 raise
-            server, lib, url = make_server(path, host, 0, shared, lan_browse=lan_browse)
+            server, lib, url = make_server(path, host, 0, shared, lan_browse=lan_browse, updater=self.updater)
         thread = threading.Thread(target=server.run, name="Asset Team HTTP", daemon=True)
         try:
             identity = read_identity(path)

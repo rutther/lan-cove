@@ -42,7 +42,14 @@ def build(out):
         (app/"start.py").write_text(
             "import sys\nfrom pathlib import Path\n"
             "if sys.version_info < (3, 10):\n    sys.exit('LAN-COVE requires Python 3.10 or later.')\n"
-            "sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))\n"
+            "base = Path(__file__).resolve().parent\n"
+            "active = base / '.lancove-updates' / 'current'\n"
+            "if active.is_dir():\n"
+            "    import runpy\n"
+            "    sys._lancove_launcher = str(base / 'start.py')\n"
+            "    runpy.run_path(str(active.resolve() / 'start.py'), run_name='__main__')\n"
+            "    raise SystemExit(0)\n"
+            "sys.path.insert(0, str(base / 'lib'))\n"
             "from assetlibrary.cli import main\nraise SystemExit(main())\n",encoding="utf-8")
         shutil.copyfile(ROOT/"LICENSE",app/"LICENSE")
         shutil.copyfile(ROOT/"docs/release/linux.md",app/"README.md")

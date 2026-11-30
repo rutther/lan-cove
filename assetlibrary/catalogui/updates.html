@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>软件更新 · 览库</title><link rel="icon" href="/static/lancove-favicon.svg">
+<link rel="stylesheet" href="/static/lancove.css"><script src="/static/appearance.js"></script><script defer src="/static/lancove-logo.js"></script>
+<link rel="stylesheet" href="/library-ui/base.css"><link rel="stylesheet" href="/library-ui/studio.css"><link rel="stylesheet" href="/library-ui/updates.css">
+<script type="module" src="/library-ui/updates.js"></script></head>
+<body class="studio"><header class="studio-header"><a class="studio-brand lc-brand" href="/library/"><lancove-logo></lancove-logo><span>览库</span></a></header>
+<main class="update-page"><a href="/library-ui/access.html#help">‹　帮助与关于</a>
+<h1>软件更新</h1><section class="update-summary"><div><h2 id="headline">正在读取版本信息</h2><p id="installed"></p></div>
+<button class="primary" id="action" disabled>检查更新</button></section>
+<p id="status" role="status" aria-live="polite"></p>
+<p id="last-install" hidden></p>
+<section id="release" hidden><h2>更新日志</h2><div class="notes" id="notes"></div>
+<p><a href="https://github.com/rutther/lan-cove/releases" target="_blank" rel="noopener">查看历次更新及使用影响 ↗</a></p></section>
+<section class="preferences"><label><input type="checkbox" id="auto" disabled> 每天自动检查更新</label>
+<p>发现新版后提醒，安装时间由你决定。</p>
+<p>更新源　<a href="https://github.com/rutther/lan-cove/releases/latest" target="_blank" rel="noopener">GitHub · rutther/lan-cove ↗</a></p></section>
+<dialog id="confirmation" aria-labelledby="confirm-title"><h2 id="confirm-title"></h2>
+<p>进行中的传输完成后，服务将短暂停止。局域网用户稍后刷新网页即可继续使用。</p>
+<p>安装前会备份当前资料库索引和桌面设置。原始素材保留在原位置。</p>
+<div class="buttons"><button id="cancel" class="secondary" autofocus>取消</button><button id="confirm" class="primary">确认更新</button></div>
+</dialog></main></body></html>

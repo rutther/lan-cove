@@ -104,7 +104,9 @@ def run(background=False):
         win.iconphoto(True, icon)
 
     home = app_home()
-    service = DesktopService(home / "desktop.json")
+    from .updates import Updater
+    updater = Updater(home)
+    service = DesktopService(home / "desktop.json", updater)
     initial = home / "Library"
     if not (initial / "library.sqlite3").is_file() and (home / "MediaLibrary/library.sqlite3").is_file():
         initial = home / "MediaLibrary"
@@ -126,6 +128,7 @@ def run(background=False):
     draft_identity = {}
     tray = None
     busy = False
+    updater.desktop_busy = lambda: busy
     exiting = False
     commands = queue.SimpleQueue()
     restore_result = queue.SimpleQueue()
@@ -150,6 +153,10 @@ def run(background=False):
     mark = PhotoImage(master=win, file=str(artwork / "desktop-wordmark.png"))
     ttk.Label(brand, image=mark, style="Brand.TLabel").pack(side="left")
     ttk.Label(brand, text=f"版本 {__version__}", style="Footer.TLabel").pack(side="right")
+    def open_updates():
+        if service.running:
+            webbrowser.open(service.server.admin_url + "library-ui/updates.html")
+    ttk.Button(brand, text="检查更新", command=open_updates).pack(side="right", padx=10)
 
     def section(row, title, description):
         ttk.Frame(window, height=1, style="Rule.TFrame").grid(row=row, column=0, sticky="ew")
@@ -352,6 +359,9 @@ def run(background=False):
         parent = filedialog.askdirectory(title="选择恢复副本的存放目录", mustexist=True, parent=win)
         if not parent:return
         dest = Path(parent) / ("资产库-恢复-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+        if updater.state in ("installing", "restarting"):
+            messagebox.showinfo("正在更新", "更新完成后即可恢复资料库。", parent=win)
+            return
         busy = True; changed("正在还原独立副本，当前服务继续运行…")
         def worker():
             try:
@@ -363,7 +373,7 @@ def run(background=False):
 
     def commit():
         nonlocal draft_kind, draft_identity
-        if busy or not dirty():return
+        if busy or updater.state in ("installing","restarting") or not dirty():return
         host = adapter.get() if mode.get() else "127.0.0.1"
         created_here = False
         try:
@@ -391,6 +401,8 @@ def run(background=False):
 
     def close():
         nonlocal exiting
+        if updater.state == "installing":
+            show(); messagebox.showinfo("正在更新", "更新完成后服务会自动重启。", parent=win); return
         if busy:
             show(); messagebox.showinfo("正在恢复备份", "恢复完成后即可退出。", parent=win); return
         exiting = True
@@ -403,7 +415,9 @@ def run(background=False):
             close()
 
     last_health = 0.0
+    notified = None
     def pump():
+        nonlocal notified
         nonlocal busy, draft_root, draft_kind, draft_identity, last_health
         if busy and not restore_result.empty():
             dest, identity, error = restore_result.get()
@@ -418,22 +432,28 @@ def run(background=False):
             if action == OPEN:browse()
             elif action == MANAGE:show()
             elif action == COPY:copy_address()
+            elif action == CHECK:open_updates()
             elif action == EXIT:close()
         if not exiting:
             if time.monotonic() - last_health > 5:
                 last_health = time.monotonic()
+                if updater.state == "available" and tray and updater.release["version"] != notified:
+                    notified = updater.release["version"]
+                    tray.notify_update(notified)
                 if service.server and not service.running and status.get() != "服务未运行":
                     sync_status(); changed("服务意外停止。请重新选择资料库并应用。"); show()
             win.after(80, pump)
 
     if os.name == "nt":
-        from .windows_tray import Tray, OPEN, MANAGE, COPY, EXIT
+        from .windows_tray import Tray, OPEN, MANAGE, COPY, EXIT, CHECK
         tray = Tray(app_home(), artwork / "tray.ico", commands.put)
         if tray.existing:
             if not tray.activate_existing(background):
                 messagebox.showinfo("览库", "已有实例正在启动，请稍后从通知区域打开。", parent=win)
             tray.close(); win.destroy(); return
         tray.install()
+        updater.finish = lambda: commands.put(EXIT)
+        updater.schedule()
     win.protocol("WM_DELETE_WINDOW", dismiss)
     win.after(80, pump)
     if not tray or not tray.visible:show()
@@ -460,5 +480,6 @@ def run(background=False):
     try:
         win.mainloop()
     finally:
+        updater.stop.set()
         if tray:tray.close()
 

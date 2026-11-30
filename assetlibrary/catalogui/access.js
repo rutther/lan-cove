@@ -192,6 +192,10 @@ try{
     },15000);
     if(location.hostname==="127.0.0.1"){
       const owner=await call("access/owner");
+      const updates = document.createElement("a");
+      updates.href = "/library-ui/updates.html";
+      updates.textContent = "软件更新";
+      $("#version").after(updates, document.createElement("br"));
       $("#account-link").hidden=false;updateView();$("#credentials").elements.username.value=owner.username;
       $("#disable-owner").hidden=!owner.username;
       $("#owner-state").textContent=owner.username?"远程主账号登录已开启。":"可选。当前仅服务电脑可免密码管理。";

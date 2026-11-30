@@ -13,7 +13,7 @@ import winerror
 NOTIFY = wc.WM_APP + 41
 REOPEN = wc.WM_APP + 42
 UPDATE = wc.WM_APP + 43
-OPEN, MANAGE, COPY, EXIT = range(1, 5)
+OPEN, MANAGE, COPY, EXIT, CHECK = range(1, 6)
 
 
 class Tray:
@@ -98,12 +98,23 @@ class Tray:
             self.dispatch(MANAGE)
         return 0
 
+    def notify_update(self, version):
+        if self.visible:
+            try:
+                gui.Shell_NotifyIcon(gui.NIM_MODIFY, (self.hwnd, 1, gui.NIF_INFO, NOTIFY,
+                    self.icon, "览库", "点击查看更新内容并选择安装时间。", 10000,
+                    "览库 " + version + " 可更新", gui.NIIF_INFO))
+            except pywintypes.error:
+                pass
+
     def on_restart(self, *_):
         self.visible = False
         return self.try_refresh()
 
     def on_icon(self, hwnd, msg, icon_id, event):
-        if event == wc.WM_LBUTTONDBLCLK:
+        if event == wc.WM_USER + 5:  # NIN_BALLOONUSERCLICK
+            self.dispatch(CHECK)
+        elif event == wc.WM_LBUTTONDBLCLK:
             self.skip_release = True
         elif event == wc.WM_LBUTTONUP:
             if not self.skip_release:
@@ -121,6 +132,7 @@ class Tray:
                 gui.AppendMenu(menu, active, COPY, "复制访问地址")
                 gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
                 gui.AppendMenu(menu, wc.MF_STRING, MANAGE, "设置")
+                gui.AppendMenu(menu, active, CHECK, "检查更新")
                 gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
                 gui.AppendMenu(menu, wc.MF_STRING, EXIT, "退出并停止服务")
                 gui.SetMenuDefaultItem(menu, OPEN if address else MANAGE, False)

@@ -24,7 +24,7 @@ def app_home():
     return Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local"/"share"))/"asset-team"
 
 
-def make_server(root,host,port,shared,*,lan_browse=False):
+def make_server(root,host,port,shared,*,lan_browse=False,updater=None):
     try:
         ip=ipaddress.ip_address(host)
     except ValueError:
@@ -33,7 +33,7 @@ def make_server(root,host,port,shared,*,lan_browse=False):
         raise Problem("单机模式使用 127.0.0.1。团队模式请指定本机局域网地址。")
     if not 0<=port<=65535:
         raise Problem("端口须在 0 至 65535 之间。")
-    app=create_app(root,shared=shared,host=host,lan_browse=lan_browse)
+    app=create_app(root,shared=shared,host=host,lan_browse=lan_browse,updater=updater)
     options=dict(threads=6,channel_timeout=180,max_request_body_size=REQUEST_LIMIT+1048576,
                  asyncore_loop_timeout=.3,clear_untrusted_proxy_headers=True)
     if sys.platform=="win32":
@@ -69,6 +69,12 @@ def make_server(root,host,port,shared,*,lan_browse=False):
             server.task_dispatcher.shutdown()
             raise
     server.library_config = app.config
+    if updater:
+        def network_busy():
+            listeners = (server, server.console) if server.console else (server,)
+            return any(channel.request or channel.requests or channel.total_outbufs_len
+                       for listener in listeners for channel in list(listener.active_channels.values()))
+        updater.network_busy = network_busy
     return server,app.extensions["library"],f"http://{host}:{server.effective_port}/"
 
 
@@ -120,7 +126,14 @@ def main(argv=None):
             from .catalog_examples import media_examples
             media_examples(Library(args.data_dir));return 0
         shared=args.team or args.lan_browse
-        server,lib,url=make_server(args.data_dir,args.host,args.port,shared,lan_browse=args.lan_browse)
+        from .updates import Updater
+        updater = Updater(app_home())
+        server,lib,url=make_server(args.data_dir,args.host,args.port,shared,lan_browse=args.lan_browse,updater=updater)
+        if sys.platform.startswith("linux") and updater.base:
+            command = [sys.executable, "-I", str(updater.base / "start.py"), *argv,
+                       "--port", str(server.effective_port)]
+            updater.finish = lambda: os.execv(sys.executable, command)
+        updater.schedule()
         address=server.admin_url
         print(url,flush=True)
         if shared:
