@@ -265,7 +265,6 @@ $("#settings").onclick=()=>settings($("#sheet").hidden);
 document.addEventListener("pointerdown",e=>{
   if(!$("#sheet").hidden && !e.target.closest(".anchor,#lc-select-popup,#lightSheet,#lightPreview,#lighting,#placeHint,.lamp-handles"))settings(false);
 });
-let previewWasLightweight=false;
 function photoMode(on){
   if(!view)return;
   settings(false);
@@ -274,8 +273,7 @@ function photoMode(on){
   $("#photo").setAttribute("aria-pressed",String(on));
   $("#photo span").textContent=on?"退出照片模式":"照片模式";
   $("#take-photo").hidden=!on;
-  if(on){cancelDecal();previewWasLightweight=view.lightweight();if(previewWasLightweight)view.detailMode(false);}
-  else if(previewWasLightweight)view.detailMode(true);
+  if(on)cancelDecal();
   view.photo(on);view.showGrid(!on && $("#grid").checked);
   if(!on)select(chosen);
   $("#photo").focus({preventScroll:true});
@@ -346,10 +344,6 @@ function measureMode(on){
   for(const b of document.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(!measuring && b.dataset.mode===transformMode));
   $("#scale-mode").hidden=measuring || transformMode!=="scale";
   caption.textContent=measuring?"依次点击两个模型表面":"拖动空白处环绕 · 滚轮缩放";
-  if($("#detail-mode input").checked===false && !$("#detail-mode").hidden){
-    view.detailMode(!measuring);
-    $("#detail-mode input").disabled=measuring;
-  }
   view.measure(measuring?text=>caption.textContent=text:null);select(chosen);
 }
 $("#measure").onclick=()=>measureMode(!measuring);
@@ -580,7 +574,6 @@ $("#raster").onchange=async e=>{
       const missing=new Set();
       await prepared.next.populate([...instances.values()],item=>missing.add(item.id));
       if([...missing].some(id=>!unavailable.has(id)))throw Error("部分已显示的模型加载失败，已保留原视图");
-      prepared.next.detailMode(old.lightweight());
       prepared.next.lamps.resume(old.lamps.session());prepared.next.environment($("#environment").value,Number($("#envStrength").value));
       prepared.next.background($("#background").value);prepared.next.lighting(document.querySelector("[name=light]:checked").value);
       prepared.next.shadows($("#shadows").checked);prepared.next.showGrid($("#grid").checked);
@@ -686,11 +679,7 @@ async function open(){
     }
     $("#missing").hidden=!unavailable.size;
     $("#missing").textContent=unavailable.size+" 个部件未加载。其他部件仍可查看，保存时会保留原引用。";
-    if(view.lightweight()){
-      $("#detail-mode").hidden=false;
-      $("#detail-mode").onchange=e=>view.detailMode(!e.target.checked);
-    }
-    $("#shadows").checked=!view.lightweight();view.shadows($("#shadows").checked);
+    $("#shadows").checked=instances.size<150;view.shadows($("#shadows").checked);
     view.fit();select(null);
   }
   lightPanel=connectLightPanel(()=>view,()=>{
@@ -699,13 +688,10 @@ async function open(){
   },()=>{photoMode(true);$("#take-photo").click();});
   if(params.get("panel")==="lighting")lightPanel.show(true);
   if(opened){
-    let routeWasLightweight=false;
     const tour=connectTour({button:$("#tour"),viewport:document.querySelector(".viewport"),getView:()=>view,
       storageKey:sceneAsset.id+"/"+opened.id,name:sceneAsset.name,
       mode(on){
         settings(false);cancelDecal();suspendLights(on);
-        if(on){routeWasLightweight=view.lightweight();view.detailMode(false);}
-        else view.detailMode(routeWasLightweight);
         view.photo(on);view.showGrid(!on&&$("#grid").checked);
         if(!on)select(chosen);
       }});

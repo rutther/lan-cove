@@ -1,36 +1,3 @@
-// Cluster vertices only for the working preview. Keep the original mesh for detailed viewing and export.
-function reduceGeometry(geometry,T){
-  const pos=geometry.getAttribute("position"),index=geometry.index;
-  if(!pos || pos.count<2400 || geometry.groups.length || geometry.getAttribute("skinIndex"))return geometry;
-  if(!geometry.boundingBox)geometry.computeBoundingBox();
-  const bounds=geometry.boundingBox,size=bounds.getSize(new T.Vector3());
-  const divisions=18, cells=new Map(), remap=new Uint32Array(pos.count), representatives=[];
-  const cell=(n,min,span)=>Math.min(divisions-1,Math.floor((n-min)*divisions/(span||1)));
-  for(let i=0;i<pos.count;i++){
-    const x=cell(pos.getX(i),bounds.min.x,size.x),y=cell(pos.getY(i),bounds.min.y,size.y);
-    const z=cell(pos.getZ(i),bounds.min.z,size.z),key=(x*divisions+y)*divisions+z;
-    if(!cells.has(key)){cells.set(key,representatives.length);representatives.push(i);}
-    remap[i]=cells.get(key);
-  }
-  const indices=[],n=index?index.count:pos.count;
-  for(let i=0;i+2<n;i+=3){
-    const a=remap[index?index.getX(i):i],b=remap[index?index.getX(i+1):i+1],c=remap[index?index.getX(i+2):i+2];
-    if(a!==b && b!==c && a!==c)indices.push(a,b,c);
-  }
-  if(!indices.length || indices.length>n*.8)return geometry;
-  const lod=new T.BufferGeometry();
-  for(const name of ["position","uv","color"]){
-    const attr=geometry.getAttribute(name);
-    if(!attr)continue;
-    const values=new Float32Array(representatives.length*attr.itemSize);
-    for(const [j,i] of representatives.entries())
-      for(let k=0;k<attr.itemSize;k++)values[j*attr.itemSize+k]=attr.getComponent(i,k);
-    lod.setAttribute(name,new T.Float32BufferAttribute(values,attr.itemSize));
-  }
-  lod.setIndex(indices);lod.computeVertexNormals();
-  return lod;
-}
-
 export function createSceneView(host, onSelect, onTransform, fileUrl = item => "/api/v1/versions/"+encodeURIComponent(item.version)+"/files/"+item.ordinal+"?inline=1", pipeline) {
   const T=pipeline.T;
   const scene = new T.Scene();
@@ -296,23 +263,8 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     while(obj && obj.parent!==content) obj=obj.parent;
     if(obj) onSelect(obj.userData.instance);
   });
-  let batching=false, lightweight=false;
-  const originals=new Map(), proxies=new WeakMap(), reduced=new WeakMap();
-  function simplified(source){
-    if(proxies.has(source))return proxies.get(source);
-    const proxy=source.clone(true);
-    proxy.traverse(mesh=>{
-      if(!mesh.isMesh || mesh.isSkinnedMesh || mesh.morphTargetInfluences?.length || Array.isArray(mesh.material))return;
-      let geometry=mesh.geometry;
-      if(!reduced.has(geometry))reduced.set(geometry,reduceGeometry(geometry,T));
-      mesh.geometry=reduced.get(geometry);
-    });
-    proxies.set(source,proxy);
-    return proxy;
-  }
-  function representation(source){
-    return lightweight?simplified(source).clone():T.clone(source);
-  }
+  let batching=false;
+  const originals=new Map();
   const loadingMarks=new Set();
   function releaseMarks(layer){
     for(const mesh of layer.children){mesh.geometry.dispose();mesh.material.map?.dispose();mesh.material.dispose();}
@@ -424,20 +376,9 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
         for(const m of [].concat(o.material||[])){mats.add(m);for(const v of Object.values(m))if(v?.isTexture)textures.add(v);}
       });}
       collect(scene);
-      for(const src of originals.values()){collect(src);if(proxies.has(src))collect(proxies.get(src));}
+      for(const src of originals.values())collect(src);
       for(const v of [...geometries,...mats,...textures])v.dispose();
       solidFloor.dispose();shadowFloor.dispose();environment.dispose();key.shadow.dispose();renderer.dispose();if(!gpu)renderer.forceContextLoss();canvas.remove();
-    },
-    lightweight(){return lightweight;},
-    detailMode(light){
-      if(light===lightweight)return;
-      lightweight=light;
-      for(const [id,group] of byId){
-        group.remove(group.children[0]);const model=representation(originals.get(id));group.add(model);
-        const layer=group.userData.markLayer;if(layer){group.remove(layer);group.add(layer);}
-        if(key.castShadow||localShadows)group.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true;});
-      }
-      render();
     },
     shadows(enabled){
       key.castShadow=enabled;applyShadows();
@@ -448,7 +389,6 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       render();
     },
     async populate(items, failed) {
-      lightweight=items.length>=150;
       let next=0;
       const worker=async()=>{
         while(next<items.length){
@@ -477,7 +417,8 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       const obj=new T.Group();
       obj.userData.instance=item.id;
       originals.set(item.id,source);
-      obj.add(representation(source));
+      // Clone the instance hierarchy while sharing the authored geometry and materials.
+      obj.add(T.clone(source));
       if(key.castShadow||localShadows)obj.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true;});
       content.add(obj);
       byId.set(item.id,obj);

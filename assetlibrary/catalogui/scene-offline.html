@@ -13,7 +13,6 @@ async function openScene(files){
     await view.populate(manifest.instances,()=>missing++);
     if(manifest.ground)await view.setFloor(manifest.ground);
     view.fit();
-    if(view.lightweight()){const b=document.createElement("button");b.textContent="显示模型细节";b.onclick=()=>{view.detailMode(!view.lightweight());b.textContent=view.lightweight()?"显示模型细节":"切换轻量预览";};status.before(b);}
     status.textContent="已加载 "+(manifest.instances.length-missing)+" / "+manifest.instances.length+" 个部件"+(missing?"，请检查模型文件。":"");
     if(files)for(const url of files.values())URL.revokeObjectURL(url);
   }catch(e){status.textContent="无法打开场景："+e.message;}
