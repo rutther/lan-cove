@@ -13,7 +13,7 @@ from urllib.parse import parse_qsl, quote, urlencode
 
 from flask import Blueprint, g, jsonify, redirect, request, send_file, send_from_directory
 
-from . import __version__, catalog, team, access_keys
+from . import __version__, catalog, team, access_keys, scenes
 from .library import Problem, digest_stream, field, ident, lookup, now
 
 UI = Path(__file__).parent / "catalogui"
@@ -143,6 +143,10 @@ def register_catalog(app,lib,shared):
     def library_home():
         return send_file(UI/"index.html")
 
+    @app.get("/llms.txt")
+    def ingest_guide():
+        return send_file(UI/"manual"/"llms.txt",mimetype="text/plain")
+
     @app.get("/library-ui/<path:name>")
     def library_static(name):
         response=send_from_directory(UI,name)
@@ -175,13 +179,30 @@ def register_catalog(app,lib,shared):
                     for f in folders:
                         if f["parent"] not in ids:
                             f["parent"]=None
-        return {"access_key":bool(g.access),"restricted_folders":bool(g.access and not g.access["all_folders"]),
+            scene_folders = dict(db.execute(
+                "SELECT folder,count(*) FROM media WHERE kind='scene' AND deleted IS NULL GROUP BY folder"))
+            visible_ids = {f["id"] for f in folders}
+            scene_counts = {folder or "unassigned": n for folder,n in scene_folders.items()
+                            if folder in visible_ids or (folder is None and (not g.access or g.access["all_folders"]))}
+            # A key's paths start at the visible roots, after permission filtering.
+            by_id={f["id"]:f for f in folders}
+            for folder in folders:
+                parts=[]
+                seen=set()
+                current=folder
+                while current and current["id"] not in seen:
+                    seen.add(current["id"])
+                    parts.append(current["name"])
+                    current=by_id.get(current["parent"])
+                folder["path"]=parts[::-1]
+        return {"ingest_guide":"/llms.txt","ingest_summary":"系列归入资产组，每个可独立复用的条目建一件素材，运行依赖随版本保存。",
+                "access_key":bool(g.access),"restricted_folders":bool(g.access and not g.access["all_folders"]),
                 "can_download":not g.access or bool(g.access["can_download"]),
                 "can_create":g.actor["role"]=="lead" or bool(g.access and g.access["can_create"]),
                 "can_group":g.actor["role"]=="lead" or bool(g.access and g.access["can_group"]),
                 "can_upload":g.actor["role"]=="lead" or bool(g.access and g.access["can_upload"]),
                 "version":__version__,"folders":folders,"tags":tags,"types":{k:v[0] for k,v in catalog.MEDIA.items()},
-                "counts":counts,"trash":trash,"saved":saved,"root":str(lib.root) if local else None,"local":local,
+                "scene_limit":scenes.MAX_INSTANCES,"scene_counts":scene_counts,"counts":counts,"trash":trash,"saved":saved,"root":str(lib.root) if local else None,"local":local,
                 "can_manage":g.actor["role"]=="lead","member_name":g.actor["name"],"guest":g.actor["role"]=="guest",
                 "unassigned":unassigned,"features":["folder_scopes","batch_move","folder_colors"]+
                 (["dependency_tree"] if local or g.actor["role"]=="lead" else [])}
@@ -212,6 +233,14 @@ def register_catalog(app,lib,shared):
                 for version in result.get("versions",[]):
                     for entry in version["files"]:
                         entry["path"]=str(lib.path(entry["digest"]))
+        if request.endpoint in ("catalog.create","catalog.version_add"):
+            notes=[]
+            if result.get("folder") is None:
+                notes.append("素材位于「未分组」。系列条目请归入对应资产组，并向使用者提供组入口。")
+            if sum(row["name"].lower().endswith((".html",".htm")) for row in rows)>1:
+                notes.append("本版含多个网页入口。若其中有可独立复用的镜头或组件，请分别建成素材；共同组成一个工具的页面可保存在同一版。")
+            if notes:
+                result["ingest_notes"]=notes
         return jsonify(result),status
 
     @api.post("/folders")
@@ -332,7 +361,13 @@ def register_catalog(app,lib,shared):
         def apply(db):
             meta=catalog.require_live(db,key,data.get("rev"))
             validate_site(lib,rows,meta["kind"])
-            catalog.make_version(lib,db,key,rows,field(data,"note",1500))
+            version_rows = rows
+            if "scene_base" in data:
+                from .scenes import inherit_attachments
+                if meta["kind"] != "scene":
+                    raise Problem("只有场景可沿用版本附件。")
+                version_rows = inherit_attachments(db, key, rows, data)
+            catalog.make_version(lib,db,key,version_rows,field(data,"note",1500))
             return catalog.detail(lib,db,key,local)
         return write(data,rows,apply,201)
 
@@ -343,6 +378,25 @@ def register_catalog(app,lib,shared):
             catalog.restore_version(lib,db,key,version,data.get("rev"))
             return catalog.detail(lib,db,key,local)
         return write(data,[],apply,201)
+
+    @api.get("/assets/<key>/scene-usage")
+    def scene_usage(key):
+        from .scenes import scene_usage
+        team.allowed(g.actor)
+        with lib.connect() as db:
+            lookup(db,"assets",key)
+            return scene_usage(lib, db, key)
+
+    @api.get("/versions/<version>/scene-package")
+    def scene_package(version):
+        from .scene_package import plan, archive
+        with lib.connect() as db:
+            package = plan(lib, db, version, g.actor, g.access)
+        if request.args.get("check") == "1":
+            return {"models":len(package["models"])}
+        bundle = archive(package, UI)
+        return send_file(bundle, mimetype="application/zip", download_name=package["name"]+".zip",
+                         as_attachment=True,conditional=False)
 
     @api.delete("/assets/<key>")
     @api.post("/assets/<key>/restore")

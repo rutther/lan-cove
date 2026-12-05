@@ -78,7 +78,7 @@ export function assetForm(info,folder,item,done) {
     if(!name.value && files.files.length) name.value=files.files[0].name.replace(/\.[^.]+$/,"");
   };
 }
-export function groupForm(info,parent,done,group=null) {
+export function groupForm(info,parent,done,group=null,fixedParent=false) {
   const key=newRequestKey();
   const excluded=new Set();
   if(group){
@@ -91,9 +91,11 @@ export function groupForm(info,parent,done,group=null) {
     '<label><input type="checkbox" id="group-custom-color"'+(group?.color?" checked":"")+'>使用自定义色</label>'+
     '<input type="color" aria-label="自定义分组颜色" name="color" value="'+h(group?.color||(/^#[a-f0-9]{6}$/i.test(effective)?effective:"#1769d5"))+'"'+(group?.color?"":" disabled")+'>'+
     '<p class="help">自动区分各组。自定义色会传给下级，下级也可单独选色。</p></fieldset>':"";
-  show(group?"编辑资产组":"新建资产组",field("上级资产组",'<select name="parent"'+(info.restricted_folders?' required':'')+'>'+folderOptions({...info,folders:info.folders.filter(f=>!excluded.has(f.id))},parent||(info.restricted_folders?info.folders[0]?.id:null),info.restricted_folders?"选择授权目录":"顶层")+'</select>')+
+  const placement=fixedParent?'<p class="group-placement"><span>上级资产组</span>'+h(folderPath(info,parent))+'</p>':
+    field("上级资产组",'<select name="parent"'+(info.restricted_folders?' required':'')+'>'+folderOptions({...info,folders:info.folders.filter(f=>!excluded.has(f.id))},parent,info.restricted_folders?"选择授权目录":"顶层")+'</select>');
+  show(group?"编辑资产组":fixedParent?"新建子组":"新建资产组",placement+
     field("组名称",input("name",group?.name||"","required maxlength=100 placeholder=\"例如：检测设备\""))+colorControls,group?"保存修改":"创建资产组",async fd=>{
-    const data={name:fd.get("name"),parent:fd.get("parent")||null};
+    const data={name:fd.get("name"),parent:fixedParent?parent:fd.get("parent")||null};
     if(group)data.previous={name:group.name,parent:group.parent};
     if(supportsColor){
       const color=fd.get("color");
@@ -136,8 +138,13 @@ export function moveForm(info,items,done) {
 export function saveFilter(params,done) {
   const p=new URLSearchParams(params);
   p.delete("offset");p.delete("limit");
-  show("保存常用筛选",field("筛选名称",input("name",p.get("q")||p.getAll("tag").join("、"),"required maxlength=80")),"保存筛选",async fd=>{
-    await api("/filters","POST",{name:fd.get("name"),query:p.toString()});
+  const crossGroup=p.has("folder")&&["tag","q","extension","kind"].some(k=>p.has(k));
+  const scope=crossGroup?field("查找范围",'<select name="scope"><option value="group">当前资产组范围</option><option value="library">整个资料库</option></select>'):"";
+  show("保存常用筛选",field("筛选名称",input("name",p.get("q")||p.getAll("tag").join("、"),"required maxlength=80"))+scope+
+    '<p class="help">从侧栏打开后，会列出当时符合条件的素材。新入库的素材也会出现在结果里。</p>',"保存筛选",async fd=>{
+    const query=new URLSearchParams(p);
+    if(fd.get("scope")==="library"){query.delete("folder");query.delete("include_children");}
+    await api("/filters","POST",{name:fd.get("name"),query:query.toString()});
     await done();notify("已保存到常用筛选");
   });
 }

@@ -77,6 +77,7 @@ def make_release(out, msi_python=None, makensis=None):
                 bundle.write(f,prefix+"/"+f.relative_to(folder).as_posix())
         for dest in ("index.html","library/index.html"):
             bundle.write(ui/"index.html",dest)
+        bundle.write(ui/"manual"/"llms.txt","llms.txt")
         bundle.write(ui/"works.html","works/index.html")
         bundle.write(ROOT/"LICENSE","LICENSE")
     installers=[]

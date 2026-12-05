@@ -48,7 +48,7 @@ html body select:not([multiple]):not([size]):disabled { opacity: .55; cursor: de
     min-height: 34px; padding: 6px 10px; border-radius: 5px; color: var(--ink);
     background: var(--paper); font: inherit; line-height: 1.45; overflow-wrap: anywhere; }
   select option::checkmark { content: none; }
-  select option:checked { background: var(--select-tint); color: var(--action); font-weight: 600; }
+  select option:checked { background: var(--select-tint); color:var(--action-text,var(--action)); font-weight: 600; }
   select option:checked::after { content: ""; flex: none; width: 8px; height: 4px;
     border: solid currentColor; border-width: 0 0 1.8px 1.8px; rotate: -45deg; }
   select option:hover, select option:focus-visible { background: var(--hover); }
@@ -63,7 +63,7 @@ html body select:not([multiple]):not([size]):disabled { opacity: .55; cursor: de
 }
 .lc-select-menu [role=option] { display: flex; align-items: center; justify-content: space-between;
   gap: 14px; min-height: 34px; padding: 6px 10px; border-radius: 5px; cursor: pointer; overflow-wrap: anywhere; }
-.lc-select-menu [aria-selected=true] { color: var(--action); background: var(--select-tint); font-weight: 600; }
+.lc-select-menu [aria-selected=true] { color:var(--action-text,var(--action)); background: var(--select-tint); font-weight: 600; }
 .lc-select-menu [aria-selected=true]::after { content: ""; flex: none; width: 8px; height: 4px;
   border: solid currentColor; border-width: 0 0 1.8px 1.8px; rotate: -45deg; }
 .lc-select-menu [data-active] { outline: 1px solid var(--marker); outline-offset: -1px; }

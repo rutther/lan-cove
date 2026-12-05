@@ -3,13 +3,14 @@ import {groupColors} from "./groups.js";
 
 const padding = 28;
 const rankWidth = 192;
-const nodeHeight = 47;
 const rowGap = 13;
 const defaultColor = "#6984aa";
 
 export function overviewMarkup(pageItems, total) {
   return '<section class="asset-graph-shell" aria-label="素材关系图">'+
-    '<div class="graph-tools"><div class="graph-modes" hidden><button type="button" data-tree-mode="works">作品依赖</button><button type="button" data-tree-mode="groups">分组归属</button></div><div class="graph-key">'+
+    '<div class="graph-tools"><div class="graph-modes" role="group" aria-label="树状全览视图" hidden>'+
+    '<button type="button" data-tree-mode="groups" aria-pressed="true">分组归属</button>'+
+    '<button type="button" data-tree-mode="works" aria-pressed="false">作品依赖</button></div><div class="graph-key">'+
     '<span><i class="graph-key-folder"></i>资产组</span><span><i class="graph-key-asset"></i>素材</span>'+
     '<span><i class="graph-key-file"></i>版本与文件</span>'+
     (total>pageItems?'<small>本页 '+pageItems+' / '+total+' 件</small>':"")+'</div>'+
@@ -104,7 +105,6 @@ function arrange(root, collapsed, selected, asset, versionId) {
   const points=[];
   const edges=[];
   let folderRank=0;
-  let row=0;
   let width=0;
 
   function countRanks(node, rank) {
@@ -117,7 +117,7 @@ function arrange(root, collapsed, selected, asset, versionId) {
   function place(node, rank, parent) {
     const x=padding+rank*rankWidth;
     const w=node.href||node.type==="asset"||node.type==="file"?178:137;
-    const point={...node,x,w,y:0};
+    const point={...node,x,w,branches:[]};
     points.push(point);
     width=Math.max(width,x+w+padding);
     if (parent) edges.push([parent,point]);
@@ -134,23 +134,38 @@ function arrange(root, collapsed, selected, asset, versionId) {
         })):[]
       }));
     }
-    const positions=children.map((child,index)=>{
-      if (index>0 && child.type==="group") row+=9;
-      return place(child,child.type==="asset"?folderRank+1:rank+1,point);
-    });
-    if (positions.length) point.y=(positions[0]+positions.at(-1))/2;
-    else {
-      point.y=padding+row+nodeHeight/2;
-      row+=nodeHeight+rowGap;
-    }
-    return point.y;
+    point.branches=children.map(child=>place(child,child.type==="asset"?folderRank+1:rank+1,point));
+    return point;
   }
   place(root,0,null);
-  return {points,edges,width,height:Math.max(2*padding+nodeHeight,2*padding+row-rowGap)};
+  return {points,edges,width};
+}
+
+function positionRows(graph, elements) {
+  // Read the actual wrapped heights before writing positions at the current zoom.
+  graph.points.forEach((point,i)=>{ point.height=elements[i].offsetHeight; });
+  for(let i=graph.points.length-1;i>=0;i--){
+    const point=graph.points[i];
+    let span=0;
+    for(const child of point.branches){
+      if(span)span+=rowGap+(child.type==="group"?9:0);
+      child.offset=span;
+      span+=child.span;
+    }
+    point.span=Math.max(point.height,span);
+    point.childInset=(point.span-span)/2;
+  }
+  graph.points[0].top=padding;
+  graph.points.forEach((point,i)=>{
+    point.y=point.top+point.span/2;
+    elements[i].style.top=(point.y-point.height/2)+"px";
+    for(const child of point.branches)child.top=point.top+point.childInset+child.offset;
+  });
+  graph.height=2*padding+graph.points[0].span;
 }
 
 function nodeMarkup(node, collapsed, selected, versionId, loading, selectable) {
-  const style='style="left:'+node.x+'px;top:'+(node.y-nodeHeight/2)+'px;width:'+node.w+'px;--branch:'+h(node.color)+'"';
+  const style='style="left:'+node.x+'px;width:'+node.w+'px;--branch:'+h(node.color)+'"';
   const label='<span class="graph-node-text"><strong>'+h(node.name)+'</strong><small>'+h(node.note)+'</small></span>';
   const classes='graph-node graph-node-'+node.type;
   const assetNode=node.type==="asset";
@@ -260,9 +275,10 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
   function repaint(focus, fitView=false) {
     graph=arrange(root,collapsed,selected,asset,versionId);
     plane.style.width=graph.width+"px";
-    plane.style.height=graph.height+"px";
     plane.innerHTML='<canvas class="graph-links" aria-hidden="true"></canvas>'+
       graph.points.map(node=>nodeMarkup(node,collapsed,selected,versionId,loading,selection.active() && members.has(node.key))).join("");
+    positionRows(graph,plane.querySelectorAll(".graph-node"));
+    plane.style.height=graph.height+"px";
     drawLinks(plane.querySelector("canvas"),graph);
     if(fitView && !manualZoom)fit();
     else position();
@@ -281,12 +297,31 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
   const modes=shell.querySelector(".graph-modes");
   const legend=shell.querySelector(".graph-key");
   const groupLegend=legend.innerHTML;
-  function changeMode(next) {
+  let workRequest=null;
+  async function changeMode(next) {
     mode=next;
-    root=mode==="works"?worksRoot:groupsRoot;
-    collapsed=mode==="works"?workCollapsed:groupCollapsed;
     for(const b of modes.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.treeMode===mode));
     legend.innerHTML=mode==="works"?"作品 › 作品版本 › 素材版本 › 文件":groupLegend;
+    if(next==="works" && !worksRoot){
+      shell.classList.add("waiting-for-tree");
+      viewport.setAttribute("aria-busy","true");
+      status.textContent="正在读取作品依赖…";
+      try {
+        workRequest ??= loadWorks().finally(()=>{workRequest=null;});
+        await workRequest;
+      } catch(error){
+        if(!disposed && mode==="works"){
+          viewport.removeAttribute("aria-busy");
+          status.textContent=error.message+" 可点击「作品依赖」重试。";
+        }
+        return;
+      }
+      if(disposed || mode!==next)return;
+    }
+    shell.classList.remove("waiting-for-tree");
+    viewport.removeAttribute("aria-busy");
+    root=mode==="works"?worksRoot:groupsRoot;
+    collapsed=mode==="works"?workCollapsed:groupCollapsed;
     status.textContent=mode==="works"&&!root.children.length?"当前素材没有已冻结的作品引用记录。":"";
     manualZoom=false;
     repaint(null,true);
@@ -301,7 +336,10 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
       button.textContent=large?"退出大图":"铺满画布";
       return;
     }
-    if(button.dataset.treeMode){changeMode(button.dataset.treeMode);return;}
+    if(button.dataset.treeMode){
+      if(mode!==button.dataset.treeMode || (mode==="works" && !worksRoot && !workRequest))changeMode(button.dataset.treeMode);
+      return;
+    }
     const zoom=button.dataset.graphZoom;
     if(zoom){
       manualZoom=zoom!=="fit";
@@ -390,8 +428,8 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
     if(dx||dy){panX+=dx;panY+=dy;position();}
   });
   repaint(null,true);
-  if(info.features?.includes("dependency_tree")){
-    (async()=>{
+  modes.hidden=!info.features?.includes("dependency_tree");
+  async function loadWorks(){
       const rows=[];
       let cursor=null;
       do{
@@ -411,10 +449,6 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
         for(const snapshot of work.children.slice(1))workCollapsed.add(snapshot.key);
         for(const snapshot of work.children)for(const member of snapshot.children)workCollapsed.add(member.key);
       }
-      modes.hidden=false;
-      if(worksRoot.children.some(work=>work.key!=="without-work")&&!scope&&!selected&&!loading&&!manualZoom&&!selection.active())changeMode("works");
-      else for(const b of modes.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.treeMode===mode));
-    })().catch(error=>{if(!disposed)status.textContent=error.message;});
   }
   const onEscape=event=>{
     if(event.key==="Escape"&&shell.classList.contains("expanded-graph"))shell.querySelector("[data-enlarge]").click();

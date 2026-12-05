@@ -89,6 +89,42 @@ class UpdatesTest(unittest.TestCase):
             finally:
                 self.updater.stop.set()
 
+    def test_upgrade_checks_original_library_and_recovers_without_overwriting(self):
+        from assetlibrary import update_recovery
+        from assetlibrary.library import Library
+        lib=self.app.extensions["library"]
+        res=self.client.post("/api/v1/assets",headers=self.headers,data={"meta":json.dumps({"name":"原始工程"}),
+            "files":(io.BytesIO(b"original project"),"project.txt")}).json
+        folder=self.home/"updates"/"checkpoint"
+        folder.mkdir(parents=True)
+        updates.snapshot(self.root,self.home,folder)
+        old=self.updater
+        old.bind_library(self.root,"127.0.0.1",18900,False,False)
+        before={"from":"1.6.1","to":old.current,"root":str(self.root),"launch":old.launch,
+                "identity":update_recovery.identity(self.root),"checkpoint":str(folder),"status":"pending"}
+        update_recovery.atomic_json(folder/"checkpoint.json",before)
+        update_recovery.atomic_json(old.receipt_path,before)
+        restarted=updates.Updater(self.home,current=old.current)
+        restarted.bind_library(self.root,"127.0.0.1",18900,False,False)
+        restarted.verify_restart(self.root,18901)
+        self.assertTrue(restarted.status()["recovery"])
+        gated=create_app(self.root,updater=restarted).test_client()
+        self.assertEqual(gated.post("/api/v1/assets",headers=self.headers,json={}).status_code,503)
+        self.assertEqual(gated.get("/api/updates",headers=self.headers).json["state"],"error")
+        # Missing index rows must be detected even when the original file remains on disk.
+        with lib.connect(write=True) as db:
+            db.execute("DELETE FROM files WHERE version=?",(res["version"],))
+        restarted.verify_restart(self.root,18900)
+        self.assertIn("附件",restarted.message)
+        target=update_recovery.recover(folder)
+        copy=Library(target)
+        self.assertNotEqual(update_recovery.identity(target)["instance_id"],before["identity"]["instance_id"])
+        with copy.connect() as db:
+            row=db.execute("SELECT digest FROM files WHERE version=?",(res["version"],)).fetchone()
+            self.assertEqual(copy.path(row[0]).read_bytes(),b"original project")
+        with lib.connect() as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM files WHERE version=?",(res["version"],)).fetchone())
+
     def test_offline_retry_and_rejected_package_leave_service_open(self):
         with patch.object(updates, "release_info", side_effect=OSError("offline")):
             self.updater.check()

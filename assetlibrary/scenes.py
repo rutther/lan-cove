@@ -6,6 +6,27 @@ import re
 from .library import Problem
 
 
+MAX_INSTANCES = 512
+
+
+def inherit_attachments(db, asset, rows, data):
+    base = data.get("scene_base")
+    if not isinstance(base, str) or not db.execute(
+        "SELECT 1 FROM versions WHERE asset=? AND id=?", (asset, base)
+    ).fetchone():
+        raise Problem("请选择此场景的原版本。")
+    omitted = data.get("omit_files", [])
+    if not isinstance(omitted, list) or any(type(i) is not int for i in omitted):
+        raise Problem("移除附件的序号无效。")
+    previous = list(db.execute("SELECT * FROM files WHERE version=? ORDER BY ordinal", (base,)))
+    attachments = {f["ordinal"] for f in previous if f["name"] not in ("scene.json", "cover.png")}
+    if not set(omitted) <= attachments:
+        raise Problem("选中的附件不属于原版本。")
+    names = {r["name"].casefold() for r in rows}
+    return rows + [dict(f) for f in previous if f["name"].casefold() not in names
+                   and f["ordinal"] not in omitted and f["name"] != "scene.json"]
+
+
 def validate_scene(lib, db, rows):
     if not rows or rows[0]["name"] != "scene.json" or rows[0]["size"] > 1024 * 1024:
         raise Problem("三维场景首文件必须是 1 MiB 以内的 scene.json。")
@@ -17,8 +38,8 @@ def validate_scene(lib, db, rows):
     if not isinstance(data, dict) or data.get("format") != "asset-team.scene/1":
         raise Problem("场景清单格式无效。")
     items = data.get("instances")
-    if not isinstance(items, list) or not 1 <= len(items) <= 256:
-        raise Problem("一个场景可保存 1 到 256 个部件。")
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_INSTANCES:
+        raise Problem(f"一个场景可保存 1 到 {MAX_INSTANCES} 个部件。")
     seen = set()
     for item in items:
         if not isinstance(item, dict):
@@ -29,6 +50,13 @@ def validate_scene(lib, db, rows):
         if item["id"] in seen:
             raise Problem("场景部件 ID 重复。")
         seen.add(item["id"])
+        systems = item.get("systemPath", [])
+        if not isinstance(systems, list) or len(systems) > 16 or any(
+            not isinstance(name, str) or not name.strip() or len(name) > 140 for name in systems
+        ):
+            raise Problem("系统路径需要一到十六层有效名称，未归类的部件可留空。")
+        if "locked" in item and type(item["locked"]) is not bool:
+            raise Problem("部件锁定状态无效。")
         name = item.get("name")
         if not isinstance(name, str) or not name.strip() or len(name) > 140:
             raise Problem("请为每个部件填写名称（最多 140 字）。")
@@ -47,3 +75,23 @@ def validate_scene(lib, db, rows):
                          (item["asset"], item["version"], ordinal)).fetchone()
         if not row or not row["name"].lower().endswith(".glb"):
             raise Problem("此部件引用的 GLB 文件或版本不存在。")
+
+
+def scene_usage(lib, db, asset):
+    if not db.execute("""SELECT 1 FROM versions v JOIN files f ON f.version=v.id
+                          WHERE v.asset=? AND lower(f.name) LIKE '%.glb' LIMIT 1""",(asset,)).fetchone():
+        return dict(items=[],unreadable=0)
+    rows = db.execute("""SELECT a.id,a.name,v.num,f.digest FROM media m JOIN assets a ON a.id=m.asset
+                      JOIN versions v ON v.asset=m.asset JOIN files f ON f.version=v.id AND f.ordinal=0
+                      WHERE m.kind='scene' AND m.deleted IS NULL ORDER BY a.name,v.num DESC""")
+    found, unreadable = [], 0
+    for row in rows:
+        try:
+            data = json.loads(lib.path(row["digest"]).read_bytes())
+            count = sum(item["asset"] == asset for item in data["instances"])
+        except (OSError, KeyError, TypeError, ValueError):
+            unreadable += 1
+            continue
+        if count:
+            found.append(dict(id=row["id"], name=row["name"], version=row["num"], count=count))
+    return dict(items=found, unreadable=unreadable)

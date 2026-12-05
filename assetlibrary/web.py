@@ -16,7 +16,7 @@ FILE_LIMIT = 256 * 1024 * 1024
 PIC_LIMIT = 12 * 1024 * 1024
 REQUEST_LIMIT = FILE_LIMIT + PIC_LIMIT + 2 * 1024 * 1024
 LAN_NETWORKS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","127.0.0.0/8"))
-GUEST_READS = {"info","catalog.info","catalog.listing","catalog.item","catalog.cover",
+GUEST_READS = {"catalog.scene_package","info","catalog.info","catalog.listing","catalog.item","catalog.cover",
                "catalog.download","catalog.open_site","catalog.site_resource"}
 
 
@@ -59,7 +59,14 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
             data = request.get_json()
             if not isinstance(data, dict):
                 raise Problem("更新操作无效。")
-            if data.get("action") == "check":
+            if updater.recovery_error and data.get("action") not in ("recover","verify"):
+                raise Problem("请先处理资料库恢复。",409)
+            if data.get("action") == "verify" and updater.recovery_error and not updater.recovering:
+                updater.verify_restart(lib.root,updater.launch["port"])
+            elif data.get("action") == "recover":
+                try: updater.recover()
+                except ValueError as exc: raise Problem(str(exc),409) from exc
+            elif data.get("action") == "check":
                 updater.check()
             elif data.get("action") == "auto" and type(data.get("enabled")) is bool:
                 updater.set_auto(data["enabled"])
@@ -137,6 +144,8 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
 
     @app.after_request
     def local_headers(res):
+        if request.path in ("/","/library/") or request.path.startswith("/api/"):
+            res.headers.add("Link",'</llms.txt>; rel="describedby"; type="text/plain"')
         res.headers["X-Content-Type-Options"]="nosniff"
         res.headers["Referrer-Policy"]="no-referrer"
         res.headers.setdefault("Content-Security-Policy","default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")

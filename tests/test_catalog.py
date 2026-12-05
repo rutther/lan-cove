@@ -34,6 +34,23 @@ class CatalogTest(unittest.TestCase):
     def upload(self,path,data,files,code=201,headers=H):
         return self.req("POST",path,code,data={"meta":json.dumps(data),"files":[(io.BytesIO(value),name) for name,value in files]},headers=headers)
 
+    def test_ingest_guidance_and_series_upload(self):
+        info=self.c.get(BASE+"/info")
+        guide=info.json["ingest_guide"]
+        self.assertIn("<"+guide+">",info.headers["Link"])
+        with self.c.get(guide) as response:
+            self.assertIn("镜头套件",response.get_data(as_text=True))
+        self.assertEqual(self.req("GET","/openapi.json")["externalDocs"]["url"],guide)
+        files=[("index.html",b"<main>one</main>"),("second.html",b"<main>two</main>")]
+        collection=self.upload("/assets",{"name":"套件","kind":"component"},files)
+        self.assertEqual(len(collection["ingest_notes"]),2)
+        folder=self.req("POST","/folders",201,json={"name":"镜头套件"})["id"]
+        for name in ("前后对照卡","连续读热图"):
+            asset=self.upload("/assets",{"name":name,"kind":"component","folder":folder},files[:1])
+            self.assertNotIn("ingest_notes",asset)
+            self.assertEqual(asset["versions"][0]["entry_ordinal"],0)
+        self.assertEqual(self.req("GET","/assets?folder="+folder)["total"],2)
+
     def test_scene_instances_pin_source_and_preserve_history(self):
         model = self.upload("/assets", {"name": "传感器"}, [("sensor.glb", b"model")])
         source = model["versions"][0]["id"]
@@ -53,6 +70,10 @@ class CatalogTest(unittest.TestCase):
         items[1]["version"] = "missing"
         self.upload(path, rev, files(), 400)
         items[1]["version"] = source
+        for invalid in ("回转", [""] , ["工位"]*17):
+            items[1]["systemPath"] = invalid
+            self.upload(path, rev, files(), 400)
+        items[1].update(systemPath=["吹瓶系统","回转工位"], locked=True)
         newer = self.upload(path, rev, files())
         self.upload(path, rev, files(), 409)
         for vid, expected in [(first, 0), (newer["versions"][0]["id"], 1)]:
@@ -60,6 +81,57 @@ class CatalogTest(unittest.TestCase):
                 saved = json.loads(response.data)["instances"]
             self.assertEqual([row["version"] for row in saved], [source,source])
             self.assertEqual([row["position"][0] for row in saved], [0,expected])
+            self.assertEqual(saved[1].get("systemPath",[]), ["吹瓶系统","回转工位"] if expected else [])
+
+    def test_scene_package_keeps_surface_images_out_of_source_manifest(self):
+        import base64
+
+        model = self.upload("/assets", {"name": "工位"}, [("part.glb", b"model")])
+        item = dict(id="one", asset=model["id"], version=model["version"], ordinal=0,
+                    name="工位", position=[0, 0, 0], rotation=[0, 0, 0], scale=[1, 1, 1])
+        sidecar = "lancove-surfaces-2.json"
+        manifest = dict(format="asset-team.scene/1", instances=[item], surfaceFile=sidecar)
+        surfaces = dict(ground={"mode": "solid"}, marks={"one": [{"name": "铭牌"}]})
+        scene = self.upload("/assets", {"name": "车间", "kind": "scene"}, [
+            ("scene.json", json.dumps(manifest).encode()), (sidecar, json.dumps(surfaces).encode()),
+            ("lancove-surfaces.json", b"ordinary attachment")])
+        with self.c.get(BASE+"/versions/"+scene["version"]+"/scene-package") as response:
+            self.assertEqual(response.status_code, 200)
+            with zipfile.ZipFile(io.BytesIO(response.data)) as package:
+                self.assertEqual(json.loads(package.read("source/scene.json")), manifest)
+                self.assertEqual(package.read("source/lancove-surfaces.json"), b"ordinary attachment")
+                archived = json.loads(package.read("scene-package.json"))
+                self.assertNotIn("decals", archived["instances"][0])
+                archived["instances"][0]["decals"] = surfaces["marks"]["one"]
+                archived["ground"] = surfaces["ground"]
+                self.assertIn(base64.b64encode(json.dumps(archived, ensure_ascii=False).encode()),
+                              package.read("打开场景.html"))
+
+    def test_large_scene_version_attachments_archive_and_usage(self):
+        model=self.upload("/assets",{"name":"水泵"},[("pump.glb",b"model")])
+        part=dict(asset=model["id"],version=model["version"],ordinal=0,name="泵",position=[0,0,0],
+                  scale=[1,1,1],rotation=[0,0,0])
+        limit=self.req("GET","/info")["scene_limit"]
+        def manifest(count):
+            parts=[dict(part,id=str(i)) for i in range(count)]
+            return [("scene.json",json.dumps(dict(format="asset-team.scene/1",instances=parts)).encode())]
+        scene=self.upload("/assets",{"name":"泵房","kind":"scene"},manifest(limit)+[
+            ("cover.png",b"cover"),("工程.blend",b"original"),("现场.jpg",b"photo")])
+        self.upload("/assets",{"name":"超限","kind":"scene"},manifest(limit+1),400)
+        second=self.upload("/assets/"+scene["id"]+"/versions",{"rev":scene["rev"],"scene_base":scene["version"],
+                           "omit_files":[3]},manifest(2))
+        files=second["versions"][0]["files"]
+        self.assertEqual([f["name"] for f in files],["scene.json","cover.png","工程.blend"])
+        self.assertEqual(len(second["versions"][1]["files"]),4)
+        usage=self.req("GET","/assets/"+model["id"]+"/scene-usage")
+        self.assertEqual([v["count"] for v in usage["items"]],[2,limit])
+        path="/versions/"+second["version"]+"/scene-package"
+        self.assertEqual(self.req("GET",path+"?check=1"),{"models":1})
+        with self.c.get(BASE+path) as response, zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+            self.assertEqual(archive.read("source/工程.blend"),b"original")
+            manifest=json.loads(archive.read("scene-package.json"))
+            self.assertEqual(len(set(p["file"] for p in manifest["instances"])),1)
+            self.assertEqual(archive.read(manifest["instances"][0]["file"]),b"model")
 
     def test_component_entry_and_versioned_formats(self):
         files = [("ui/script/main.mjs", b"export default 1"), ("ui/index.html", b"<main>"),

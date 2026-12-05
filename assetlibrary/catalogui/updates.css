@@ -6,7 +6,7 @@
 .update-summary {display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;}
 .update-page .notes {overflow-wrap:anywhere; line-height:1.65;}
 .notes h3 {font-size:16px; margin:18px 0 6px;}
-.notes .impact {color:var(--action);}
+.notes .impact {color:var(--action-text,var(--action));}
 .notes p {color:var(--muted);}
 .preferences label {display:flex; align-items:center; gap:8px; font-weight:600;}
 .update-page dialog {color:var(--ink); background:var(--paper); max-width:min(430px,90vw); padding:26px; border:1px solid var(--line); border-radius:12px;}

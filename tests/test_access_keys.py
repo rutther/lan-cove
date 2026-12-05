@@ -42,6 +42,35 @@ class AccessKeyTest(unittest.TestCase):
         self.assertEqual(r.status_code,status,r.json)
         return r.json
 
+    def test_scene_navigation_and_package_respect_model_scope(self):
+        def add(meta,files):
+            response=self.admin.post("/api/v1/assets",headers=HEAD,data={
+                "meta":json.dumps(meta),"files":[(io.BytesIO(content),name) for name,content in files]})
+            self.assertEqual(response.status_code,201,response.json)
+            return response.json
+        model=add(dict(name="私有模型",folder=self.private),[("part.glb",b"model")])
+        part=dict(asset=model["id"],version=model["version"],ordinal=0,name="设备",id="pump",
+                  position=[0,0,0],rotation=[0,0,0],scale=[1,1,1])
+        files=[("scene.json",json.dumps(dict(format="asset-team.scene/1",instances=[part])).encode())]
+        scene=add(dict(name="场景",kind="scene",folder=self.child),files)
+        add(dict(name="未公开场景",kind="scene",folder=self.private),files)
+        key=self.post(self.admin,"/api/access/keys",self.payload,201)
+        self.post(self.visitor,"/api/access/login",{"code":key["code"]})
+        self.assertEqual(self.visitor.get("/api/v1/info").json["scene_counts"],{self.child:1})
+        path="/api/v1/versions/"+scene["version"]+"/scene-package"
+        for suffix in ("","?check=1"):
+            self.assertEqual(self.visitor.get(path+suffix).status_code,403)
+        self.assertEqual(self.admin.get(path+"?check=1").json,{"models":1})
+
+    def test_visible_paths_start_at_granted_root(self):
+        leaf=self.folder("样例",self.child)
+        key=self.post(self.admin,"/api/access/keys",dict(self.payload,folders=[self.child]),201)
+        self.post(self.visitor,"/api/access/login",{"code":key["code"]})
+        def paths(client):
+            return {f["id"]: f["path"] for f in client.get("/api/v1/info").json["folders"]}
+        self.assertEqual(paths(self.visitor),{self.child:["泵"],leaf:["泵","样例"]})
+        self.assertEqual(paths(self.admin)[leaf],["设备","泵","样例"])
+
     def test_scoped_lifecycle(self):
         public=self.upload(self.admin,self.child)
         private=self.upload(self.admin,self.private)

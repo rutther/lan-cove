@@ -163,7 +163,21 @@ FunctionEnd
 Section
     Call CheckRunningCopy
     InitPluginsDir
+    ReadRegStr $8 HKCU "${SETTINGS}" "Directory"
     SetOutPath "$PLUGINSDIR"
+    ReadEnvStr $6 "LAN_COVE_RESUME"
+    ${If} $6 == ""
+    ${AndIf} $InstalledVersion != ""
+    ${AndIf} $InstalledVersion != "${VERSION}"
+        IfFileExists "$8\AssetTeam.exe" 0 legacy_copy_done
+        ClearErrors
+        CopyFiles /SILENT "$8\AssetTeam.exe" "$PLUGINSDIR\previous.exe"
+        IfErrors 0 legacy_copy_done
+        MessageBox MB_OK|MB_ICONSTOP "无法保留更新前的程序。请检查可用空间后重试。" /SD IDOK
+        SetErrorLevel 1
+        Abort
+    ${EndIf}
+    legacy_copy_done:
     File /oname=AssetTeam.msi "${MSI}"
     ClearErrors
     StrCpy $1 "Main"
@@ -216,18 +230,40 @@ Section
         SetErrorLevel $0
         Abort
     ${EndIf}
+    IfFileExists "$PLUGINSDIR\previous.exe" 0 legacy_ready
+    ExecWait '"$INSTDIR\AssetTeam.exe" prepare-upgrade "$PLUGINSDIR\previous.exe" "$InstalledVersion"' $6
+    ${If} $6 != 0
+        CreateDirectory "$LOCALAPPDATA\AssetTeam\updates\previous-$InstalledVersion"
+        CopyFiles /SILENT "$PLUGINSDIR\previous.exe" "$LOCALAPPDATA\AssetTeam\updates\previous-$InstalledVersion\AssetTeam.exe"
+        MessageBox MB_OK|MB_ICONSTOP "新版程序已安装，但原资料库尚未通过核对。请连接原磁盘。旧程序保存在用户目录 AssetTeam\updates 中。" /SD IDOK
+        SetErrorLevel 1
+        Abort
+    ${EndIf}
+    legacy_ready:
     SetErrorLevel $0
     ${If} $UpdateMode == 1
         WriteRegStr HKCU "${SETTINGS}" "UpdateResult" "$0"
-        Exec '"$INSTDIR\AssetTeam.exe" desktop --background'
+        ReadEnvStr $6 "LAN_COVE_RESUME"
+        ${If} $6 != ""
+            Exec '"$INSTDIR\AssetTeam.exe" resume-update'
+        ${Else}
+            Exec '"$INSTDIR\AssetTeam.exe" desktop --background'
+        ${EndIf}
     ${EndIf}
 SectionEnd
 
 Function .onInstFailed
+    IfFileExists "$PLUGINSDIR\previous.exe" resume_done 0
     ${If} $UpdateMode == 1
         GetErrorLevel $0
         WriteRegStr HKCU "${SETTINGS}" "UpdateResult" "$0"
-        IfFileExists "$INSTDIR\AssetTeam.exe" 0 +2
-        Exec '"$INSTDIR\AssetTeam.exe" desktop --background'
+        IfFileExists "$INSTDIR\AssetTeam.exe" 0 resume_done
+        ReadEnvStr $6 "LAN_COVE_RESUME"
+        ${If} $6 != ""
+            Exec '"$INSTDIR\AssetTeam.exe" resume-update'
+        ${Else}
+            Exec '"$INSTDIR\AssetTeam.exe" desktop --background'
+        ${EndIf}
     ${EndIf}
+    resume_done:
 FunctionEnd

@@ -12,6 +12,13 @@ function archiveFolder(item, version, used) {
 }
 
 export async function downloadSelection(items, progress) {
+  if(items.length===1 && items[0].kind==="scene" && items[0].version){
+    const path="/versions/"+enc(items[0].version)+"/scene-package";
+    progress("正在核对场景模型");
+    await api(path+"?check=1");
+    location.assign("/api/v1"+path);
+    return 0;
+  }
   const folders=new Set();
   let empty=0;
   async function* files(){
@@ -23,6 +30,14 @@ export async function downloadSelection(items, progress) {
       if(!version)throw new Error("无法读取所选版本："+item.name);
       if(!version.files.length){empty++;continue;}
       const dir=archiveFolder(item,version,folders);
+      if(asset.kind==="scene"){
+        const url="/api/v1/versions/"+enc(version.id)+"/scene-package";
+        await api("/versions/"+enc(version.id)+"/scene-package?check=1");
+        const response=await fetch(url);
+        if(!response.ok)throw new Error("无法下载完整场景："+item.name);
+        yield {name:dir+"/完整场景.zip",input:response,lastModified:new Date(version.created)};
+        continue;
+      }
       for(const file of version.files){
         const parts=file.name.split("/");
         if(parts.some(part=>!part || part==="." || part===".." || /[\\:\u0000-\u001f]/.test(part))){

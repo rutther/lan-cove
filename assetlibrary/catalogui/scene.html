@@ -2,15 +2,108 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>三维场景 · 览库</title><script src="/static/appearance.js"></script>
 <link rel="icon" href="/static/lancove-favicon.svg"><link rel="stylesheet" href="/library-ui/base.css"><link rel="stylesheet" href="/library-ui/scene.css">
-<script type="module" src="/library-ui/scene.js"></script><link rel="stylesheet" href="/static/select.css"><script defer src="/static/select.js"></script></head><body>
-<header><a id="back" href="/library/">← 素材库</a><span class="divider"></span><h1>三维场景</h1><span id="version"></span><button id="save" class="primary" disabled>保存场景</button></header>
-<main><section class="viewport" aria-label="三维视口"><div id="canvas"></div>
-<div class="tools" aria-label="变换工具"><button data-mode="translate" aria-pressed="true">移动</button><button data-mode="rotate" aria-pressed="false">旋转</button><button data-mode="scale" aria-pressed="false">缩放</button><button id="fit">查看全景</button></div>
+<link rel="stylesheet" href="/library-ui/scene-lighting.css"><link rel="stylesheet" href="/library-ui/scene-tour.css"><script type="module" src="/library-ui/scene.js"></script><link rel="stylesheet" href="/static/select.css"><script defer src="/static/select.js"></script></head><body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="ico-move" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></symbol>
+<symbol id="ico-rotate" viewBox="0 0 24 24"><path d="M19 8a8 8 0 1 0 1 7M19 3v5h-5"/></symbol>
+<symbol id="ico-scale" viewBox="0 0 24 24"><path d="M14 3h7v7M21 3l-9 9M10 6H4v14h14v-6"/></symbol>
+<symbol id="ico-undo" viewBox="0 0 24 24"><path d="M8 4L3 9l5 5M4 9h10a6 6 0 0 1 0 12"/></symbol>
+<symbol id="ico-measure" viewBox="0 0 24 24"><path d="M3 15L15 3l6 6L9 21zM12 6l3 3M8 10l2 2"/></symbol>
+<symbol id="ico-fit" viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M12 10v4M10 12h4"/></symbol>
+<symbol id="ico-panel" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM15 4v16"/></symbol>
+<symbol id="ico-camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></symbol>
+<symbol id="ico-sliders" viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h11m4 0h3M9 4h4v6H9zM14 14h4v6h-4z"/></symbol>
+
+    <symbol id="ic-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+    <symbol id="ic-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="ic-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+    <symbol id="ic-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="ic-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="ic-remove" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></symbol>
+    <symbol id="ic-aim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></symbol>
+    <symbol id="ic-frame" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><circle cx="12" cy="12" r="2"/></symbol>
+    <symbol id="ic-lamp" viewBox="0 0 24 24"><path d="m6 9 3-5 10 6-3 5zM8 12l-3 5m0 0h6m-6 0-2 3"/></symbol>
+</defs></svg>
+<header>
+  <a id="back" href="/library/">← 素材库</a><span class="divider"></span>
+  <h1 id="scene-name">新建场景</h1><button id="version" aria-label="场景版本记录" aria-haspopup="dialog" hidden></button>
+  <span id="compute-location" aria-label="预览算力"></span><button id="save" class="primary" disabled>保存场景</button>
+</header>
+<main><section id="lightSheet" aria-labelledby="lightHeading" hidden>
+  <div class="bench-head"><svg class="icon" aria-hidden="true"><use href="#ic-lamp"/></svg><h2 id="lightHeading">布光台</h2><button class="icon-button" id="closeLights" title="收起布光台" aria-label="收起布光台"><svg class="icon" aria-hidden="true"><use href="#ic-left"/></svg></button></div>
+  <div class="bench-scroll">
+    <div class="bench-section">
+      <div class="section-head"><h3>灯具 <small id="rigCount">0</small></h3>
+        <div class="list-actions" role="group" aria-label="灯具操作">
+          <button id="duplicateLamp" class="icon-button" title="复制选中灯具" aria-label="复制选中灯具" disabled><svg class="icon" aria-hidden="true"><use href="#ic-copy"/></svg></button>
+          <button id="removeLamp" class="icon-button" title="移除选中灯具" aria-label="移除选中灯具" disabled><svg class="icon" aria-hidden="true"><use href="#ic-remove"/></svg></button>
+          <button id="addMenu" aria-expanded="false" aria-controls="addTypes"><svg class="icon" aria-hidden="true"><use href="#ic-add"/></svg>加灯</button>
+        </div>
+      </div>
+      <div id="addTypes" hidden><button data-lamp="area">柔光面灯</button><button data-lamp="spot">聚光灯</button><button data-lamp="point">点光源</button></div>
+      <div id="lampList" aria-label="临时灯具"></div>
+      <div id="soloControls" hidden><span>预览范围</span><div class="preview-scope" role="group" aria-label="预览范围"><button id="allLamps" aria-pressed="true">全部灯</button><button id="soloLamp" aria-pressed="false">单灯</button></div></div>
+      <div id="emptyRig"><p>给当前设备布置第一盏灯。</p><button id="starter">使用主光＋轮廓光</button></div>
+    </div>
+    <section id="lampEditor" class="bench-section" aria-label="当前灯具" hidden>
+      <div class="section-head"><h3>灯具属性</h3><span id="fixtureType"></span></div>
+      <label class="lamp-name"><span>名称</span><input id="lampName" maxlength="48" placeholder="灯具名称"></label>
+      <div class="edit-tabs" aria-label="灯具属性栏目"><button id="tabLight" aria-pressed="true">光线</button><button id="tabPosition" aria-pressed="false">位置</button></div>
+      <div id="lightFields"></div>
+      <label id="spotShadowRow" class="gridrow" hidden>投射阴影<input id="spotShadow" type="checkbox" role="switch"></label>
+      <div id="positionFields" hidden></div>
+      <div id="positionActions" hidden><div><button id="aimLamp" title="在模型上点击新的照射点"><svg class="icon" aria-hidden="true"><use href="#ic-aim"/></svg>指定照射点</button><button id="frameLamp" title="将视角对准灯具与照射区域"><svg class="icon" aria-hidden="true"><use href="#ic-frame"/></svg>定位灯具</button></div><p id="lampHelp"></p></div>
+    </section>
+  </div>
+  <footer class="bench-footer"><span>仅本次预览 · 刷新后清空</span><div><button id="undoLamp" disabled>撤销</button><button id="redoLamp" disabled>重做</button></div></footer>
+</section>
+<section class="viewport" aria-label="三维视口"><div id="canvas"></div>
+<div class="viewport-bar"><div class="tools" role="toolbar" aria-label="场景工具"><button data-mode="translate" aria-pressed="true"><svg class="tool-icon" aria-hidden="true"><use href="#ico-move"/></svg><span>移动</span></button>
+<button data-mode="rotate" aria-pressed="false"><svg class="tool-icon" aria-hidden="true"><use href="#ico-rotate"/></svg><span>旋转</span></button>
+<button data-mode="scale" aria-pressed="false"><svg class="tool-icon" aria-hidden="true"><use href="#ico-scale"/></svg><span>缩放</span></button>
+<select id="scale-mode" aria-label="缩放方式" hidden><option value="axis">分轴 XYZ</option><option value="uniform">等比例</option></select><i class="divider edit-divider"></i>
+<button id="undo" disabled><svg class="tool-icon" aria-hidden="true"><use href="#ico-undo"/></svg><span>撤销</span></button>
+<i class="divider edit-divider"></i>
+<button id="measure" aria-pressed="false"><svg class="tool-icon" aria-hidden="true"><use href="#ico-measure"/></svg><span>测距</span></button>
+<button id="focus-selected" disabled>定位所选</button><button id="fit"><svg class="tool-icon" aria-hidden="true"><use href="#ico-fit"/></svg><span>默认视角</span></button>
+</div>
+<button class="surface" id="panel" aria-expanded="true" aria-controls="inspector"><svg class="tool-icon" aria-hidden="true"><use href="#ico-panel"/></svg><span>收起场景面板</span></button>
+</div>
+<div class="view-options"><button class="surface" id="photo" aria-pressed="false"><svg class="tool-icon" aria-hidden="true"><use href="#ico-camera"/></svg><span>照片模式</span></button>
+<button class="surface" id="tour" aria-expanded="false" disabled>航路模式</button><button class="surface" id="take-photo" hidden>拍摄照片</button>
+<button class="surface" id="lighting" aria-expanded="false" aria-controls="lightSheet" disabled><svg class="icon" aria-hidden="true"><use href="#ic-lamp"/></svg>布光台 <span id="lampCount" hidden></span></button>
+<div class="anchor"><button class="surface" id="settings" aria-expanded="false" aria-controls="sheet"><svg class="tool-icon" aria-hidden="true"><use href="#ico-sliders"/></svg><span>显示设置</span></button>
+<section id="sheet" hidden><h2>显示设置</h2><label class="setting">实时预览<select id="raster" disabled><option value="default">跟随浏览器设置</option><option value="gpu">WebGPU</option><option value="gl">WebGL 2</option></select></label><output id="active-raster" aria-live="polite"></output><label class="setting">预览分辨率<select id="preview-size"><option value="1280">720p · 1280 × 720</option><option value="1920">1080p · 1920 × 1080</option><option value="2560">2K · 2560 × 1440</option><option value="3840">4K · 3840 × 2160</option></select></label><output id="preview-pixels"></output><label class="setting">场景环境<select id="environment"><option value="original">模型原貌</option><option value="studio">灰色摄影棚</option><option value="outside">户外天空</option></select></label>
+<label class="env-strength">环境亮度<input id="envStrength" type="range" min="0" max="150" step="5" value="100"><output id="envReadout">100%</output></label><fieldset class="lights"><legend>光照预设</legend>
+<label><input type="radio" name="light" value="studio" checked><b></b>摄影棚</label>
+<label><input type="radio" name="light" value="flat"><b></b>均匀光</label>
+<label><input type="radio" name="light" value="side"><b></b>侧光</label></fieldset>
+<label class="setting">背景颜色<input type="color" id="background" value="#edf1f4"></label>
+<div class="ground-controls"><label class="setting">场景大地<select id="ground-mode"><option value="original">原貌</option><option value="solid">中性灰地面</option><option value="image" disabled>自定义图片</option></select></label><label class="file-action">选择地面图片<input type="file" id="ground-image" accept="image/png,image/jpeg,image/webp"></label><label class="setting" id="ground-scale-row" hidden>每幅宽度（米）<input type="number" id="ground-scale" min="0.1" max="1000" step="0.1" value="4"></label></div><label class="setting">地面网格<input type="checkbox" class="switch" id="grid" checked></label>
+<label class="setting">模型投影<input type="checkbox" class="switch" id="shadows"></label>
+<label id="detail-mode" class="setting" hidden>显示模型细节<input type="checkbox" class="switch"></label>
+<output id="gpu"></output></section></div></div>
+<div id="placeHint" hidden><span role="status">点选模型或地面，设置照射位置</span><button id="cancelPlace">取消</button></div>
+<div id="lightPreview" hidden>
+  <div class="preview-pair" aria-label="同机位光照对比"><button id="baseLook" aria-pressed="false">原始光照</button><button id="litLook" aria-pressed="true">布光效果</button></div>
+  <button id="showHandles" aria-pressed="true">灯位标记</button><button id="savePhoto">导出照片</button>
+</div>
 <div id="empty">添加模型即可开始摆放</div><div class="caption">拖动空白处环绕 · 滚轮缩放</div></section>
-<aside><label class="heading" for="title">场景名称</label><input id="title" maxlength="140" placeholder="例如：瓶流检测工位">
-<section><div class="row"><h2>场景部件 <small id="count">0</small></h2><button id="add" disabled>＋ 添加模型</button></div><div id="parts"></div></section>
-<section id="props" hidden><h2>部件属性</h2><label for="name">实例名称</label><input id="name" maxlength="140">
-<div id="source"></div><div id="vectors"></div><div class="row edits"><button id="duplicate">复制部件</button><button id="remove">移除部件</button></div></section>
-<p id="status" role="status" aria-live="polite">正在打开场景…</p></aside></main>
-<dialog id="picker"><div class="row"><h2>从素材库添加模型</h2><button id="close">关闭</button></div><input id="query" type="search" placeholder="查找 GLB 素材" aria-label="查找模型"><div id="models"></div></dialog>
-</body></html>
+<aside id="inspector"><section id="new-title"><label for="title">场景名称</label><input id="title" maxlength="140" placeholder="例如：瓶流检测工位"></section>
+<section><div class="row"><h2>场景结构</h2><small><span id="count">0</span> 个部件</small></div>
+<div class="structure-actions"><button id="add" disabled>＋ 添加</button><button id="organize" disabled>编组</button><button id="show-all">全部显示</button><button id="hide-all">全部隐藏</button></div><div id="parts"></div></section>
+<p id="missing" role="status" hidden></p>
+<section id="props" hidden><div class="row"><h2>部件属性</h2><label class="part-lock"><input id="fixed" type="checkbox"> 锁定变换</label></div>
+<label for="name">实例名称</label><input id="name" maxlength="140">
+<div id="vectors"></div><div id="placement-tools"><label class="setting">变换吸附<select id="snap"><option value="">关闭</option><option value="0.1">0.1 m / 15°</option><option value="1">1 m / 15°</option></select></label><button id="land">底部贴至地面 Y = 0</button><details id="decals"><summary>平面贴花</summary><label>文字<input id="decal-text" maxlength="64" placeholder="例如：灌装工位"></label><label class="setting">宽度（米）<input type="number" id="decal-width" step="any" min="0.01" max="100" value="0.5"></label><div class="structure-actions"><button id="place-text">贴文字</button><label class="file-action">贴图片<input type="file" id="decal-file" accept="image/png,image/jpeg,image/webp"></label><button id="cancel-decal" hidden>取消定位</button></div><div id="decal-list"></div></details></div>
+<label for="system-path">所属系统（以 / 分层）</label><datalist id="systems"></datalist><input list="systems" id="system-path" placeholder="例如：吹瓶系统 / 回转机构"><div id="source"></div>
+<div class="row edits"><button id="duplicate">复制部件</button><button id="remove">移除部件</button></div></section>
+<details id="attachments" hidden><summary>版本附件 <small></small></summary><p>勾选的附件随下一版保存。</p><div id="attachment-list"></div></details>
+</aside></main>
+<p id="status" role="status" aria-live="polite">正在打开场景…</p>
+<dialog id="shoot"><form method="dialog"><div class="row"><h2>拍摄照片</h2><button value="close" aria-label="关闭照片窗口">关闭</button></div>
+<fieldset class="shot-options"><legend>照片质量</legend><label><input type="radio" name="quality" value="quick" checked><span>快速照片<small>当前光照 · PNG</small></span></label><label><input type="radio" name="quality" value="sample"><span>精细照片<small>WebGPU 路径追踪 · 32 次采样</small></span></label><label><input type="radio" name="quality" value="fine"><span>高质量照片<small>WebGPU 路径追踪 · 128 次采样</small></span></label></fieldset>
+<label class="setting" id="photo-size-row">照片尺寸<select id="photo-size"><option value="1280">720p · 1280 × 720</option><option value="1920">1080p · 1920 × 1080</option><option value="2560">2K · 2560 × 1440</option><option value="3840">4K · 3840 × 2160</option></select></label><p id="photo-note"></p><progress id="photo-progress" max="1" hidden></progress><p id="photo-status" role="status"></p><div class="structure-actions"><button class="primary" type="button" id="render-photo">生成 PNG</button><a class="surface" id="download-photo" hidden>下载 PNG</a></div></form></dialog>
+<dialog id="versions"><div class="row"><h2>场景版本</h2><button id="close-versions">关闭</button></div><div id="version-list"></div></dialog>
+<dialog id="picker"><div class="row"><h2>添加到场景</h2><button id="close">关闭</button></div><div class="structure-actions"><button data-library="model" aria-pressed="true">素材库</button><button data-library="scene" aria-pressed="false">场景</button></div><select id="picker-folder" aria-label="筛选目录"></select><input id="query" type="search" placeholder="查找 GLB 素材" aria-label="查找模型"><label class="part-lock" id="land-new-row"><input type="checkbox" id="land-new"> 添加时将模型底部贴至 Y = 0</label><div id="models"></div></dialog>
+<dialog id="organizer"><form id="group-form"><div class="row"><h2>将部件归入系统</h2><button type="button" id="cancel-group">取消</button></div><label>系统路径<input required id="group-path" list="systems" placeholder="例如：吹瓶系统 / 回转工位"></label><div class="structure-actions"><label><input type="checkbox" id="group-all"> 全选部件</label></div><div id="group-members"></div><button class="primary" id="apply-group" disabled>归入系统</button></form></dialog><dialog id="leave"><h2>有尚未保存的修改</h2><p>离开后，这次编排的修改将丢失。</p><div class="row"><button id="stay">继续编辑</button><button id="discard">放弃修改并返回</button></div></dialog></body></html>

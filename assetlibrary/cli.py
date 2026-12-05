@@ -33,9 +33,12 @@ def make_server(root,host,port,shared,*,lan_browse=False,updater=None):
         raise Problem("单机模式使用 127.0.0.1。团队模式请指定本机局域网地址。")
     if not 0<=port<=65535:
         raise Problem("端口须在 0 至 65535 之间。")
+    if updater:
+        updater.bind_library(root,host,port,shared,lan_browse)
     app=create_app(root,shared=shared,host=host,lan_browse=lan_browse,updater=updater)
+    # Waitress parses the loop timeout as integer seconds. Its default blocks until I/O.
     options=dict(threads=6,channel_timeout=180,max_request_body_size=REQUEST_LIMIT+1048576,
-                 asyncore_loop_timeout=.3,clear_untrusted_proxy_headers=True)
+                 clear_untrusted_proxy_headers=True)
     if sys.platform=="win32":
         # A reused Windows port can deliver a browser request to a different library.
         listener=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
@@ -75,6 +78,7 @@ def make_server(root,host,port,shared,*,lan_browse=False,updater=None):
             return any(channel.request or channel.requests or channel.total_outbufs_len
                        for listener in listeners for channel in list(listener.active_channels.values()))
         updater.network_busy = network_busy
+        updater.verify_restart(root,int(server.effective_port))
     return server,app.extensions["library"],f"http://{host}:{server.effective_port}/"
 
 
@@ -104,8 +108,38 @@ def main(argv=None):
     recover.add_argument("locator",type=Path)
     recover.add_argument("destination",type=Path)
     recover.add_argument("--server",help="资料库 HTTP 地址")
+    prepare=sub.add_parser("prepare-upgrade",help=argparse.SUPPRESS)
+    prepare.add_argument("previous",type=Path)
+    prepare.add_argument("oldversion")
+    sub.add_parser("resume-update",help="继续打开更新前的资料库")
+    rollback=sub.add_parser("recover-update",help="用更新前的程序打开恢复副本")
+    rollback.add_argument("checkpoint",type=Path)
     args=parser.parse_args(argv)
     try:
+        if args.command=="prepare-upgrade":
+            from .update_recovery import legacy_desktop_checkpoint
+            legacy_desktop_checkpoint(app_home(),Path(sys.executable).parent,args.previous,args.oldversion,__version__)
+            return 0
+        if args.command=="resume-update":
+            path=Path(os.environ.pop("LAN_COVE_RESUME",""))
+            if path.parent.resolve()!=app_home().resolve() or not path.name.startswith("update-"):
+                raise ValueError("找不到本次更新记录。")
+            record=json.loads(path.read_text(encoding="utf8"))
+            launch=record["launch"]
+            if launch["desktop"]:
+                return main(["desktop","--background"])
+            from .update_recovery import identity
+            root=Path(launch["root"])
+            actual=identity(root)
+            if any(actual[k]!=record["identity"][k] for k in ("library_id","instance_id")):
+                raise ValueError("找不到更新前的资料库："+str(root))
+            return main(["serve","--data-dir",str(root),"--host",launch["host"],"--port",str(launch["port"]),
+                         "--no-browser"]+(["--team"] if launch["shared"] else [])+
+                        (["--lan-browse"] if launch["lan_browse"] else []))
+        if args.command=="recover-update":
+            from .update_recovery import open_recovered
+            print(open_recovered(args.checkpoint.resolve()))
+            return 0
         if args.command=="checkout":
             from .client import recover
             print(recover(args.locator,args.destination,args.server,os.environ.get("ASSET_TEAM_TOKEN")));return 0
@@ -130,9 +164,13 @@ def main(argv=None):
         updater = Updater(app_home())
         server,lib,url=make_server(args.data_dir,args.host,args.port,shared,lan_browse=args.lan_browse,updater=updater)
         if sys.platform.startswith("linux") and updater.base:
-            command = [sys.executable, "-I", str(updater.base / "start.py"), *argv,
+            command = [sys.executable, "-I", str(updater.base / "start.py"), *argv, "--data-dir",str(lib.root),
                        "--port", str(server.effective_port)]
             updater.finish = lambda: os.execv(sys.executable, command)
+        elif sys.platform=="win32" and updater.base:
+            import threading
+            stop=threading.Event()
+            updater.finish=stop.set
         updater.schedule()
         address=server.admin_url
         print(url,flush=True)
@@ -140,9 +178,28 @@ def main(argv=None):
             print("本机管理 "+address,flush=True)
         if not args.no_browser:
             webbrowser.open(address)
-        server.run()
+        if sys.platform=="win32" and updater.base:
+            from .desktop_service import retire
+            server_thread=threading.Thread(target=server.run,daemon=True)
+            server_thread.start()
+            try:
+                while server_thread.is_alive() and not stop.wait(.5):
+                    pass
+            finally:
+                retire(server,server_thread)
+        else:
+            server.run()
     except (Problem,OSError,sqlite3.Error,zipfile.BadZipFile,ValueError,json.JSONDecodeError) as e:
-        print(f"无法完成操作 · {e}",file=sys.stderr);return 2
+        message=f"无法完成操作 · {e}"
+        pending=locals().get("updater")
+        if pending and pending.checkpoint:
+            message+=f'\n原资料库保留。可执行 recover-update "{pending.checkpoint}" 打开更新前的副本。'
+        if sys.stderr is None and sys.platform=="win32":
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None,message,"览库",0x10)
+        else:
+            print(message,file=sys.stderr)
+        return 2
     return 0
 
 

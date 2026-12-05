@@ -24,7 +24,10 @@ function render(next) {
   byId("last-install").textContent = next.last_install;
   if (next.last_install && next.state !== "installing" && next.state !== "restarting") awaitingRestart = false;
   byId("action").textContent = available ? (next.installable ? "可更新 · " + next.latest : "下载正式版") : "检查更新";
-  byId("action").disabled = busy;
+  byId("action").disabled = busy || next.recovery;
+  byId("recovery").hidden = !next.recovery;
+  byId("recover").disabled = !!next.recovering;
+  byId("verify").disabled = !!next.recovering;
   byId("auto").checked = next.auto;
   byId("auto").disabled = busy;
   byId("release").hidden = !next.latest || next.state === "current" && next.latest !== next.current;
@@ -64,6 +67,8 @@ byId("action").onclick = () => {
   byId("confirm-title").textContent = "确定更新到 " + proposed + "？";
   byId("confirmation").showModal();
 };
+byId("verify").onclick=()=>command({action:"verify"});
+byId("recover").onclick=()=>command({action:"recover"});
 byId("cancel").onclick = () => byId("confirmation").close();
 byId("confirm").onclick = () => {
   byId("confirmation").close();

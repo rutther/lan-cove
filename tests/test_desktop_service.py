@@ -23,6 +23,12 @@ class DesktopSwitchTest(unittest.TestCase):
         with self.client.open(self.service.url + "api/v2/info", timeout=3) as resp:
             return json.load(resp)
 
+    def test_idle_loop_waits_for_io_on_both_listeners(self):
+        self.assertGreater(self.service.server.adj.asyncore_loop_timeout, 0)
+        self.service.activate(self.root / "original", True, "127.0.0.1", preferred_port=0)
+        for server in (self.service.server, self.service.server.console):
+            self.assertGreater(server.adj.asyncore_loop_timeout, 0)
+
     def test_preference_failure_keeps_live_library(self):
         previous = self.info()
         url = self.service.url

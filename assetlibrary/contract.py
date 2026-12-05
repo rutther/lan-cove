@@ -23,9 +23,11 @@ def contract():
     revision=obj({"rev":integer},["rev"])
     color={"type":["string","null"],"pattern":"^#[0-9a-fA-F]{6}$"}
     folder=obj({"id":string,"name":string,"parent":nullable,"color":color})
-    info=obj({"version":string,"root":nullable,"local":{"type":"boolean"},"folders":array(folder),
+    asset["allOf"][1]["properties"]["ingest_notes"]=array(string)
+    visible_folder=obj({**folder["properties"],"path":array(string)})
+    info=obj({"version":string,"ingest_guide":string,"ingest_summary":string,"root":nullable,"local":{"type":"boolean"},"folders":array(visible_folder),
               "tags":array(obj({"id":string,"name":string,"count":integer})),"saved":array(obj({"id":string,"name":string,"query":string})),"types":{"type":"object"},"counts":{"type":"object"},"trash":integer,
-              "unassigned":integer,"features":array(string)})
+              "unassigned":integer,"scene_limit":integer,"scene_counts":{"type":"object","additionalProperties":integer},"features":array(string)})
     schemas={"Summary":summary,"Asset":asset,"File":file,"Version":version,"Folder":folder,"Revision":revision,"Metadata":meta,
              "Page":obj({"items":array(ref("Summary")),"total":integer,"offset":integer,"limit":integer}),"Info":info,"Id":obj({"id":string})}
     paths={}
@@ -48,6 +50,10 @@ def contract():
         return {"required":True,"content":{"application/json":{"schema":schema},"multipart/form-data":{"schema":obj(
             {"meta":{"type":"string","description":"JSON 编码的元数据"},"files":array({"type":"string","format":"binary"})},["meta"])}}}
     endpoint("/info","get","资料库、目录、类型与标签","Info")
+    endpoint("/versions/{version}/scene-package","get","按固定版本打包场景、模型、附件和离线预览",media="application/zip",query={"check":{"enum":["1"]}})
+    paths["/versions/{version}/scene-package"]["get"]["responses"]["200"]["content"]["application/json"]={"schema":obj({"models":integer})}
+    schemas["SceneUsage"]=obj({"items":array(obj({"id":string,"name":string,"version":integer,"count":integer})),"unreadable":integer})
+    endpoint("/assets/{id}/scene-usage","get","管理员查看引用此素材的场景版本","SceneUsage")
     endpoint("/folders","post","新建资产组","Folder",body=json_body(obj({"name":string,"parent":nullable,"color":color},["name"])),code=201)
     endpoint("/folders/{id}","delete","删除空组")
     endpoint("/folders/{id}","patch","编辑资产组名称、上级或颜色","Folder",body=json_body(obj({"name":string,"parent":nullable,"color":color,"previous":obj({"name":string,"parent":nullable,"color":color},["name","parent"])},["previous"])))
@@ -66,11 +72,11 @@ def contract():
     endpoint("/assets/{id}","patch","编辑素材名称、资产组、类型或标签","Asset",body=json_body({"allOf":[ref("Metadata"),ref("Revision")]}))
     endpoint("/assets/{id}","delete","将素材移入回收站","Asset",body=json_body(revision))
     endpoint("/assets/{id}/restore","post","从回收站恢复素材","Asset",body=json_body(revision))
-    endpoint("/assets/{id}/versions","post","添加一版完整文件集","Asset",body=upload(obj({"rev":integer,"note":string,"paths":array(string)},["rev"])),code=201)
+    endpoint("/assets/{id}/versions","post","添加一版完整文件集","Asset",body=upload(obj({"rev":integer,"note":string,"paths":array(string),"scene_base":string,"omit_files":array(integer)},["rev"])),code=201)
     endpoint("/assets/{id}/versions/{version}/restore","post","用历史文件创建新版本","Asset",body=json_body(revision),code=201)
     endpoint("/versions/{version}/files/{ordinal}","get","固定版本的文件字节",query={"inline":{"enum":["0","1"]}},media="application/octet-stream")
     schemas["Copy"]=obj({"path":string,"digest":string})
     endpoint("/versions/{version}/files/{ordinal}/export","post","生成独立的原名文件副本","Copy",body=json_body(obj({"reveal":{"type":"boolean"}})))
     endpoint("/versions/{version}/cover","get","版本预览图",media="image/*")
     endpoint("/versions/{version}/open/{ordinal}","get","打开隔离的网站预览",code=302)
-    return {"openapi":"3.1.1","info":{"title":"本地素材库 API","version":__version__},"servers":[{"url":"/api/v1"}],"paths":paths,"components":{"schemas":schemas}}
+    return {"openapi":"3.1.1","info":{"title":"本地素材库 API","version":__version__},"externalDocs":{"description":"素材入库与系列组织指南","url":"/llms.txt"},"servers":[{"url":"/api/v1"}],"paths":paths,"components":{"schemas":schemas}}

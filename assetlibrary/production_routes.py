@@ -33,7 +33,7 @@ def register(app, lib, shared):
     @api.get("/info")
     def info():
         with lib.connect() as db:
-            return dict(identity(db),version=__version__,schema_version=SCHEMA_VERSION,
+            return dict(identity(db),version=__version__,schema_version=SCHEMA_VERSION,ingest_guide="/llms.txt",
                         capabilities=["works","shots","snapshots","deliveries","managed_checkout",
                                       "resumable_import","storage_roots","maintenance","scoped_resolve","host_receipts"],local=not shared)
 

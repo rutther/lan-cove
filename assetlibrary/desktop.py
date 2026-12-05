@@ -106,6 +106,7 @@ def run(background=False):
     home = app_home()
     from .updates import Updater
     updater = Updater(home)
+    updater.desktop = True
     service = DesktopService(home / "desktop.json", updater)
     initial = home / "Library"
     if not (initial / "library.sqlite3").is_file() and (home / "MediaLibrary/library.sqlite3").is_file():
@@ -123,6 +124,19 @@ def run(background=False):
         except Exception as exc:
             startup_error = str(exc)
 
+    pending=updater.profile_receipt(initial,"",0)
+    if pending.is_file():
+        try:
+            record=json.loads(pending.read_text(encoding="utf8"))
+            if record.get("status")=="pending" and record.get("to")==updater.current:
+                initial=Path(record["root"])
+                launch=record["launch"]
+                saved=dict(record["identity"],root=str(initial),bind=launch["host"],port=launch["port"],
+                           shared=launch["shared"],lan_browse=launch["lan_browse"])
+                updater.bind_library(initial,launch["host"],launch["port"],launch["shared"],launch["lan_browse"])
+                startup_error=""
+        except (OSError,ValueError,KeyError,sqlite3.Error) as e:
+            startup_error=str(e)
     draft_root = initial
     draft_kind = "current"
     draft_identity = {}
@@ -476,6 +490,10 @@ def run(background=False):
             except Exception as exc:
                 error = str(exc)
         sync_status(); reset(error); show()
+        if updater.checkpoint and messagebox.askyesno("更新未完成",error+"\n使用更新前的程序打开资料库副本？",parent=win):
+            from .update_recovery import open_recovered
+            try:open_recovered(updater.checkpoint)
+            except Exception as exc:messagebox.showerror("无法恢复",str(exc),parent=win)
     win.after(0, startup)
     try:
         win.mainloop()

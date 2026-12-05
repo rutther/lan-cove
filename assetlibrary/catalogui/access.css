@@ -9,7 +9,7 @@ main.access-page{width:100%;max-width:none;margin:0;padding:0}
 .settings-nav{display:flex;flex-direction:column;gap:4px;background:var(--rail);padding:20px 12px 12px;border-right:1px solid var(--line)}
 .settings-nav a{display:block;padding:10px 12px;border-radius:6px;color:var(--ink);font-size:14px;font-weight:500;text-decoration:none}
 .settings-nav .back-link{margin-bottom:18px}.settings-nav small{padding:8px 12px;color:var(--muted)}.settings-nav .help-link{margin-top:auto;border-top:1px solid var(--line)}
-.settings-nav a:hover,.key-name:hover,.dots:hover{background:var(--hover)}.settings-nav a[aria-current]{background:color-mix(in srgb,var(--action) 10%,var(--rail));color:var(--action);font-weight:650}
+.settings-nav a:hover,.key-name:hover,.dots:hover{background:var(--hover)}.settings-nav a[aria-current]{background:color-mix(in srgb,var(--action) 10%,var(--rail));color:var(--action-text,var(--action));font-weight:650}
 .settings-content{min-width:0;padding:32px clamp(14px,3vw,50px)}
 .access-page .settings-content section{padding:0;margin:0;border:0;border-radius:0;background:transparent}
 .access-page h1{font-size:23px;letter-spacing:1px}.access-page h1 small{display:inline-block;font-size:13px;color:var(--muted);background:var(--surface);padding:2px 7px;border-radius:5px;vertical-align:middle}

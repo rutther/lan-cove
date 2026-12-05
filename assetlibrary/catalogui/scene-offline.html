@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>览库 · 离线场景</title><style>*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;color:#172331}main{height:100dvh;display:grid;grid-template-rows:auto 1fr}header{padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}#canvas{min-height:0}label{cursor:pointer;color:#164fbd}input{max-width:190px}</style>
+<main><header><b>览库 · 离线场景</b><label id="choose" hidden>选择解压后的 models 文件夹 <input type="file" webkitdirectory multiple></label><span role="status"></span></header><div id="canvas"></div></main>
+<script type="importmap">{"imports":{"scene-three":"data:text/javascript;base64,__THREE__"}}</script>
+<script type="module">
+/* VIEW_MODULE */
+const manifest=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob("__SCENE__"),c=>c.charCodeAt(0))));
+const status=document.querySelector("[role=status]"),choose=document.querySelector("#choose");
+async function openScene(files){
+  try{
+    const view=createView(document.querySelector("#canvas"),()=>{},()=>{},item=>files?files.get(item.file.split("/").pop()):item.file);
+    let missing=0;
+    await view.populate(manifest.instances,()=>missing++);
+    if(manifest.ground)await view.setFloor(manifest.ground);
+    view.fit();
+    if(view.lightweight()){const b=document.createElement("button");b.textContent="显示模型细节";b.onclick=()=>{view.detailMode(!view.lightweight());b.textContent=view.lightweight()?"显示模型细节":"切换轻量预览";};status.before(b);}
+    status.textContent="已加载 "+(manifest.instances.length-missing)+" / "+manifest.instances.length+" 个部件"+(missing?"，请检查模型文件。":"");
+    if(files)for(const url of files.values())URL.revokeObjectURL(url);
+  }catch(e){status.textContent="无法打开场景："+e.message;}
+}
+if(location.protocol==="file:"){
+  choose.hidden=false;
+  choose.querySelector("input").onchange=e=>{
+    const files=new Map(Array.from(e.target.files,f=>[f.name,URL.createObjectURL(f)]));
+    if(!manifest.instances.every(i=>files.has(i.file.split("/").pop()))){
+      for(const url of files.values())URL.revokeObjectURL(url);
+      status.textContent="模型不齐全，请选择此包的 models 文件夹。";return;
+    }
+    choose.hidden=true;openScene(files);
+  };
+}else openScene();
+</script></html>

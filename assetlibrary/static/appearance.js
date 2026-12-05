@@ -3,7 +3,7 @@
   const key = "asset-team.appearance";
   const system = matchMedia("(prefers-color-scheme: dark)");
   const modes = {system:"跟随系统", light:"浅色", dark:"深色", butter:"淡黄", sage:"淡绿"};
-  const accents = {blue:"亮蓝", orange:"橙色", purple:"紫色", teal:"青绿", rose:"玫红"};
+  const accents = {blue:"亮蓝", orange:"橙色", purple:"紫色", teal:"青绿", rose:"玫红", white:"纯白"};
   const defaultAccent = "blue";
   let panel;
 
@@ -51,6 +51,10 @@
       choice("mode","system",modes.system,"","auto-choice") +
       '<div class="surface-options">' + previews + '</div></fieldset>' +
       '<fieldset><legend>强调色</legend><div class="accent-options">' + swatches + '</div></fieldset></div>';
+    if(document.body.classList.contains("studio")){
+      const link=document.createElement("a");link.href="/library-ui/scene-preferences.html";link.textContent="三维显示设置";
+      link.className="scene-preferences-link";panel.querySelector(".appearance-sheet").append(link);
+    }
     host.append(panel);
     apply();
     panel.addEventListener("change", event => {

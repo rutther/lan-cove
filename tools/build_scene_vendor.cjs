@@ -8,7 +8,8 @@ const esbuild = require(path.join(modules, "esbuild"));
 const vendor = path.resolve("assetlibrary/catalogui/vendor");
 esbuild.buildSync({
   stdin: {resolveDir: path.dirname(modules), contents: [
-    'export {Scene,Group,Box3,Vector2,Vector3,PerspectiveCamera,WebGLRenderer,PMREMGenerator,Color,HemisphereLight,DirectionalLight,GridHelper,Raycaster,LoadingManager,MathUtils} from "three";',
+    'export {BoxHelper,Plane,LineSegments,LineDashedMaterial,RectAreaLight,SpotLight,PointLight,CanvasTexture,SRGBColorSpace,RepeatWrapping,MeshStandardMaterial,Mesh,PlaneGeometry,ShadowMaterial,PCFSoftShadowMap,Line,LineBasicMaterial,ACESFilmicToneMapping,Scene,Group,Box3,BufferGeometry,Float32BufferAttribute,MeshLambertMaterial,Vector2,Vector3,PerspectiveCamera,WebGLRenderer,PMREMGenerator,Color,HemisphereLight,DirectionalLight,GridHelper,Raycaster,LoadingManager,MathUtils} from "three";',
+    'export {RectAreaLightUniformsLib} from "three/addons/lights/RectAreaLightUniformsLib.js";',
     'export {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";',
     'export {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";',
     'export {OrbitControls} from "three/addons/controls/OrbitControls.js";',

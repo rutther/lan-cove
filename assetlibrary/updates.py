@@ -15,7 +15,7 @@ from contextlib import closing
 from pathlib import Path, PurePosixPath
 from urllib.request import Request, urlopen
 
-from . import __version__
+from . import __version__, update_recovery
 
 REPOSITORY = "https://github.com/rutther/lan-cove"
 FEED = "https://api.github.com/repos/rutther/lan-cove/releases/latest"
@@ -137,12 +137,152 @@ class Updater:
         self.active = 0
         self.draining = False
         self.last_install = self.read_install()
+        self.checkpoint = None
+        self.recovery_error = ""
+        self.recovering = False
+        self.desktop = False
+        self.launch = {}
+        self.receipt_path = home / "last-update.json"
+        self.remember_path = None
+
+    def profile_receipt(self, root, host, port):
+        key = "desktop" if self.desktop else str(root)+"|"+host+"|"+str(port)
+        key = hashlib.sha256((str(self.base)+"|"+key).encode()).hexdigest()
+        return self.home / ("update-"+key+".json")
+
+    def bind_library(self, root, host, port, shared, lan_browse):
+        root = Path(root).resolve()
+        self.launch = dict(root=str(root),host=host,port=port,shared=shared,lan_browse=lan_browse,desktop=self.desktop)
+        # A desktop installation remembers one active library. Project servers are independent.
+        self.receipt_path = self.profile_receipt(root,host,port)
+        self.checkpoint = None
+        self.recovery_error = ""
+        self.remember_path = None
+        if self.base and not self.desktop:
+            identity_key=hashlib.sha256(os.fsencode(str(root))).hexdigest()
+            self.remember_path=self.home/("library-"+identity_key+".json")
+            if self.remember_path.exists() and not self.receipt_path.is_file():
+                remembered=json.loads(self.remember_path.read_text(encoding="utf8"))
+                current=update_recovery.identity(root)
+                if current["instance_id"]!=remembered["instance_id"] or current["library_id"]!=remembered["library_id"]:
+                    raise ValueError("这个目录中的资料库已改变。请核对原库位置："+str(root))
+        if not self.receipt_path.is_file():
+            if not (sys.platform.startswith("linux") and self.base and
+                    (self.base/".lancove-updates"/"current").is_dir()):
+                return
+            self.adopt_linux_checkpoint(root)
+            if not self.receipt_path.is_file():
+                return
+        record = json.loads(self.receipt_path.read_text(encoding="utf8"))
+        if record.get("status")=="verified":
+            if self.remember_path and self.remember_path.exists():
+                actual=update_recovery.identity(root)
+                remembered=json.loads(self.remember_path.read_text(encoding="utf8"))
+                if any(actual[k]!=remembered[k] for k in ("library_id","instance_id")):
+                    raise ValueError("这个位置的资料库已更换，请核对 "+str(root))
+            if self.current==record.get("to"):
+                self.last_install = f"已更新到 {record['to']}，已核对原资料库。"
+            return
+        if record.get("to") != self.current:
+            self.last_install = f"上次更新未完成，当前运行 {self.current}。"
+            return
+        folder = Path(record["checkpoint"])
+        if folder.parent.resolve() != (self.home/"updates").resolve():
+            raise ValueError("更新备份位置无效。")
+        self.checkpoint = folder
+        try:
+            actual=update_recovery.identity(root)
+            if root!=Path(record["root"]) or any(actual[k]!=record["identity"][k] for k in ("library_id","instance_id")):
+                raise ValueError("请选择更新前的资料库："+record["root"])
+        except (OSError, ValueError, sqlite3.Error) as e:
+            self.recovery_error = str(e)
+            raise
+
+    def adopt_linux_checkpoint(self,root):
+        # The 1.8.0 Linux launcher preserved its original runtime and database snapshot.
+        legacy=self.home/"last-update.json"
+        if not legacy.is_file():
+            return
+        before=json.loads(legacy.read_text(encoding="utf8"))
+        if before.get("to")!=self.current or not before.get("from"):
+            return
+        folders=sorted((self.home/"updates").glob(self.current+"-*"),
+                       key=lambda p:p.stat().st_mtime, reverse=True)
+        if not (root/"library.sqlite3").is_file():
+            return
+        current_identity=update_recovery.identity(root)
+        for folder in folders:
+            dbfile=folder/"library.sqlite3"
+            if not dbfile.is_file() or (folder/"checkpoint.json").exists():
+                continue
+            original=update_recovery.identity(folder)
+            if any(original[k]!=current_identity[k] for k in ("library_id","instance_id")):
+                continue
+            previous=self.base/".lancove-updates"
+            candidates=list(previous.glob("v"+before["from"]+"-*"))+[self.base]
+            for old in candidates:
+                if not (old/"lib"/"assetlibrary"/"__init__.py").is_file():
+                    continue
+                version_cmd=[sys.executable,"-I","-c","import sys;sys.path.insert(0,sys.argv[1]);"
+                             "from assetlibrary import __version__;print(__version__)",str(old/"lib")]
+                if subprocess.check_output(version_cmd,timeout=30,text=True).strip()!=before["from"]:
+                    continue
+                target=Path(tempfile.mkdtemp(prefix=self.current+"-recovery-",dir=folder.parent))
+                shutil.copy2(dbfile,target/"library.sqlite3")
+                shutil.copy2(old/"start.py",target/"start.py")
+                shutil.copytree(old/"lib",target/"lib")
+                record=dict(before,status="pending",identity=current_identity,root=str(root),
+                            launch=self.launch,checkpoint=str(target))
+                update_recovery.atomic_json(target/"checkpoint.json",record)
+                update_recovery.atomic_json(self.receipt_path,record)
+                return
+            raise ValueError("更新前的程序缺失，请用原版本打开资料库。")
+
+    def verify_restart(self, root, port):
+        if self.checkpoint:
+            try:
+                record=json.loads(self.receipt_path.read_text(encoding="utf8"))
+                if record["launch"]["port"]!=port or record["launch"]["host"]!=self.launch["host"]:
+                    raise ValueError("原访问地址未就绪，请检查网络和端口后重试。")
+                update_recovery.verify(self.checkpoint,Path(root))
+                record["status"]="verified"
+                update_recovery.atomic_json(self.receipt_path,record)
+                self.last_install=f"已更新到 {self.current}，已核对原资料库、场景和文件。"
+                self.checkpoint=None
+                self.recovery_error=""
+                self.message=""
+                self.state="idle"
+            except Exception as e:
+                self.state="error"
+                self.recovery_error=self.message="原资料库未通过更新检查："+str(e)
+        if not self.desktop and not self.checkpoint:
+            self.receipt_path=self.profile_receipt(Path(root).resolve(),self.launch["host"],port)
+        self.launch["port"]=port
+        if self.remember_path and not self.recovery_error:
+            self.home.mkdir(parents=True,exist_ok=True)
+            update_recovery.atomic_json(self.remember_path,update_recovery.identity(Path(root)))
+
+    def recover(self):
+        with self.lock:
+            if not self.recovery_error or not self.checkpoint or self.recovering:
+                raise ValueError("当前没有可恢复的更新，或恢复正在进行。")
+            self.recovering=True
+            self.message="正在验证原素材并建立独立恢复副本…"
+        def worker():
+            try:
+                destination=update_recovery.open_recovered(self.checkpoint)
+                self.message="已打开更新前的程序。恢复的资料库在 "+str(destination)
+            except Exception as error:
+                self.message="恢复未完成："+str(error)
+            finally:
+                self.recovering=False
+        threading.Thread(target=worker,daemon=True).start()
 
     def read_install(self):
         try:
             record = json.loads((self.home / "last-update.json").read_text(encoding="utf8"))
             if record["to"] == self.current:
-                return f"已从 {record['from']} 更新到 {self.current}。"
+                return f"当前运行 {self.current}；旧版更新记录没有资料库校验结果。"
             if record["from"] == self.current:
                 return f"上次尝试更新到 {record['to']}，当前仍运行 {self.current}。"
         except (OSError, ValueError, KeyError, TypeError):
@@ -171,11 +311,11 @@ class Updater:
             return dict(current=self.current, latest=r.get("version"), notes=r.get("notes",""),
                         state=self.state, message=self.message, checked=self.checked,
                         auto=self.auto, installable=bool(self.base and self.finish),
-                        last_install=self.last_install, source=REPOSITORY + "/releases/latest")
+                        last_install=self.last_install, recovery=bool(self.recovery_error and self.checkpoint), recovering=self.recovering, source=REPOSITORY + "/releases/latest")
 
     def check(self):
         with self.lock:
-            if self.state in ("checking", "installing", "restarting"):
+            if self.recovery_error or self.state in ("checking", "installing", "restarting"):
                 return
             self.state, self.message = "checking", ""
         def worker():
@@ -195,6 +335,13 @@ class Updater:
     def middleware(self, app):
         def wrapped(environ, start_response):
             with self.activity:
+                if self.recovery_error:
+                    path=environ.get("PATH_INFO","")
+                    allowed=path=="/api/updates" or (environ.get("REQUEST_METHOD") in ("GET","HEAD") and
+                            (path.startswith("/static/") or path.startswith("/library-ui/")))
+                    if not allowed:
+                        start_response("503 Service Unavailable",[("Content-Type","text/html; charset=utf-8")])
+                        return ['<a href="/library-ui/updates.html">更新未完成，查看恢复选项</a>'.encode()]
                 if self.draining and not environ.get("PATH_INFO","").startswith("/api/updates"):
                     start_response("503 Service Unavailable", [("Retry-After","10")])
                     return [b"LAN-COVE is updating"]
@@ -216,7 +363,7 @@ class Updater:
 
     def install(self, version, root):
         with self.lock:
-            if not self.base or not self.finish:
+            if self.recovery_error or not self.base or not self.finish:
                 raise ValueError("请使用正式安装版，或由管理安装目录的管理员更新。")
             if self.state != "available" or version != self.release["version"]:
                 raise ValueError("版本状态已变化，请重新检查更新。")
@@ -244,10 +391,13 @@ class Updater:
                     if db.execute("SELECT 1 FROM maintenance_jobs WHERE state IN ('running','pausing') LIMIT 1").fetchone():
                         raise ValueError("请等待存储维护作业完成后再更新。")
                 snapshot(root,self.home,directory)
-                receipt = directory / "receipt.json"
-                receipt.write_text(json.dumps({"from":self.current, "to":version,
-                                              "started":time.time()}), encoding="utf8")
-                os.replace(receipt, self.home / "last-update.json")
+                record = {"from":self.current, "to":version, "started":time.time(), "root":str(root),
+                          "identity":update_recovery.identity(root), "launch":self.launch,
+                          "checkpoint":str(directory), "status":"pending"}
+                update_recovery.save_runtime(self.base,directory)
+                update_recovery.atomic_json(directory/"checkpoint.json",record)
+                update_recovery.verify(directory,root)
+                update_recovery.atomic_json(self.receipt_path,record)
                 if staged:
                     link = staged.parent / (staged.name + ".link")
                     link.symlink_to(staged.name, target_is_directory=True)
@@ -256,7 +406,7 @@ class Updater:
                     os.replace(link, active)
                 else:
                     subprocess.Popen([str(target), "/S", "/UPDATE"], close_fds=True,
-                                     env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1"))
+                                     env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1", LAN_COVE_RESUME=str(self.receipt_path)))
                 self.state = "restarting"
                 try:
                     self.finish()

@@ -32,7 +32,7 @@ FOLDERS = """WITH RECURSIVE branches(id) AS
  (SELECT folder FROM access_branches WHERE key_id=? UNION SELECT f.id FROM folders f JOIN branches b ON f.parent=b.id)
  SELECT id FROM branches"""
 READ = {"info","catalog.info","catalog.listing","catalog.item","catalog.cover","catalog.download",
-        "catalog.open_site","catalog.site_resource"}
+        "catalog.open_site","catalog.site_resource","catalog.scene_package"}
 WRITE_FLAGS={"catalog.create":"can_create","catalog.version_add":"can_upload","catalog.folder_create":"can_group"}
 
 
@@ -89,7 +89,7 @@ def allowed_asset(db,key,asset):
 def authorize(db,key):
     endpoint=request.endpoint
     if request.method in ("GET","HEAD") and endpoint in READ and request.args.get("trash")!="1":
-        if endpoint in ("catalog.download","catalog.open_site","catalog.site_resource") and not key["can_download"]:
+        if endpoint in ("catalog.download","catalog.open_site","catalog.site_resource","catalog.scene_package") and not key["can_download"]:
             raise Problem("此密钥仅可查看封面与素材信息。",403)
         args=request.view_args or {}
         if args.get("version"):
