@@ -7,8 +7,11 @@ import {createSceneView} from "./scene-viewport.js";
 import {previewLights,lampPosition} from "./scene-lights.js";
 import {lightHandles} from "./scene-light-handles.js";
 import {connectLightPanel} from "./scene-light-panel.js";
+import {panelProgress} from "./scene-progress.js";
 
 let lightPanel,restoreLightPanel=false;
+const lampProgress=panelProgress($("#lamp-progress"));
+const rasterProgress=panelProgress($("#raster-progress"));
 const workbench={previewLights,lampPosition,lightHandles,
   refresh:()=>lightPanel?.refresh(),placed:ok=>lightPanel?.placed(ok)};
 function suspendLights(on){
@@ -553,7 +556,7 @@ function transformChanged(id,transform){
   if(Object.keys(transform).every(k=>transform[k].every((n,i)=>Math.abs(item[k][i]-n)<1e-9)))return;
   Object.assign(item,transform);fillVectors(item);changed();
 }
-async function createLayer(preference){
+async function createLayer(preference,deferFirstFrame=false){
   const pipeline=await openRaster(preference==="default"?defaultBackend():preference);
   const layer=document.createElement("div");layer.className="scene-layer";layer.style.visibility="hidden";$("#canvas").append(layer);
   try{return {pipeline,layer,next:createSceneView(layer,id=>{
@@ -562,7 +565,9 @@ async function createLayer(preference){
     select(id);
     if(!document.querySelector("main").classList.contains("panel-hidden"))
       document.querySelector('#parts button[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});
-  },transformChanged,undefined,{...pipeline,workbench})};}
+  },transformChanged,undefined,{...pipeline,workbench,deferFirstFrame,
+    lightingProgress:(...args)=>{if(layer===currentLayer)lampProgress(...args);}
+  })};}
   catch(error){layer.remove();pipeline.renderer.dispose();throw error;}
 }
 let currentLayer,override="default";
@@ -571,13 +576,15 @@ $("#raster").onchange=async e=>{
   if(e.target.value===view.kind){override=e.target.value;updateRasterLabel({kind:view.kind});return;}
   const value=e.target.value,pose=view.cameraState(),old=view;
   let prepared;
-  lock(true);$("#active-raster").textContent="正在切换引擎…";
+  lock(true);rasterProgress("启动渲染引擎");
   try{
-    prepared=await createLayer(value);
+    prepared=await createLayer(value,true);
     if(prepared.pipeline.kind!==old.kind){
       const missing=new Set();
-      await prepared.next.populate([...instances.values()],item=>missing.add(item.id));
+      await prepared.next.populate([...instances.values()],item=>missing.add(item.id),
+        (done,total)=>rasterProgress("载入部件",done,total));
       if([...missing].some(id=>!unavailable.has(id)))throw Error("部分已显示的模型加载失败，已保留原视图");
+      rasterProgress("恢复场景设置");
       prepared.next.lamps.resume(old.lamps.session());prepared.next.environment($("#environment").value,Number($("#envStrength").value));
       prepared.next.background($("#background").value);prepared.next.lighting(document.querySelector("[name=light]:checked").value);
       prepared.next.shadows($("#shadows").checked);prepared.next.showGrid($("#grid").checked);
@@ -585,6 +592,9 @@ $("#raster").onchange=async e=>{
       prepared.next.mode(transformMode);prepared.next.uniform($("#scale-mode").value==="uniform");
       prepared.next.previewSize(Number($("#preview-size").value));prepared.next.snap(Number($("#snap").value));
       await prepared.next.setFloor(ground);prepared.next.restoreCamera(pose);
+      lightPanel?.syncView(prepared.next);
+      await prepared.next.presentFirstFrame(rasterProgress);
+      lampProgress(null);
       old.observe(null);view=prepared.next;prepared.layer.style.visibility="";old.dispose();currentLayer.remove();currentLayer=prepared.layer;
       if(measuring)measureMode(true);else select(chosen);lightPanel?.rebind();
       unavailable.clear();for(const id of missing)unavailable.add(id);
@@ -593,7 +603,7 @@ $("#raster").onchange=async e=>{
     override=value;settings(!$("#sheet").hidden);updateRasterLabel(prepared.pipeline);
   }catch(error){if(prepared&&view!==prepared.next&&prepared.layer.isConnected){prepared.next.dispose();prepared.layer.remove();}
     e.target.value=override;$("#active-raster").textContent=error.message+" · 当前 "+backends[view.kind];}
-  finally{lock(false);}
+  finally{rasterProgress(null);lock(false);}
 };
 
 let photoAbort=null,photoURL=null;

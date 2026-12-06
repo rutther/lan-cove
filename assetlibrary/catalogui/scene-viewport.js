@@ -154,10 +154,18 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     return {width:renderer.domElement.width,height:renderer.domElement.height,calls:gpu?info.drawCalls:info.calls,triangles:info.triangles,frame:gpu?renderer.info.frame:info.frame};
   }
   let compiledLights=0, lightingCompile=null, presentLightEdit=false;
+  let staging=!!pipeline.deferFirstFrame, reportingLights=false, resizePending=true;
   const needsLightingCompile=()=>lamps?.shaderRevision && lamps.shaderRevision!==compiledLights;
-  async function compileLighting(){
+  async function compileLighting(report,label="准备灯光"){
+    report?.(label);
+    if(gpu){
+      await renderer.compileAsync(scene,camera,null,event=>{
+        if(event.lengthComputable && event.total>0)report?.(label,event.loaded,event.total,"percent");
+      });
+      return;
+    }
     await renderer.compileAsync(scene,camera);
-    if(gpu || disposed)return;
+    if(disposed)return;
     let hasTransmission=false;
     scene.traverseVisible(object=>{
       const material=object.material;
@@ -166,6 +174,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       }
     });
     if(!hasTransmission)return;
+    report?.("准备透光材质");
     // WebGL shades the opaque factory a second time in linear colour behind glass.
     // compileAsync captures its render target on submission, before it starts polling.
     const previous=renderer.getRenderTarget();
@@ -180,15 +189,27 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     while(!disposed && (lightingCompile || needsLightingCompile())){
       if(!lightingCompile){
         const revision=lamps.shaderRevision;
-        host.dataset.lightingBusy="true";
-        lightingCompile=compileLighting()
+        reportingLights=true;
+        lightingCompile=compileLighting(pipeline.lightingProgress)
           .catch(error=>console.warn("灯光预编译失败，将在绘制时重试",error))
           .finally(()=>{
             compiledLights=revision;lightingCompile=null;
-            delete host.dataset.lightingBusy;render();
+            render();
           });
       }
       await lightingCompile;
+    }
+  }
+  function drawScene(){
+    try{
+      // Resizing clears the backing buffer. Keep the previous image until we can replace it.
+      if(resizePending && host.clientWidth && host.clientHeight){
+        renderer.setDrawingBufferSize(host.clientWidth,host.clientHeight,fullRatio());
+        resizePending=false;
+      }
+      updateClipPlanes();renderer.render(scene,camera);lampHandles?.draw();if(observed)observed(stats());
+    }finally{
+      if(reportingLights){reportingLights=false;pipeline.lightingProgress?.(null);}
     }
   }
   function draw(){
@@ -201,16 +222,16 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       readyLighting();
       return;
     }
-    updateClipPlanes();renderer.render(scene,camera);lampHandles?.draw();if(observed)observed(stats());
+    drawScene();
   }
   const render=afterPaint=>{
     if(afterPaint===true)presentLightEdit=true;
-    if(!movie && !disposed && !pendingFrame && !lightingCompile)pendingFrame=requestAnimationFrame(draw);
+    if(!staging && !movie && !disposed && !pendingFrame && !lightingCompile)pendingFrame=requestAnimationFrame(draw);
   };
   const resize = new ResizeObserver(() => {
     if (movie || !host.clientWidth || !host.clientHeight) return;
     sizeTransform();
-    renderer.setDrawingBufferSize(host.clientWidth,host.clientHeight,fullRatio());
+    resizePending=true;
     camera.aspect = host.clientWidth / host.clientHeight;
     camera.updateProjectionMatrix();
     render();
@@ -380,14 +401,23 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     lightingMode(on){
       if(on && !lightingOpen && !lamps.shaderRevision){
         cancelAnimationFrame(warmFrame);
-        warmFrame=requestAnimationFrame(()=>{warmFrame=requestAnimationFrame(prepareLighting);});
+        if(staging)lamps.prepare();
+        else warmFrame=requestAnimationFrame(()=>{warmFrame=requestAnimationFrame(prepareLighting);});
       }
       lightingOpen=on;updateSelection();
     },
     placeLamp(on){placingLamp=on;host.classList.toggle("placing",on);render();},
     environment(mode,value){ambience=mode;strength=value/100;balance();},
     readySurfaces(){return Promise.all([...loadingMarks,readyLighting()]);},
-    previewSize(width){previewWidth=width;renderer.setDrawingBufferSize(host.clientWidth,host.clientHeight,fullRatio());render();},
+    async presentFirstFrame(report){
+      await Promise.all([...loadingMarks]);
+      await compileLighting(report,"准备场景材质");
+      compiledLights=lamps?.shaderRevision||0;
+      report("绘制首帧");
+      drawScene();
+      staging=false;
+    },
+    previewSize(width){previewWidth=width;resizePending=true;render();},
     snap(step){transform.setTranslationSnap(step||null);transform.setRotationSnap(step?Math.PI/12:null);},
     pickDecal(id,mark,done){decalPick=mark?{id,mark,done}:null;if(mark)transform.detach();},
     floorOffset(id){const obj=byId.get(id);if(!obj)return null;const box=new T.Box3().setFromObject(obj.children[0],true);return box.isEmpty()?null:-box.min.y;},
@@ -439,6 +469,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     },
     async dispose(){
       disposed=true;cancelAnimationFrame(warmFrame);resize.disconnect();cancelAnimationFrame(pendingFrame);observed=null;
+      if(reportingLights)pipeline.lightingProgress?.(null);
       if(lightingCompile)await lightingCompile;
       lamps?.dispose();lampHandles?.dispose();skyMap?.dispose();
       transform.detach();transform.dispose();orbit.dispose();clearLine();
@@ -460,12 +491,14 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
 
       render();
     },
-    async populate(items, failed) {
-      let next=0;
+    async populate(items, failed, progress) {
+      let next=0,completed=0;
+      progress?.(0,items.length);
       const worker=async()=>{
         while(next<items.length){
           const item=items[next++];
           try{await this.add(item);}catch(error){failed(item,error);}
+          progress?.(++completed,items.length);
         }
       };
       batching=true;

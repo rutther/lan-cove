@@ -58,10 +58,13 @@ export function connectLightPanel(getView, onOpen, takePhoto) {
     $('spotShadowRow').hidden=pos||rig().active?.type!=='spot';
   }
   function setMenu(on){menu.hidden=!on;$('addMenu').setAttribute('aria-expanded',on);}
+  function syncView(view){
+    view.placeLamp(placing);view.lightingMode(open);view.lamps.editing(open && !placing);
+  }
   function layout(){
     sheet.hidden=!open;sheet.classList.toggle('picking',placing);
     $('lightPreview').hidden=!open;hint.hidden=!placing;toggle.setAttribute('aria-expanded',open);
-    getView().placeLamp(placing);getView().lightingMode(open);rig().editing(open && !placing);
+    syncView(getView());
   }
   function show(on){
     open=on;placing=false;setMenu(false);
@@ -155,7 +158,7 @@ export function connectLightPanel(getView, onOpen, takePhoto) {
       e.preventDefault();history(!e.shiftKey);
     }
   });
-  return {show,refresh,rebind(){layout();refresh();},get open(){return open;},
+  return {show,refresh,syncView,rebind(){layout();refresh();},get open(){return open;},
     placed(ok){if(ok)finishPlacement();else hint.querySelector('span').textContent='请点击设备或附近的地面';}};
 }
 
