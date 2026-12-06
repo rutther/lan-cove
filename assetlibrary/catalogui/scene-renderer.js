@@ -1,11 +1,12 @@
 import {backends} from "./scene-preference.js";
-const cacheKey="lancove.raster-benchmark.1";
+const cacheKey="lancove.raster-benchmark.2";
 
 async function start(kind){
   const gpu=kind==="gpu";
   if(gpu&&(!isSecureContext||!navigator.gpu))throw Error("此页面无法使用 WebGPU，请通过本机或受信任的 HTTPS 访问");
   const T=await (gpu?import("./vendor/scene-gpu.js"):import("./vendor/scene-three.min.js"));
-  const options={antialias:true,alpha:false,powerPreference:"high-performance"};
+  // Close camera work and sub-millimetre print layers share the same factory-scale view.
+  const options={antialias:true,alpha:false,logarithmicDepthBuffer:true,powerPreference:"high-performance"};
   const renderer=gpu?new T.WebGPURenderer(options):new T.WebGLRenderer(options);
   try{
     if(gpu){

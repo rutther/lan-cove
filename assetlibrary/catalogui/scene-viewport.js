@@ -5,7 +5,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   scene.background = new T.Color(dark ? 0x788089 : 0xdce1e5);
   const camera = new T.PerspectiveCamera(40, 1, 0.002, 10000);
   camera.position.set(5, 4, 6);
-  const renderer = pipeline.renderer || new T.WebGLRenderer({antialias:true, alpha:false,powerPreference:"high-performance"});
+  const renderer = pipeline.renderer || new T.WebGLRenderer({antialias:true,alpha:false,logarithmicDepthBuffer:true,powerPreference:"high-performance"});
   const gpu=pipeline.kind==="gpu";
   renderer.shadowMap.type=gpu?T.PCFShadowMap:T.PCFSoftShadowMap;
   const studio = new T.RoomEnvironment();
