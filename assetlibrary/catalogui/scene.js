@@ -97,7 +97,7 @@ function list(){
     const button=document.createElement("button");
     button.textContent=item.name+(unavailable.has(item.id)?" · 未加载":"");button.dataset.id=item.id;
     button.setAttribute("aria-pressed",String(item.id===chosen));
-    button.onclick=()=>select(item.id);
+    button.onclick=()=>select(chosen===item.id?null:item.id,button);
     const row=document.createElement("div");row.className="part-row";
     row.append(checkbox("显示 "+item.name,!hidden.has(item.id),false,on=>visibility([item],on)),button);
     parent.append(row);
@@ -110,9 +110,13 @@ function fillVectors(item){
     item[key].forEach((value,i)=>{$("#"+key+i).value=Number(value.toPrecision(8));});
   }
 }
-function select(id){
+function select(id,clickedButton){
   chosen=id;const item=instances.get(id);
-  view.select(id,editable&&!item?.locked?id:null);list();
+  view.select(id,editable&&!item?.locked?id:null);
+  if(clickedButton){
+    $("#parts button[aria-pressed=true]")?.setAttribute("aria-pressed","false");
+    clickedButton.setAttribute("aria-pressed",String(!!item));
+  }else list();
   $("#focus-selected").disabled=!item||hidden.has(id)||unavailable.has(id);
   $("#props").hidden=!item;
   cancelDecal();
