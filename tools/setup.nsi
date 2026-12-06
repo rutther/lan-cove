@@ -106,7 +106,7 @@ Function OptionsPage
         Abort
     ${EndIf}
     ${If} $InstalledVersion == "${VERSION}"
-        ${NSD_CreateLabel} 0 0 100% 30u "已安装相同版本 ${VERSION}。继续可更新快捷方式和启动选项。$\r$\n程序位置：$INSTDIR"
+        ${NSD_CreateLabel} 0 0 100% 30u "已安装 ${VERSION}。安装向导将核对程序文件并应用所选选项。$\r$\n程序位置：$INSTDIR"
     ${Else}
         ${NSD_CreateLabel} 0 0 100% 26u "程序将安装到 $INSTDIR"
     ${EndIf}

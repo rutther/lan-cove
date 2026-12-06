@@ -117,6 +117,9 @@ main:has(#lightSheet:not([hidden])) .caption {display:none}
 #lamp-progress progress {grid-column:1 / -1;width:100%}
 #raster-progress {margin:0 0 8px}
 #sheet:has(#raster-progress:not([hidden])) #active-raster {display:none}
+#viewport-progress {position:absolute;inset:64px 0 auto;display:grid;justify-items:center;gap:4px;pointer-events:none;z-index:1}
+#viewport-progress .render-progress:not([hidden]) {display:flex;width:auto;max-width:95%;min-height:26px;margin:0;padding:2px 9px;gap:7px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);box-shadow:var(--shadow)}
+#viewport-progress progress {width:58px}
 .progress-count {margin-inline-start:auto;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .render-progress progress {appearance:none;flex:none;width:58px;height:3px;overflow:hidden;border:0;border-radius:2px;background:var(--line);color:var(--action)}
 .render-progress progress::-webkit-progress-bar {background:var(--line)}

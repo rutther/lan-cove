@@ -10,8 +10,8 @@ import {connectLightPanel} from "./scene-light-panel.js";
 import {panelProgress} from "./scene-progress.js";
 
 let lightPanel,restoreLightPanel=false;
-const lampProgress=panelProgress($("#lamp-progress"));
-const rasterProgress=panelProgress($("#raster-progress"));
+const lampProgress=panelProgress($("#lamp-progress"),$("#lightSheet"),$("#viewport-progress"));
+const rasterProgress=panelProgress($("#raster-progress"),$("#sheet"),$("#viewport-progress"));
 const workbench={previewLights,lampPosition,lightHandles,
   refresh:()=>lightPanel?.refresh(),placed:ok=>lightPanel?.placed(ok)};
 function suspendLights(on){
@@ -650,6 +650,8 @@ $("#render-photo").onclick=async()=>{
 };
 
 async function open(){
+  rasterProgress("读取场景");
+  $("#empty").hidden=true;
   const info=libraryInfo=await api("/info");
   $("#picker-folder").add(new Option("全部目录",""));
   for(const folder of info.folders)$("#picker-folder").add(new Option(folderPath(info,folder.id),folder.id));
@@ -670,7 +672,8 @@ async function open(){
   for(const el of document.querySelectorAll("#save,#add,#undo,.edit-divider,.edits,[data-mode]"))el.hidden=!editable;
   $("#name").readOnly=!editable;
   makeFields();
-  const prepared=await createLayer("default");
+  rasterProgress("启动渲染引擎");
+  const prepared=await createLayer("default",!!opened);
   view=prepared.next;currentLayer=prepared.layer;currentLayer.style.visibility="";updateRasterLabel(prepared.pipeline);
   $("#background").value=view.backgroundColor();
   lock(true);
@@ -681,7 +684,8 @@ async function open(){
     if(data.format!=="asset-team.scene/1")throw Error("无法识别场景清单格式。");
     const surfaces=await readSurfaces(data,opened);
     ground=surfaces?.ground||ground;await view.setFloor(ground);groundControls();originalManifest=data;
-    await view.populate(data.instances, item=>unavailable.add(item.id));
+    await view.populate(data.instances,item=>unavailable.add(item.id),
+      (done,total)=>rasterProgress("载入部件",done,total));
     for(const item of data.instances) instances.set(item.id,item);
     const attachments=opened.files.filter(f=>f.name!=="scene.json" && f.name!=="cover.png" && f.name!==data.surfaceFile);
     $("#attachments").hidden=!attachments.length;$("#attachments small").textContent=attachments.length+" 个";
@@ -702,6 +706,8 @@ async function open(){
   },()=>{photoMode(true);$("#take-photo").click();});
   if(params.get("panel")==="lighting")lightPanel.show(true);
   if(opened){
+    $("#lighting").disabled=true;
+    await view.presentFirstFrame(rasterProgress);
     const tour=connectTour({button:$("#tour"),viewport:document.querySelector(".viewport"),getView:()=>view,
       storageKey:sceneAsset.id+"/"+opened.id,name:sceneAsset.name,
       mode(on){
@@ -710,8 +716,9 @@ async function open(){
         if(!on)select(chosen);
       }});
     if(params.get("panel")==="motion")tour.open();
-  }else $("#tour").hidden=true;
+  }else{$("#tour").hidden=true;$("#empty").hidden=false;}
   initialState=lastState=snapshot();
   status(editable?"": "只读预览");lock(false);
 }
-open().catch(e=>{editable=false;lock(true);$("#empty").hidden=true;status("无法打开场景："+e.message,true);});
+open().catch(e=>{editable=false;lock(true);$("#empty").hidden=true;status("无法打开场景："+e.message,true);})
+  .finally(()=>rasterProgress(null));

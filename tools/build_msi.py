@@ -40,8 +40,8 @@ def build(staging, output, version, makensis):
         data = base / "payload"
         (data / "使用说明.md").rename(data / "README.md")
         package = base / "setup.msi"
-        # The first 1.1.7 installer was distributed before the uninstall shortcut was added.
-        revision = "-r2" if version == "1.1.7" else ""
+        # Supersede earlier installers with this display version, including local 1.8.1 previews.
+        revision = "-r2" if version in {"1.1.7", "1.8.1"} else ""
         product = guid("product-" + version + revision)
         generator = base / "generate.exe"
         subprocess.run([makensis, "/V2", "/INPUTCHARSET", "UTF8", f"/DGENERATOR={generator}",

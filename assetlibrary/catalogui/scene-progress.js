@@ -1,8 +1,16 @@
 // The delay controls visibility only. Values come from completed work in the renderer.
-export function panelProgress(row) {
+export function panelProgress(row, panel, fallback) {
   const label=row.querySelector(".progress-label"), count=row.querySelector(".progress-count");
   const bar=row.querySelector("progress");
+  const parent=row.parentNode, nextSibling=row.nextSibling;
   let delay=null, frame=0, stage="", completed, total, format;
+
+  function place(){
+    if(panel.hidden){
+      if(row.parentNode!==fallback)fallback.append(row);
+    }else if(row.parentNode!==parent)parent.insertBefore(row,nextSibling);
+  }
+  const visibility=new MutationObserver(place);
 
   function paint(){
     frame=0;
@@ -28,10 +36,13 @@ export function panelProgress(row) {
     if(!stage){
       clearTimeout(delay);delay=null;
       cancelAnimationFrame(frame);frame=0;
+      visibility.disconnect();
       row.hidden=true;
+      if(row.parentNode!==parent)parent.insertBefore(row,nextSibling);
     }else if(row.hidden){
       if(delay===null)delay=setTimeout(()=>{
-        delay=null;paint();row.hidden=false;
+        delay=null;place();paint();row.hidden=false;
+        visibility.observe(panel,{attributes:true,attributeFilter:["hidden"]});
       },500);
     }else if(!frame){
       frame=requestAnimationFrame(paint);
