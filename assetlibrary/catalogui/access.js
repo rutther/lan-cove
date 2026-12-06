@@ -1,5 +1,6 @@
 import {renderList,showDetails} from "./access-list.js";
-import {$,escape as h} from "./common.js";
+import {$,escape as h,versionLabel} from "./common.js";
+import {settingsPage} from "./settings-pages.js";
 
 let info, settings, editing;
 let messageTimer;
@@ -85,14 +86,29 @@ $("#copy-key").onclick=async()=>{
 };
 let menuKey,anchor,detailKey;
 const menu=$("#key-menu");
+const settingsNav=document.querySelector(".settings-nav");
+function revealCurrentSetting(){
+  const link=settingsNav.querySelector("[aria-current]");
+  if(!link || settingsNav.scrollWidth<=settingsNav.clientWidth)return;
+  const nav=settingsNav.getBoundingClientRect(), item=link.getBoundingClientRect();
+  if(item.left<nav.left)settingsNav.scrollLeft+=item.left-nav.left;
+  else if(item.right>nav.right)settingsNav.scrollLeft+=item.right-nav.right;
+}
+new ResizeObserver(revealCurrentSetting).observe(settingsNav);
 function updateView(){
-  const allowed=["keys","share","help"];
+  if(location.hash==="#help")history.replaceState(null,"","#updates");
+  const requested=location.hash.slice(1).split("/")[0];
+  const allowed=["keys","share","updates","api"];
   if(!$("#account-link").hidden)allowed.push("account");
-  const tab=allowed.includes(location.hash.slice(1))?location.hash.slice(1):"keys";
+  const tab=allowed.includes(requested)?requested:"keys";
   for(const panel of document.querySelectorAll("[data-view]"))panel.hidden=panel.dataset.view!==tab;
   for(const link of document.querySelectorAll(".settings-nav a")) {
-    if(link.hash==="#"+tab)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+    if(link.hash==="#"+tab){
+      link.setAttribute("aria-current","page");document.title=link.textContent+" · 览库";
+    }else link.removeAttribute("aria-current");
   }
+  revealCurrentSetting();
+  if(info && (tab==="updates" || tab==="api"))settingsPage(tab,info);
 }
 window.addEventListener("hashchange",updateView);
 function updateList(){if(settings)renderList(settings.items,info)}
@@ -180,7 +196,9 @@ try{
   $("#logout").hidden=!state.shared||!["key","lead","member"].includes(state.actor?.role);
   if(state.actor?.role==="lead"){
     info=await call("v1/info");await refresh();$("#owner").hidden=false;
-    $("#version").textContent="览库 LAN-COVE · V"+info.version;
+    $("#product-version").textContent=versionLabel(info);
+    $("#product-version").setAttribute("aria-label","当前版本 "+versionLabel(info)+"，查看软件版本更新");
+    $("#product-version").hidden=false;
     updateView();
     document.addEventListener("visibilitychange",()=>{
       if(!document.hidden && !document.querySelector("dialog[open]"))refresh().catch(e=>message(e.message));
@@ -192,10 +210,6 @@ try{
     },15000);
     if(location.hostname==="127.0.0.1"){
       const owner=await call("access/owner");
-      const updates = document.createElement("a");
-      updates.href = "/library-ui/updates.html";
-      updates.textContent = "软件更新";
-      $("#version").after(updates, document.createElement("br"));
       $("#account-link").hidden=false;updateView();$("#credentials").elements.username.value=owner.username;
       $("#disable-owner").hidden=!owner.username;
       $("#owner-state").textContent=owner.username?"远程主账号登录已开启。":"可选。当前仅服务电脑可免密码管理。";

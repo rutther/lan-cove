@@ -1,10 +1,13 @@
 const $=id=>document.getElementById(id);
-let pending,job,interval;
+let pending,job,interval,instanceId;
+let scanGeneration=0;
 const fmt=n=>new Intl.NumberFormat("zh-CN",{maximumFractionDigits:1}).format(n/1024/1024)+" MiB";
 async function api(path,data,method) {
   const response=await fetch("/api/v2"+path,{method:method || (data===undefined?"GET":"POST"),
-    headers:{"Content-Type":"application/json","X-Library-Request":"1"},body:data===undefined?undefined:JSON.stringify(data)});
-  const r=await response.json();if(!response.ok)throw Error(r.message||r.error);return r;
+    headers:{...(instanceId?{"X-Library-Instance":instanceId}:{}),"Content-Type":"application/json","X-Library-Request":"1"},body:data===undefined?undefined:JSON.stringify(data)});
+  const r=await response.json();if(!response.ok)throw Error(r.message||r.error);
+  if(path==="/info") instanceId ??= r.instance_id;
+  return r;
 }
 function guarded(fn){return async e=>{e?.preventDefault();try{await fn(e);}catch(err){$("msg").textContent=err.message;}};}
 const pause=document.createElement("button"),cancel=document.createElement("button");
@@ -34,14 +37,26 @@ async function refresh(info){
   }
 }
 $("root").onsubmit=guarded(async e=>{await api("/roots",Object.fromEntries(new FormData(e.target)));e.target.reset();await refresh();});
+function invalidateScan(){
+  scanGeneration++;
+  pending=undefined;
+  $("commit").hidden=true;
+  $("estimate").textContent="";
+}
+$("ingest").addEventListener("input",invalidateScan);
+$("ingest").addEventListener("change",invalidateScan);
 $("ingest").onsubmit=guarded(async e=>{
+  invalidateScan();
+  const generation=scanGeneration;
   const data=Object.fromEntries(new FormData(e.target));$("msg").textContent="正在检查原文件…";
   const scan=await api("/roots/"+data.root_id+"/inventory",{relative:data.relative});
+  if(generation!==scanGeneration)return;
   pending={...data,files:scan.files};$("estimate").textContent=scan.files.length+" 个文件 · "+fmt(scan.bytes);
   $("commit").hidden=!scan.files.length;$("msg").textContent="";
 });
 $("commit").onclick=guarded(async()=>{if(!pending)return;$("commit").disabled=true;
   try{const j=await api("/imports",pending);const r=await api("/imports/"+j.id+"/commit",{});
+    pending=undefined;
     $("estimate").textContent="已保存 "+r.files.length+" 个文件";$("commit").hidden=true;await refresh();}
   finally{$("commit").disabled=false;}
 });

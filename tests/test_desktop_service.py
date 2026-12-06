@@ -6,7 +6,8 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, build_opener
 
-from assetlibrary.desktop_service import DesktopService, check_remembered
+from assetlibrary import known_libraries
+from assetlibrary.desktop_service import DesktopService, check_remembered, startup_library
 
 
 class DesktopSwitchTest(unittest.TestCase):
@@ -53,6 +54,26 @@ class DesktopSwitchTest(unittest.TestCase):
             self.client.open(old_url + "api/v2/info", timeout=2)
         self.service.activate(self.root / "original", False, "127.0.0.1", preferred_port=0)
         self.assertEqual(self.info(), original)
+
+    def test_restart_uses_selected_library_and_keeps_both_bookmarks(self):
+        path = self.root / "factory"
+        self.service.activate(path,False,"127.0.0.1",preferred_port=0)
+        identity = self.service.identity
+        self.service.close()
+        selected, record = startup_library(self.root)
+        self.assertEqual(selected,path)
+        self.assertEqual(record["instance_id"],identity["instance_id"])
+        self.service.activate(selected,False,"127.0.0.1",preferred_port=0)
+        self.assertEqual(self.info()["library_id"],identity["library_id"])
+        self.assertEqual({Path(r["root"]).name for r in known_libraries.entries(self.root)},{"original","factory"})
+        self.service.close()
+        path.rename(self.root / "disconnected")
+        with self.assertRaises(ValueError):
+            startup_library(self.root)
+        self.service.preferences.unlink()
+        with self.assertRaisesRegex(ValueError,"曾打开"):
+            startup_library(self.root)
+        self.assertFalse((self.root / "Library").exists())
 
     def test_guest_switch_keeps_url_and_does_not_issue_session(self):
         path = self.root / "original"

@@ -293,7 +293,20 @@ def restore_version(lib, db, asset, version, rev):
     v = lookup(db,"versions",version)
     if v["asset"]!=asset:
         raise Problem("版本与素材不匹配。",404)
-    make_version(lib,db,asset,file_list(db,version),f'从 V{v["num"]} 恢复',v["preview"])
+    restored = make_version(lib,db,asset,file_list(db,version),f'从 V{v["num"]} 恢复',v["preview"])
+    db.execute("""INSERT INTO external_members(version_id,part_key,root_id,path,bytes,sha256,role)
+                  SELECT ?,part_key,root_id,path,bytes,sha256,role FROM external_members WHERE version_id=?""",
+               (restored,version))
+    origin = db.execute("SELECT * FROM imports WHERE version_id=? AND state='committed'",(version,)).fetchone()
+    if origin:
+        job = ident()
+        db.execute("""INSERT INTO imports(id,actor,mode,state,options,write_root,source_root,asset_id,version_id,created)
+                      SELECT ?,actor,mode,state,options,write_root,source_root,asset_id,?,? FROM imports WHERE id=?""",
+                   (job,restored,now(),origin["id"]))
+        db.execute("""INSERT INTO import_files SELECT ?,idx,name,size,digest,offset FROM import_files WHERE job=?""",
+                   (job,origin["id"]))
+    db.execute("UPDATE asset_traits SET availability=? WHERE asset_id=?",(origin["mode"] if origin else "managed",asset))
+    reindex(db,asset)
 
 
 BASE = """ FROM media m JOIN assets a ON a.id=m.asset LEFT JOIN versions v ON v.asset=a.id

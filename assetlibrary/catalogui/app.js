@@ -1,4 +1,4 @@
-import {$,api,escape as h,enc,fmt,date,notify,folderPath,folderTrail,folderOptions,copy} from "./common.js";
+import {$,api,escape as h,enc,fmt,date,notify,folderPath,folderTrail,folderOptions,copy,versionLabel} from "./common.js";
 import {assetForm,groupForm,versionForm,decision,locationForm,manageTags,saveFilter,moveForm} from "./forms.js";
 import {groupTree,toggleBranch} from "./groups.js";
 import {mountOverview,overviewMarkup} from "./overview.js";
@@ -297,6 +297,8 @@ async function list(p,token) {
     (tree?overviewMarkup(result.items.length,result.total):
     result.items.length?(modality!=="list"?'<div class="gallery">'+result.items.map(card).join("")+'</div>':'<div class="list-head"><b>素材名称</b><span>资产组</span><span>类型</span><span>版本</span><span></span></div>'+result.items.map(listRow).join("")):
       '<div class="empty">'+icon+'<h2>'+emptyTitle+'</h2>'+
+      (scenes && !emptySearch && !folder && info.library_name
+        ? '<p class="help">当前资料库：'+h(info.library_name)+'</p>'+(info.desktop_settings?btn("选择其他资料库","desktop-settings"):"") : "")+
       (emptySearch?btn("重置筛选条件","clear"):direct?btn("查看子组素材","show-children"):trash||scenes?"":btn("新建资产","new","primary"))+'</div>')+
     (result.total>result.limit?'<div class="pagination">'+(result.offset?btn("上一页","prev"):"")+'第 '+(1+Math.floor(result.offset/result.limit))+' 页 / '+Math.ceil(result.total/result.limit)+' 页'+(result.offset+result.limit<result.total?btn("下一页","next"):"")+'</div>':"")+
     (emptyGroup?'<div class="ranges">'+btn("删除空组","delete-group","quiet danger")+'</div>':"");
@@ -521,12 +523,22 @@ async function render(refresh=false) {
         return;
       }
       info=data;
+      const version=$("#product-version");
+      version.textContent=versionLabel(data);
+      version.hidden=!data.version;
+      if(data.can_manage)version.href="/library-ui/access.html#updates";
+      else version.removeAttribute("href");
+      version.setAttribute("aria-label","当前版本 "+version.textContent+(data.can_manage?"，查看软件版本更新":""));
+      const identity=$("#library-identity");
+      identity.querySelector("strong").textContent=data.library_name||"";
+      identity.hidden=!data.library_name;
+      $("#open-library-picker").hidden=!data.desktop_settings;
       $("#guest-help").hidden=!!data.can_manage;
       $("#key-management").hidden=!data.can_manage;
       if (data.can_manage && location.hostname === "127.0.0.1" && !document.getElementById("release-notice")) {
         const notice = document.createElement("a");
         notice.id = "release-notice";
-        notice.href = "/library-ui/updates.html";
+        notice.href = "/library-ui/access.html#updates";
         notice.hidden = true;
         $("#key-management").before(notice);
         const checkNotice = async () => {
@@ -577,6 +589,8 @@ async function render(refresh=false) {
     if(err.status===401){
       info=null;
       $("#nav").replaceChildren();
+      $("#library-identity").hidden=true;
+      $("#product-version").hidden=true;
       $("#team-workspace").hidden=true;
       document.body.classList.add("member-readonly");
       const indicator=$(".local-indicator");
@@ -653,6 +667,9 @@ document.addEventListener("click",async e=>{
         const g=info.folders.find(f=>f.id===r.params.get("folder"));
         if(g)groupForm(info,g.parent,afterFolder,g);break;}
       case "location":locationForm(info);break;
+      case "desktop-settings":
+        await api("/desktop/settings","POST",{});
+        notify("已打开桌面设置，选择资料库后点「应用」。");break;
       case "tags":manageTags(info,()=>render(true));break;
       case "save-filter":saveFilter(r.params,()=>render(true));break;
       case "pick":

@@ -13,10 +13,10 @@ from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from tkinter import BooleanVar, Entry, PhotoImage, StringVar, Tk, filedialog, messagebox, simpledialog, ttk
 
-from . import __version__
+from . import __version__, DEVELOPMENT_CHECKOUT, known_libraries
 from .backup import restore
 from .cli import app_home
-from .desktop_service import DesktopService, check_remembered, read_identity
+from .desktop_service import DesktopService, check_remembered, read_identity, startup_library
 
 
 def settings_style(win):
@@ -109,20 +109,12 @@ def run(background=False):
     updater.desktop = True
     service = DesktopService(home / "desktop.json", updater)
     initial = home / "Library"
-    if not (initial / "library.sqlite3").is_file() and (home / "MediaLibrary/library.sqlite3").is_file():
-        initial = home / "MediaLibrary"
     saved = {}
     startup_error = ""
-    if service.preferences.exists():
-        try:
-            record = json.loads(service.preferences.read_text(encoding="utf8"))
-            if not isinstance(record, dict) or not isinstance(record.get("root"), str) or not record["root"]:
-                raise ValueError("上次设置缺少资料库位置。请选择要打开的库。")
-            saved = record
-            initial = Path(saved["root"])
-            check_remembered(initial, saved)
-        except Exception as exc:
-            startup_error = str(exc)
+    try:
+        initial,saved = startup_library(home)
+    except (OSError,ValueError,sqlite3.Error) as exc:
+        startup_error = str(exc)
 
     pending=updater.profile_receipt(initial,"",0)
     if pending.is_file():
@@ -166,10 +158,12 @@ def run(background=False):
     brand.grid(row=0, column=0, sticky="ew", pady=(0, 12))
     mark = PhotoImage(master=win, file=str(artwork / "desktop-wordmark.png"))
     ttk.Label(brand, image=mark, style="Brand.TLabel").pack(side="left")
-    ttk.Label(brand, text=f"版本 {__version__}", style="Footer.TLabel").pack(side="right")
+    version_text=f"版本 {__version__}"+(" · 开发版" if DEVELOPMENT_CHECKOUT else "")
+    ttk.Label(brand, text=version_text, style="Footer.TLabel").pack(side="right")
     def open_updates():
         if service.running:
-            webbrowser.open(service.server.admin_url + "library-ui/updates.html")
+            route="updates.html" if updater.recovery_error else "access.html#updates"
+            webbrowser.open(service.server.admin_url + "library-ui/"+route)
     ttk.Button(brand, text="检查更新", command=open_updates).pack(side="right", padx=10)
 
     def section(row, title, description):
@@ -220,6 +214,11 @@ def run(background=False):
     pending_library.grid_remove()
     actions = ttk.Frame(lib_box, style="Shell.TFrame")
     actions.grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+    known = []
+    recent = ttk.Combobox(lib_box, state="readonly", postcommand=lambda: load_known())
+    recent.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(8,0))
+    recent.set("切换到曾打开的资料库…")
+    recent.bind("<<ComboboxSelected>>", lambda _: select_known())
     buttons = []
     for name, action in (("选择已有库…", lambda: choose()), ("新建空库…", lambda: new()),
                          ("从备份恢复…", lambda: recover())):
@@ -292,13 +291,15 @@ def run(background=False):
             pending_library.grid_remove()
         else:
             selection.set({"new": "待新建空库", "existing": "待切换", "restored": "待切换到恢复副本"}[draft_kind]
-                          + "  " + str(draft_root))
+                          + "  " + str(draft_root)
+                          + ("\n应用后，此库将允许局域网免密浏览。" if mode.get() and browse_lan.get() else ""))
             pending_library.grid()
         combo.configure(state="readonly" if mode.get() and not busy else "disabled")
         shared_box.state(["disabled"] if busy else ["!disabled"])
         guest_box.state(["!disabled"] if mode.get() and not busy else ["disabled"])
         for btn in buttons:
             btn.state(["disabled"] if busy else ["!disabled"])
+        recent.configure(state="disabled" if busy else "readonly")
         for btn in (apply, cancel):
             btn.state(["!disabled"] if pending and not busy else ["disabled"])
         for btn in (open_button, copy_button):
@@ -308,7 +309,7 @@ def run(background=False):
             storage_button.pack_forget()
         else:
             storage_button.pack(side="left")
-        feedback.set(message if message is not None else ("有未应用的更改" if pending else "设置已生效"))
+        feedback.set(message if message is not None else ("有未应用的更改" if pending else service.bookmark_error or "设置已生效"))
 
     def sync_status():
         if service.running:
@@ -336,20 +337,34 @@ def run(background=False):
         mode.set(service.shared)
         browse_lan.set(service.lan_browse)
         adapter.set(service.host if service.shared else next(iter(ips), ""))
+        recent.set("切换到曾打开的资料库…")
         changed(message)
 
-    def choose():
+    def load_known():
+        known[:] = known_libraries.entries(home)
+        recent.configure(values=[r["name"]+"　·　"+r["root"] for r in known])
+
+    def select_known():
+        index = recent.current()
+        if 0 <= index < len(known):
+            entry = known[index]
+            select_path(entry["root"], entry)
+
+    def select_path(selected, expected):
         nonlocal draft_root, draft_kind, draft_identity
+        try:
+            path = Path(selected).resolve()
+            identity = check_remembered(path,expected)
+            draft_root, draft_identity = path, identity
+            draft_kind = "current" if service.running and path == service.lib.root and identity == service.identity else "existing"
+            changed()
+        except (OSError,ValueError,sqlite3.Error) as exc:
+            messagebox.showerror("无法选择资料库",str(selected)+"\n"+str(exc),parent=win)
+
+    def choose():
         selected = filedialog.askdirectory(title="选择已有资料库（含 library.sqlite3）", mustexist=True, parent=win)
         if selected:
-            try:
-                path = Path(selected).resolve()
-                identity = read_identity(path)
-                draft_root, draft_identity = path, identity
-                draft_kind = "current" if service.running and path == service.lib.root and identity == service.identity else "existing"
-                changed()
-            except Exception as exc:
-                messagebox.showerror("无法选择资料库", str(exc), parent=win)
+            select_path(selected,{})
 
     def new():
         nonlocal draft_root, draft_kind, draft_identity
@@ -466,6 +481,7 @@ def run(background=False):
                 messagebox.showinfo("览库", "已有实例正在启动，请稍后从通知区域打开。", parent=win)
             tray.close(); win.destroy(); return
         tray.install()
+        updater.open_settings = lambda: commands.put(MANAGE)
         updater.finish = lambda: commands.put(EXIT)
         updater.schedule()
     win.protocol("WM_DELETE_WINDOW", dismiss)

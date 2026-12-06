@@ -59,6 +59,18 @@ class UpdatesTest(unittest.TestCase):
         self.assertEqual((result["state"], result["notes"]), ("available","impact"))
         self.assertEqual(post({"action":"auto","enabled":True}).status_code,200)
 
+    def test_open_desktop_settings_is_only_a_local_owner_action(self):
+        opened = []
+        self.updater.open_settings = lambda: opened.append(True)
+        info = self.client.get("/api/v1/info",headers=self.headers).get_json()
+        self.assertTrue(info["desktop_settings"])
+        self.assertEqual(info["library_name"],self.root.name)
+        path = "/api/v1/desktop/settings"
+        self.assertEqual(self.client.post(path,json={},headers=self.headers).status_code,200)
+        self.assertEqual(self.client.post(path,json={},headers=self.headers,environ_base={"REMOTE_ADDR":"192.168.1.2"}).status_code,403)
+        self.assertEqual(self.client.post(path,json={},headers=dict(self.headers,Origin="https://example.org")).status_code,403)
+        self.assertEqual(len(opened),1)
+
     def test_snapshot_preserves_private_records_and_objects(self):
         with contextlib.closing(sqlite3.connect(self.root / "library.sqlite3")) as db:
             original = list(db.iterdump())

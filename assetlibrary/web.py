@@ -92,6 +92,9 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
         if not request.path.startswith("/api/") or request.endpoint in ("access_login","owner_login","access_logout"):
             return
         with lib.connect() as db:
+            expected_instance = request.headers.get("X-Library-Instance")
+            if expected_instance and db.execute("SELECT instance_id FROM library_identity").fetchone()[0] != expected_instance:
+                raise Problem("资料库已切换，请刷新页面后再操作。",409)
             g.actor = team.actor_from_session(db,request.cookies.get("asset_team_session")) if shared else lookup(db,"members","lead")
             if shared:
                 on_console=access_keys.local_owner_request() and app.config.get("OWNER_PORT")==request.environ.get("SERVER_PORT")
@@ -378,7 +381,7 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
     from .team_routes import register
     register(app,lib,shared,save_upload)
     from .catalog_routes import register_catalog
-    register_catalog(app,lib,shared)
+    register_catalog(app,lib,shared,updater)
     from .production_routes import register as register_production
     register_production(app,lib,shared)
     return app

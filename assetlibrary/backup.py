@@ -3,12 +3,14 @@ import json
 import os
 import sqlite3
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
 from .library import Library, Problem, SCHEMA_VERSION, digest_stream, now
 
 FORMAT = "asset-team/1"
+MAX_MANIFEST_BYTES = 64 * 1024 * 1024
 
 
 def read_snapshot(path):
@@ -82,7 +84,12 @@ def write_snapshot(lib, target, progress=None):
                         inventory.execute("SELECT version_id,part_key,bytes,sha256 FROM external_members")]
                     description["managed_objects"]=len(objects)
             inventory.close()
-            archive.writestr("manifest.json", json.dumps(description,ensure_ascii=False))
+            manifest = json.dumps(description,ensure_ascii=False).encode("utf8")
+            if len(manifest) > MAX_MANIFEST_BYTES:
+                # The full external file inventory is also present in the SQLite snapshot.
+                description["external_excluded_count"] = len(description.pop("external_excluded"))
+                manifest = json.dumps(description,ensure_ascii=False).encode("utf8")
+            archive.writestr("manifest.json", manifest)
             archive.write(snap,"library.sqlite3",compress_type=zipfile.ZIP_DEFLATED)
             for key in objects:
                 try:
@@ -135,7 +142,7 @@ def restore(archive_path, target):
             names=archive.namelist()
             if len(set(names))!=len(names) or not {"manifest.json","library.sqlite3"}.issubset(names):
                 raise Problem("请选择由资产组工作台导出的完整 ZIP 备份。")
-            if archive.getinfo("manifest.json").file_size>32768:
+            if archive.getinfo("manifest.json").file_size>MAX_MANIFEST_BYTES:
                 raise Problem("备份说明格式无效。")
             manifest=json.loads(archive.read("manifest.json"))
             if not isinstance(manifest,dict) or manifest.get("format")!=FORMAT:
@@ -172,5 +179,12 @@ def restore(archive_path, target):
                            (ident(),target.name))
         if target.exists():
             raise Problem("恢复目的地已经被使用。")
-        staged.rename(target)
+        for attempt in range(6):
+            try:
+                staged.rename(target)
+                break
+            except PermissionError as error:
+                if getattr(error,"winerror",None) not in (5,32) or target.exists() or attempt == 5:
+                    raise
+                time.sleep(0.05 * (2 ** attempt))
     return target

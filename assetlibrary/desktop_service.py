@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .cli import make_server
+from . import known_libraries
 
 
 def read_identity(path):
@@ -34,6 +35,24 @@ def check_remembered(path, saved):
         if saved.get(key) and identity.get(key) != saved[key]:
             raise ValueError("这个位置的资料库已更换。请重新选择要打开的库。")
     return identity
+
+
+def startup_library(home):
+    """Resolve the same default for the desktop and an unqualified serve command."""
+    preferences = home / "desktop.json"
+    if preferences.exists():
+        record = json.loads(preferences.read_text(encoding="utf8"))
+        if not isinstance(record, dict) or not isinstance(record.get("root"), str) or not record["root"]:
+            raise ValueError("启动设置缺少资料库位置，请选择已有库。")
+        path = Path(record["root"])
+        check_remembered(path, record)
+        return path, record
+    if known_libraries.entries(home):
+        raise ValueError("请选择曾打开的资料库。命令行可用 --data-dir 指定其目录。")
+    for name in ("Library", "MediaLibrary"):
+        if (home / name / "library.sqlite3").is_file():
+            return home / name, {}
+    return home / "Library", {}
 
 
 def retire(server, thread):
@@ -63,6 +82,7 @@ class DesktopService:
         self.host = "127.0.0.1"
         self.shared = False
         self.lan_browse = True
+        self.bookmark_error = ""
 
     @property
     def running(self):
@@ -111,6 +131,12 @@ class DesktopService:
         self.lan_browse = lan_browse
         if previous[0]:
             retire(*previous)
+        if remember:
+            try:
+                known_libraries.remember(self.preferences.parent, path, identity)
+                self.bookmark_error = ""
+            except OSError:
+                self.bookmark_error = "当前库已打开，未能写入已知资料库列表。"
 
     def close(self):
         if self.server:

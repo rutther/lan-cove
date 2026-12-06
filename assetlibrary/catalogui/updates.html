@@ -1,23 +1,31 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>软件更新 · 览库</title><link rel="icon" href="/static/lancove-favicon.svg">
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>软件版本更新 · 览库</title><link rel="icon" href="/static/lancove-favicon.svg">
 <link rel="stylesheet" href="/static/lancove.css"><script src="/static/appearance.js"></script><script defer src="/static/lancove-logo.js"></script>
 <link rel="stylesheet" href="/library-ui/base.css"><link rel="stylesheet" href="/library-ui/studio.css"><link rel="stylesheet" href="/library-ui/updates.css">
 <script type="module" src="/library-ui/updates.js"></script></head>
 <body class="studio"><header class="studio-header"><a class="studio-brand lc-brand" href="/library/"><lancove-logo></lancove-logo><span>览库</span></a></header>
-<main class="update-page"><a href="/library-ui/access.html#help">‹　帮助与关于</a>
-<h1>软件更新</h1><section class="update-summary"><div><h2 id="headline">正在读取版本信息</h2><p id="installed"></p></div>
-<button class="primary" id="action" disabled>检查更新</button></section>
+<main class="update-page"><a class="settings-back" href="/library-ui/access.html#updates">‹　资料库设置</a>
+<h1>软件版本更新</h1>
+<section class="update-summary" aria-label="当前版本">
+  <div class="version-info"><span class="version-label">览库 · 当前版本</span><strong id="installed">—</strong>
+  <p id="headline" role="status">正在读取版本信息</p></div>
+  <button class="primary" id="action" disabled>检查更新</button>
+</section>
 <p id="status" role="status" aria-live="polite"></p>
 <p id="last-install" hidden></p>
-<section id="recovery" hidden><p>用更新前的程序打开一份独立副本。原资料库会保留，恢复所需空间取决于素材大小。</p>
+<section id="recovery" hidden><h2>资料库恢复</h2><p>可以用更新前的程序打开一份独立副本。恢复所需空间取决于素材大小。</p>
 <button id="verify" type="button" class="secondary">重新检查原资料库</button> <button id="recover" type="button" class="primary">恢复到更新前</button></section>
-<section id="release" hidden><h2>更新日志</h2><div class="notes" id="notes"></div>
-<p><a href="https://github.com/rutther/lan-cove/releases" target="_blank" rel="noopener">查看历次更新及使用影响 ↗</a></p></section>
-<section class="preferences"><label><input type="checkbox" id="auto" disabled> 每天自动检查更新</label>
-<p>发现新版后提醒，安装时间由你决定。</p>
-<p>更新源　<a href="https://github.com/rutther/lan-cove/releases/latest" target="_blank" rel="noopener">GitHub · rutther/lan-cove ↗</a></p></section>
-<dialog id="confirmation" aria-labelledby="confirm-title"><h2 id="confirm-title"></h2>
+<section id="preferences" class="preferences"><div><label for="auto">自动检查更新</label><p>每天检查一次，发现新版时提醒。</p></div>
+<input type="checkbox" role="switch" id="auto" disabled></section>
+<section id="release"><div class="release-heading"><h2>版本说明 <span id="notes-version"></span></h2>
+<a href="https://github.com/rutther/lan-cove/releases" target="_blank" rel="noopener">历史版本 ↗</a></div>
+<dl class="bundled-notes" id="bundled-notes" data-version="1.8.2" hidden>
+  <dt>资料库切换</dt><dd>桌面设置可选择曾打开的库。重启和更新沿用所选库，原盘离线时会提示重新选择。</dd>
+  <dt>版本与库名</dt><dd>首页显示软件版本和当前管理的库名。开发工作区带有独立标记。</dd>
+  <dt>设置与文档</dt><dd>在同一侧栏查看软件更新、切换 API 文档章节和搜索接口。</dd>
+</dl><div class="notes" id="notes"></div></section>
+<dialog id="confirmation" aria-labelledby="confirm-title"><h2 id="confirm-title">确认更新</h2>
 <p>进行中的传输完成后，服务将短暂停止。局域网用户稍后刷新网页即可继续使用。</p>
 <p>安装前会备份当前资料库索引和桌面设置。原始素材保留在原位置。</p>
 <div class="buttons"><button id="cancel" class="secondary" autofocus>取消</button><button id="confirm" class="primary">确认更新</button></div>

@@ -15,7 +15,7 @@ from contextlib import closing
 from pathlib import Path, PurePosixPath
 from urllib.request import Request, urlopen
 
-from . import __version__, update_recovery
+from . import __version__, DEVELOPMENT_CHECKOUT, update_recovery
 
 REPOSITORY = "https://github.com/rutther/lan-cove"
 FEED = "https://api.github.com/repos/rutther/lan-cove/releases/latest"
@@ -308,7 +308,7 @@ class Updater:
     def status(self):
         with self.lock:
             r = self.release or {}
-            return dict(current=self.current, latest=r.get("version"), notes=r.get("notes",""),
+            return dict(current=self.current, development_checkout=DEVELOPMENT_CHECKOUT, latest=r.get("version"), notes=r.get("notes",""),
                         state=self.state, message=self.message, checked=self.checked,
                         auto=self.auto, installable=bool(self.base and self.finish),
                         last_install=self.last_install, recovery=bool(self.recovery_error and self.checkpoint), recovering=self.recovering, source=REPOSITORY + "/releases/latest")

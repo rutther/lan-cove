@@ -13,7 +13,7 @@ from urllib.parse import parse_qsl, quote, urlencode
 
 from flask import Blueprint, g, jsonify, redirect, request, send_file, send_from_directory
 
-from . import __version__, catalog, team, access_keys, scenes
+from . import __version__, DEVELOPMENT_CHECKOUT, catalog, team, access_keys, scenes
 from .library import Problem, digest_stream, field, ident, lookup, now
 
 UI = Path(__file__).parent / "catalogui"
@@ -130,9 +130,20 @@ def validate_site(lib,rows,kind):
             raise Problem("网站素材需要含 index.html 的 ZIP 或一组带入口的文件。")
 
 
-def register_catalog(app,lib,shared):
+def register_catalog(app,lib,shared,updater=None):
     api=Blueprint("catalog",__name__,url_prefix="/api/v1")
     local=not shared
+
+    def desktop_settings_available():
+        return (callable(getattr(updater,"open_settings",None)) and g.actor["role"]=="lead"
+                and access_keys.local_owner_request() and (local or request.environ.get("SERVER_PORT")==app.config.get("OWNER_PORT")))
+
+    @api.post("/desktop/settings")
+    def open_desktop_settings():
+        if not desktop_settings_available():
+            raise Problem("请在服务电脑上打开桌面设置。",403)
+        updater.open_settings()
+        return {"opened":True}
 
     @app.teardown_request
     def remove_staging(error):
@@ -163,6 +174,8 @@ def register_catalog(app,lib,shared):
     @api.get("/info")
     def info():
         with lib.connect() as db:
+            instance_id=db.execute("SELECT instance_id FROM library_identity").fetchone()[0]
+            library_name=db.execute("SELECT name FROM library_identity").fetchone()[0] if g.actor["role"]=="lead" else None
             folders=[dict(r) for r in db.execute("SELECT f.*,f.rowid AS color_order,c.color FROM folders f LEFT JOIN folder_colors c ON c.folder=f.id ORDER BY f.name COLLATE NOCASE")]
             tags=[dict(r) for r in db.execute("SELECT t.id,t.name,count(m.asset) AS count FROM tags t LEFT JOIN labels l ON l.tag=t.id LEFT JOIN media m ON m.asset=l.asset AND m.deleted IS NULL GROUP BY t.id ORDER BY t.normalized")]
             counts=dict(db.execute("SELECT kind,count(*) FROM media WHERE deleted IS NULL GROUP BY kind"))
@@ -201,7 +214,8 @@ def register_catalog(app,lib,shared):
                 "can_create":g.actor["role"]=="lead" or bool(g.access and g.access["can_create"]),
                 "can_group":g.actor["role"]=="lead" or bool(g.access and g.access["can_group"]),
                 "can_upload":g.actor["role"]=="lead" or bool(g.access and g.access["can_upload"]),
-                "version":__version__,"folders":folders,"tags":tags,"types":{k:v[0] for k,v in catalog.MEDIA.items()},
+                "version":__version__,"development_checkout":DEVELOPMENT_CHECKOUT,"library_name":library_name,"instance_id":instance_id,
+                "desktop_settings":desktop_settings_available(),"folders":folders,"tags":tags,"types":{k:v[0] for k,v in catalog.MEDIA.items()},
                 "scene_limit":scenes.MAX_INSTANCES,"scene_counts":scene_counts,"counts":counts,"trash":trash,"saved":saved,"root":str(lib.root) if local else None,"local":local,
                 "can_manage":g.actor["role"]=="lead","member_name":g.actor["name"],"guest":g.actor["role"]=="guest",
                 "unassigned":unassigned,"features":["folder_scopes","batch_move","folder_colors"]+

@@ -6,9 +6,9 @@
 .contents h2{margin:18px 0 7px;font-size:12px;letter-spacing:.06em;color:var(--muted)}
 .contents a{display:block;padding:6px 12px;border-left:2px solid transparent;color:var(--muted);font-size:14px}
 .contents a:hover{color:var(--ink);background:var(--hover)}.contents a[aria-current=page]{border-color:var(--lancove-accent);color:var(--ink);font-weight:650;background:var(--surface)}
-#toc-toggle{display:none}.docs main{min-width:0;width:100%;max-width:calc(var(--doc-width) + 10vw);padding:clamp(30px,4vw,64px) clamp(20px,5vw,80px) 72px}
+#toc-toggle{display:none}.docs #docs-content{min-width:0;width:100%;max-width:calc(var(--doc-width) + 10vw);padding:clamp(30px,4vw,64px) clamp(20px,5vw,80px) 72px}
 .docs section{scroll-margin-top:90px}.docs h1{font:700 clamp(31px,3vw,46px)/1.16 "Inter","Microsoft YaHei UI",sans-serif;margin:0 0 12px;letter-spacing:-.04em}
-.docs main h2{font-size:21px;line-height:1.35;margin:30px 0 10px}.docs p{margin:12px 0;line-height:1.8}.docs .lead{color:var(--muted);font-size:16px;margin-bottom:24px}
+.docs #docs-content h2{font-size:21px;line-height:1.35;margin:30px 0 10px}.docs p{margin:12px 0;line-height:1.8}.docs .lead{color:var(--muted);font-size:16px;margin-bottom:24px}
 .docs code,.docs pre,.method,.op-path{font-family:"IBM Plex Mono",Consolas,monospace}
 .docs code{font-size:.91em;overflow-wrap:anywhere}.docs p code,.docs li code,.docs td code{background:var(--surface);border-radius:3px;padding:2px 4px}
 .base-address{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-block:1px solid var(--line);padding:13px 0}.base-address>span{font-size:13px;color:var(--muted)}.base-address button{margin-left:auto}
@@ -25,5 +25,5 @@
 @media(max-width:760px){
 .docs-header{gap:9px;padding:8px 12px;min-height:54px;flex-wrap:wrap}.doc-name{padding-left:9px;font-size:13px}.return{font-size:12px}
 .docs-layout{display:block}.contents{position:static;height:auto;border:0;border-bottom:1px solid var(--line);padding:8px 16px}.contents h2{margin-top:12px}
-#toc-toggle{display:inline-block}.js-docs #toc-toggle[aria-expanded=false]+div{display:none}.docs main{padding:26px 16px 60px}.docs h1{font-size:31px}
+#toc-toggle{display:inline-block}.js-docs #toc-toggle[aria-expanded=false]+div{display:none}.docs #docs-content{padding:26px 16px 60px}.docs h1{font-size:31px}
 }

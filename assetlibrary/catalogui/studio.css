@@ -198,3 +198,12 @@
 .member-readonly.key-create-group .rail-create{display:inline-flex}
 
 .sidebar-bottom #key-management{display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:0 9px;font-size:14px;font-weight:600;color:var(--ink);border-radius:6px}.sidebar-bottom #key-management:hover{background:var(--hover)}.sidebar-bottom [hidden]{display:none!important}
+.studio-header .product-version {flex:none;align-self:center;display:inline-flex;align-items:center;margin-inline-start:-17px;padding:3px 7px;border:1px solid var(--line);border-radius:5px;color:var(--muted);font:500 12px/1.4 "IBM Plex Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+.studio-header .product-version[hidden],.library-identity[hidden]{display:none}
+.studio-header a.product-version[href]:hover {border-color:var(--control-border);color:var(--ink);background:var(--surface)}
+.library-identity {display:grid;gap:4px;padding:8px 12px 10px}
+.library-identity small {color:var(--muted);font-size:11px}
+.library-identity strong {color:var(--ink);font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.library-identity button {justify-self:start;border:0;background:none;color:var(--action-text,var(--action));padding:4px 0;cursor:pointer;font:inherit;font-size:13px}
+@media (max-width:1100px){.studio-header .product-version{margin-inline-start:-8px}}
+@media (max-width:700px){.studio-header .product-version{margin-inline-start:-4px}}

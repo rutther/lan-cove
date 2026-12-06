@@ -1,10 +1,15 @@
 export const $ = s => document.querySelector(s);
+export function versionLabel(info){
+  return "v"+info.version+(info.development_checkout?" · 开发版":"");
+}
 export const escape = v => String(v ?? "").replace(/[&<>"']/g, x => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[x]);
 export const enc = encodeURIComponent;
 export const fmt = n => n < 1024 ? n+" B" : n < 1048576 ? (n/1024).toFixed(1)+" KB" : (n/1048576).toFixed(1)+" MB";
 export const date = s => s ? new Date(s).toLocaleDateString("zh-CN") : "";
+let instanceId;
 export async function api(path, method="GET", payload, key) {
   const headers = {"X-Library-Request":"1"};
+  if (instanceId) headers["X-Library-Instance"]=instanceId;
   if (key) headers["Idempotency-Key"]=key;
   let body;
   if (payload instanceof FormData) body=payload;
@@ -12,6 +17,7 @@ export async function api(path, method="GET", payload, key) {
   const res=await fetch("/api/v1"+path,{method,body,headers,cache:"no-store"});
   const value=await res.json();
   if (!res.ok) throw Object.assign(new Error(value.error || ("请求失败 "+res.status)),{status:res.status});
+  if (path==="/info") instanceId ??= value.instance_id;
   return value;
 }
 let timeout;

@@ -90,7 +90,7 @@ def main(argv=None):
     parser.add_argument("--version",action="version",version=__version__)
     sub=parser.add_subparsers(dest="command")
     serve=sub.add_parser("serve",help="打开制作工作区")
-    serve.add_argument("--data-dir",type=Path,default=app_home()/"Library")
+    serve.add_argument("--data-dir",type=Path,help="资料库位置，默认沿用桌面启动器选中的库")
     serve.add_argument("--host",default="127.0.0.1")
     serve.add_argument("--port",type=int,default=8786)
     serve.add_argument("--team",action="store_true",help="启用组员登录与邀请")
@@ -162,7 +162,22 @@ def main(argv=None):
         shared=args.team or args.lan_browse
         from .updates import Updater
         updater = Updater(app_home())
+        from .desktop_service import check_remembered, startup_library
+        from . import known_libraries
+        if args.data_dir is None:
+            args.data_dir,_ = startup_library(updater.home)
+        elif updater.base:
+            for entry in known_libraries.entries(updater.home):
+                if Path(entry["root"]) == args.data_dir.resolve():
+                    check_remembered(args.data_dir,entry)
+                    break
         server,lib,url=make_server(args.data_dir,args.host,args.port,shared,lan_browse=args.lan_browse,updater=updater)
+        if updater.base and not updater.recovery_error:
+            from .update_recovery import identity
+            try:
+                known_libraries.remember(updater.home,lib.root,identity(lib.root))
+            except OSError as exc:
+                print(f"未能记录已打开的资料库：{exc}",file=sys.stderr)
         if sys.platform.startswith("linux") and updater.base:
             command = [sys.executable, "-I", str(updater.base / "start.py"), *argv, "--data-dir",str(lib.root),
                        "--port", str(server.effective_port)]
