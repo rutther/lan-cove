@@ -22,11 +22,22 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   const orbit = new T.OrbitControls(camera, renderer.domElement);
   const transform = new T.TransformControls(camera, renderer.domElement);
   const handles = transform.getHelper();
+  // Thicken the visible tubes along their normals without moving the axis or its pick surface.
+  const rotationRings=handles.getObjectByProperty("isTransformControlsGizmo",true).gizmo.rotate;
+  for(const ring of rotationRings.children){
+    const {position,normal}=ring.geometry.attributes;
+    const extraRadius=.0075;
+    for(let i=0;i<position.count;i++){
+      position.setXYZ(i,position.getX(i)+normal.getX(i)*extraRadius,
+        position.getY(i)+normal.getY(i)*extraRadius,position.getZ(i)+normal.getZ(i)*extraRadius);
+    }
+    ring.geometry.computeBoundingSphere();
+  }
   function sizeTransform(){
     const {clientWidth:width,clientHeight:height}=host;
     if(!width || !height)return;
     // At size 1 the outer rotation ring spans about 36% of the viewport height.
-    const diameter=Math.min(108,Math.min(width,height)/4);
+    const diameter=Math.min(124,Math.min(width,height)/4);
     transform.setSize(transform.getMode()==="rotate"?diameter/(height*.36):1);
   }
   const sky=new T.HemisphereLight(0xffffff,0x777b82,.6);
