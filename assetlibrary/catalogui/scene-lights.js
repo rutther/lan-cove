@@ -90,7 +90,7 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
   }
   function prepareSlots(){
     if(prepared)return;
-    for(const [type,count] of Object.entries({area:3,spot:1,point:1})){
+    for(const [type,count] of Object.entries({area:4,spot:2,point:2})){
       for(let i=0;i<count;i++)available[type].push(newSlot(type));
     }
     prepared=true;
@@ -136,7 +136,7 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
   }
   sync();
   return {
-    get shaderRevision(){return shaderRevision;},
+    get shaderRevision(){return rig.visible ? shaderRevision : 0;},
     prepare(){prepareSlots();},
     get entries(){return entries;}, get active(){return current();}, get solo(){return solo;}, get original(){return original;},
     get guides(){return guides;}, get markersVisible(){return editing && guides && !original;},
@@ -147,14 +147,14 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
     photoLights(){return [...sources.values()].filter(light=>light.intensity>0).map(light=>light.clone());},
     dispose(){observer.disconnect();rig.traverse(o=>o.shadow?.dispose());},
     history(back){const from=back?undo:redo,to=back?redo:undo;if(from.length){to.push(snapshot()); restore(from.pop());}},
-    add(type,target,camera,overrides={}){const old=snapshot();create(type,target,camera,overrides);sync();checkpoint(old);},
+    add(type,target,camera,overrides={}){const old=snapshot();create(type,target,camera,overrides);sync(true);checkpoint(old);},
     setup(target,camera){
       const old=snapshot();
       const key=create('area',target,camera,{name:'主光',kelvin:4400,width:3.5,power:85});
       key.angle=T.MathUtils.euclideanModulo(key.angle+40+180,360)-180;
       create('spot',target,camera,{name:'轮廓光',kelvin:7800,power:105,beam:46,
         angle:T.MathUtils.euclideanModulo(key.angle+145+180,360)-180,height:3,distance:3});
-      selected=key.id;sync();checkpoint(old);
+      selected=key.id;sync(true);checkpoint(old);
     },
     select(id){if(entries.some(l=>l.id===id)){selected=id;if(solo!==null&&solo!==id)solo=null;sync();}},
     edit(values,record=true){
@@ -165,7 +165,7 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
     pointAt(pos,record=true){const p=lampPosition(T, current()), target=pos.toArray();this.edit({...offsets(T, p,target),target},record);},
     toggle(id){const l=entries.find(x=>x.id===id);if(!l)return;const old=snapshot();l.enabled=!l.enabled;if(!l.enabled&&solo===id)solo=null;sync(true);checkpoint(old);},
     isolate(){const l=current();if(!l)return;const old=snapshot();solo=solo===l.id?null:l.id;if(solo!==null)l.enabled=true;original=false;sync(true);checkpoint(old);},
-    duplicate(){const l=current();if(!l)return;const old=snapshot();const id=++serial;entries.push({...structuredClone(l),id,name:l.name+' 副本'});selected=id;solo=null;sync();checkpoint(old);},
+    duplicate(){const l=current();if(!l)return;const old=snapshot();const id=++serial;entries.push({...structuredClone(l),id,name:l.name+' 副本'});selected=id;solo=null;sync(true);checkpoint(old);},
     remove(){if(!current())return;const old=snapshot(),at=entries.findIndex(l=>l.id===selected);entries.splice(at,1);
       if(solo===selected)solo=null;selected=(entries[at]??entries[at-1])?.id??null;sync();checkpoint(old);},
     compare(value){original=value;sync();},

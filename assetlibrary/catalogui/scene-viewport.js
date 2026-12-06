@@ -15,7 +15,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   scene.environmentIntensity = 0.85;
   studio.dispose();
   pmrem.dispose();
-  let previewWidth=1280;
+  let previewWidth=1920;
   const fullRatio=()=>Math.min(previewWidth/Math.max(1,host.clientWidth),previewWidth*9/16/Math.max(1,host.clientHeight));
   renderer.setPixelRatio(fullRatio());
   host.append(renderer.domElement);
@@ -153,8 +153,60 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     const info=renderer.info.render;
     return {width:renderer.domElement.width,height:renderer.domElement.height,calls:gpu?info.drawCalls:info.calls,triangles:info.triangles,frame:gpu?renderer.info.frame:info.frame};
   }
-  const draw=()=>{pendingFrame=0;if(movie)return;updateClipPlanes();renderer.render(scene,camera);lampHandles?.draw();if(observed)observed(stats());};
-  const render=()=>{if(!movie && !disposed && !pendingFrame)pendingFrame=requestAnimationFrame(draw);};
+  let compiledLights=0, lightingCompile=null, presentLightEdit=false;
+  const needsLightingCompile=()=>lamps?.shaderRevision && lamps.shaderRevision!==compiledLights;
+  async function compileLighting(){
+    await renderer.compileAsync(scene,camera);
+    if(gpu || disposed)return;
+    let hasTransmission=false;
+    scene.traverseVisible(object=>{
+      const material=object.material;
+      if(!hasTransmission && material){
+        hasTransmission=Array.isArray(material)?material.some(m=>m.transmission>0):material.transmission>0;
+      }
+    });
+    if(!hasTransmission)return;
+    // WebGL shades the opaque factory a second time in linear colour behind glass.
+    // compileAsync captures its render target on submission, before it starts polling.
+    const previous=renderer.getRenderTarget();
+    let linearPass;
+    try{
+      renderer.setRenderTarget(environment);
+      linearPass=renderer.compileAsync(scene,camera);
+    }finally{renderer.setRenderTarget(previous);}
+    await linearPass;
+  }
+  async function readyLighting(){
+    while(!disposed && (lightingCompile || needsLightingCompile())){
+      if(!lightingCompile){
+        const revision=lamps.shaderRevision;
+        host.dataset.lightingBusy="true";
+        lightingCompile=compileLighting()
+          .catch(error=>console.warn("灯光预编译失败，将在绘制时重试",error))
+          .finally(()=>{
+            compiledLights=revision;lightingCompile=null;
+            delete host.dataset.lightingBusy;render();
+          });
+      }
+      await lightingCompile;
+    }
+  }
+  function draw(){
+    pendingFrame=0;
+    if(movie || disposed)return;
+    if(presentLightEdit){
+      presentLightEdit=false;lampHandles?.draw();render();return;
+    }
+    if(needsLightingCompile()){
+      readyLighting();
+      return;
+    }
+    updateClipPlanes();renderer.render(scene,camera);lampHandles?.draw();if(observed)observed(stats());
+  }
+  const render=afterPaint=>{
+    if(afterPaint===true)presentLightEdit=true;
+    if(!movie && !disposed && !pendingFrame && !lightingCompile)pendingFrame=requestAnimationFrame(draw);
+  };
   const resize = new ResizeObserver(() => {
     if (movie || !host.clientWidth || !host.clientHeight) return;
     sizeTransform();
@@ -200,8 +252,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   function prepareLighting(){
     if(!lightingOpen || disposed || !lamps)return;
     lamps.prepare();
-    // Show the panel before asking the driver to compile the lighting variation.
-    renderer.compileAsync(scene,camera).then(render).catch(()=>{if(!disposed)render();});
+    render();
   }
   const bench=pipeline.workbench;
   function applyShadows(){
@@ -335,7 +386,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     },
     placeLamp(on){placingLamp=on;host.classList.toggle("placing",on);render();},
     environment(mode,value){ambience=mode;strength=value/100;balance();},
-    readySurfaces(){return Promise.all([...loadingMarks]);},
+    readySurfaces(){return Promise.all([...loadingMarks,readyLighting()]);},
     previewSize(width){previewWidth=width;renderer.setDrawingBufferSize(host.clientWidth,host.clientHeight,fullRatio());render();},
     snap(step){transform.setTranslationSnap(step||null);transform.setRotationSnap(step?Math.PI/12:null);},
     pickDecal(id,mark,done){decalPick=mark?{id,mark,done}:null;if(mark)transform.detach();},
@@ -386,8 +437,10 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       }
       return new Promise((resolve,reject)=>image.toBlob(blob=>blob?resolve(blob):reject(Error("未能生成图片")),"image/png"));
     },
-    dispose(){
-      disposed=true;cancelAnimationFrame(warmFrame);lamps?.dispose();lampHandles?.dispose();skyMap?.dispose();resize.disconnect();cancelAnimationFrame(pendingFrame);observed=null;
+    async dispose(){
+      disposed=true;cancelAnimationFrame(warmFrame);resize.disconnect();cancelAnimationFrame(pendingFrame);observed=null;
+      if(lightingCompile)await lightingCompile;
+      lamps?.dispose();lampHandles?.dispose();skyMap?.dispose();
       transform.detach();transform.dispose();orbit.dispose();clearLine();
       const geometries=new Set(),mats=new Set(),textures=new Set();
       function collect(root){root.traverse(o=>{
