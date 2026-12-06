@@ -22,6 +22,13 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   const orbit = new T.OrbitControls(camera, renderer.domElement);
   const transform = new T.TransformControls(camera, renderer.domElement);
   const handles = transform.getHelper();
+  function sizeTransform(){
+    const {clientWidth:width,clientHeight:height}=host;
+    if(!width || !height)return;
+    // At size 1 the outer rotation ring spans about 36% of the viewport height.
+    const diameter=Math.min(108,Math.min(width,height)/4);
+    transform.setSize(transform.getMode()==="rotate"?diameter/(height*.36):1);
+  }
   const sky=new T.HemisphereLight(0xffffff,0x777b82,.6);
   renderer.toneMapping=T.ACESFilmicToneMapping;
   scene.add(handles,sky);
@@ -139,6 +146,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   const render=()=>{if(!movie && !disposed && !pendingFrame)pendingFrame=requestAnimationFrame(draw);};
   const resize = new ResizeObserver(() => {
     if (movie || !host.clientWidth || !host.clientHeight) return;
+    sizeTransform();
     renderer.setDrawingBufferSize(host.clientWidth,host.clientHeight,fullRatio());
     camera.aspect = host.clientWidth / host.clientHeight;
     camera.updateProjectionMatrix();
@@ -445,7 +453,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     },
     measure(callback){measure=callback;clearLine();if(callback)transform.detach();render();},
     select(id,movable=id){selectedId=id;movableId=movable;updateSelection();},
-    mode(value){transform.setMode(value);},
+    mode(value){transform.setMode(value);sizeTransform();},
     remove(id){boundsDirty=true;transform.detach();if(byId.has(id)){const group=byId.get(id);if(group.userData.markLayer)releaseMarks(group.userData.markLayer);content.remove(group);}byId.delete(id);originals.delete(id);render();},
     fit(){
       const box=new T.Box3();for(const obj of content.children)if(obj.visible)box.expandByObject(obj);
