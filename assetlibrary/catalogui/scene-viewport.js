@@ -269,6 +269,10 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     if(line){scene.remove(line);line.geometry.dispose();line.material.dispose();line=null;}
   }
   const canvas = renderer.domElement;
+  // A close-up pan can move several screen pixels before OrbitControls emits change.
+  canvas.addEventListener("pointermove",e=>{
+    if(e.buttons===2 && orbit.enabled && orbit.enablePan)render();
+  });
   let lightingOpen=false,placingLamp=false,selectedId=null,movableId=null,warmFrame=0;
   function prepareLighting(){
     if(!lightingOpen || disposed || !lamps)return;
