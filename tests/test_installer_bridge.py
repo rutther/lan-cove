@@ -56,7 +56,7 @@ Section
     write_marker:
     ReadEnvStr $0 "LAN_COVE_RESUME"
     FileOpen $1 "$EXEDIR\resumed" w
-    FileWrite $1 "$0"
+    FileWriteUTF16LE $1 "$0"
     FileClose $1
     fixture_done:
 SectionEnd
@@ -85,14 +85,39 @@ SectionEnd
         return run.returncode
 
     def wait_for_resume(self):
+        expected = str(self.folder / "update-test.json")
         deadline = time.monotonic() + 8
-        while not (self.folder / "resumed").exists() and time.monotonic() < deadline:
+        while time.monotonic() < deadline:
+            try:
+                if (self.folder / "resumed").read_text(encoding="utf-16-le") == expected:
+                    return
+            except (FileNotFoundError, PermissionError):
+                pass
             time.sleep(.05)
-        self.assertEqual((self.folder / "resumed").read_text(), str(self.folder / "update-test.json"))
+        self.fail("The old binary did not receive its original update receipt")
 
     def test_busy_copy_returns_32_and_resumes_without_ending_the_other_process(self):
+        self.compile("owners.nsi", r'''
+Unicode True
+RequestExecutionLevel user
+SilentInstall silent
+OutFile "owners.exe"
+!include "LogicLib.nsh"
+!include "FileFunc.nsh"
+!include "update_locks.nsh"
+Section
+    StrCpy $InstallExe "$EXEDIR\AssetTeam.exe"
+    Call DescribeFileOwners
+    FileOpen $0 "$EXEDIR\owners.txt" w
+    FileWriteUTF16LE $0 "$LockOwners"
+    FileClose $0
+SectionEnd
+''')
         with subprocess.Popen([str(self.folder / "AssetTeam.exe"), "hold"]) as holder:
             try:
+                subprocess.run([str(self.folder / "owners.exe"), "/S"], check=True, timeout=10)
+                listing = (self.folder / "owners.txt").read_text(encoding="utf-16-le")
+                self.assertIn(f"PID {holder.pid}", listing)
                 self.assertEqual(self.run_update(0), 32)
                 self.assertIsNone(holder.poll())
                 self.wait_for_resume()
@@ -125,11 +150,11 @@ SectionEnd
                 connection.bind(("127.0.0.1", 0))
                 return connection.getsockname()[1]
 
-        def info_at(port):
+        def info_at(port, path="/api/v2/info"):
             until = time.monotonic() + 30
             while time.monotonic() < until:
                 try:
-                    with urlopen(f"http://127.0.0.1:{port}/api/v1/info", timeout=1) as reply:
+                    with urlopen(f"http://127.0.0.1:{port}{path}", timeout=1) as reply:
                         return json.load(reply)
                 except OSError:
                     time.sleep(.15)
@@ -185,7 +210,7 @@ SectionEnd
                     first = info_at(other_port)
                     self.assertEqual(first["version"], version)
                     seen = inspect_update(executable)
-                    self.assertIn((other_port, first["library_name"]),
+                    self.assertIn((other_port, first["name"]),
                                   [(service["port"], service.get("library_name")) for owner in seen["owners"]
                                    for service in owner["services"]])
                     installer = launch([self.folder / "bridge.exe", "/S", "/UPDATE"])
@@ -194,7 +219,7 @@ SectionEnd
                     resumed = info_at(port)
                     self.assertEqual(resumed["instance_id"], original_id["instance_id"])
                     self.assertEqual(resumed["version"], version)
-                    self.assertTrue(Path(resumed["root"]).samefile(original))
+                    self.assertTrue(Path(info_at(port, "/api/v1/info")["root"]).samefile(original))
                     self.assertIsNone(other_task.poll())
                     self.assertEqual(info_at(other_port)["instance_id"], first["instance_id"])
                 finally:

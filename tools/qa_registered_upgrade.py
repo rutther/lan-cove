@@ -12,6 +12,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -30,6 +31,10 @@ RELEASES = {
               "bbe6e9b936b392621a318bbfda3f1826fa7c3f3e47e6b9de488d0717b2b94503"),
 }
 REG = r"Software\AssetTeam\Installer"
+SERVER_BUNDLES = {
+    "1.8.1": "4bb59e44bdf7514d6b0ebad8d5417c98f13b7f3767edbd22ed4987375fc88383",
+    "1.8.3": "ff80b9f0ab0e012bb22c6ca976a36f6b14fe902180e663d9fc8bd4903dc59648",
+}
 HOME = Path(os.environ["LOCALAPPDATA"]) / "AssetTeam"
 INSTALL = HOME.parent / "Programs" / "AssetTeam"
 
@@ -216,17 +221,42 @@ def handoff(candidate, digest, old, root, exe, port, desktop):
     return launched[0], worker.receipt_path
 
 
+def load_old_modules(args, work):
+    names = ("assetlibrary/updates.py", "assetlibrary/update_recovery.py")
+    if args.old_wheel:
+        with zipfile.ZipFile(args.old_wheel) as wheel:
+            expected = {name: wheel.read(name) for name in names}
+    else:
+        # The 1.8.1 GitHub release distributed these Python sources in its
+        # server tarball. The actual registered Windows installer is used below.
+        prefix = f"lancove-{args.old}-linux/lib/"
+        lib = (work / "old-lib").resolve()
+        expected = {}
+        with tarfile.open(args.old_bundle, "r:gz") as bundle:
+            for item in bundle.getmembers():
+                if not item.isfile() or not item.name.startswith(prefix):
+                    continue
+                relative = item.name[len(prefix):]
+                dest = (lib / relative).resolve()
+                require(dest.is_relative_to(lib), "Unexpected archive path")
+                payload = bundle.extractfile(item).read()
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(payload)
+                if relative in names:
+                    expected[relative] = payload
+        sys.path.insert(0, str(lib))
+    from assetlibrary import updates, update_recovery
+    for name, module in zip(names, (updates, update_recovery)):
+        require(Path(module.__file__).read_bytes() == expected[name],
+                "QA Python must use the verified legacy implementation: " + name)
+
+
 def run(args, evidence):
     import psutil
     insist_on_disposable_guest()
-    from assetlibrary import updates, update_recovery
-    with zipfile.ZipFile(args.old_wheel) as wheel:
-        for module in (updates, update_recovery):
-            name = Path(module.__file__).name
-            require(Path(module.__file__).read_bytes() == wheel.read("assetlibrary/" + name),
-                    "QA Python must use the verified old wheel: " + name)
     old, exe = args.old, INSTALL / "AssetTeam.exe"
     work = Path(tempfile.mkdtemp(prefix="lan-cove-upgrade-"))
+    load_old_modules(args, work)
     primary, other = work / "Original Library", work / "External Library"
     mainport, otherport = 18786, 18936
     for endpoint in (mainport, otherport):
@@ -300,7 +330,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--old", choices=RELEASES, required=True)
     p.add_argument("--old-setup", type=Path, required=True)
-    p.add_argument("--old-wheel", type=Path, required=True)
+    runtime = p.add_mutually_exclusive_group(required=True)
+    runtime.add_argument("--old-wheel", type=Path)
+    runtime.add_argument("--old-bundle", type=Path, help="Official Linux server tarball containing the original Python update worker")
     p.add_argument("--candidate", type=Path)
     p.add_argument("--sha256")
     p.add_argument("--primary", choices=("desktop", "serve"), default="desktop")
@@ -313,7 +345,10 @@ def main():
     try:
         expected_setup, expected_wheel = RELEASES[args.old]
         evidence["old_setup_sha256"] = checked(args.old_setup, expected_setup)
-        evidence["old_wheel_sha256"] = checked(args.old_wheel, expected_wheel)
+        if args.old_wheel:
+            evidence["old_wheel_sha256"] = checked(args.old_wheel, expected_wheel)
+        else:
+            evidence["old_bundle_sha256"] = checked(args.old_bundle, SERVER_BUNDLES[args.old])
         if args.candidate or args.sha256 or args.disposable_guest:
             require(args.candidate and args.sha256, "Provide both candidate and SHA-256")
             args.candidate = args.candidate.resolve(strict=True)

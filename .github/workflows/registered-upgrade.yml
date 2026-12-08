@@ -71,6 +71,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Assemble the Linux bundle and final checksum list
+        if: inputs.candidate_run == ''
+        shell: pwsh
+        run: python tools/release_linux.py candidate
+      - uses: actions/upload-artifact@v4
+        if: inputs.candidate_run == ''
+        with:
+          name: windows-1.8.4-distribution
+          path: candidate/*
+          if-no-files-found: error
+          retention-days: 7
+
   installed-upgrade:
     needs: candidate
     runs-on: windows-2022
@@ -99,13 +111,13 @@ jobs:
           $tag = "v$env:OLD"
           $base = "https://github.com/rutther/lan-cove/releases/download/$tag"
           $setup = "LanCove-$env:OLD-Windows-x64-Setup.exe"
-          $wheel = "asset_team-$env:OLD-py3-none-any.whl"
+          $bundle = "lancove-$env:OLD-linux.tar.gz"
           Invoke-WebRequest "$base/$setup" -OutFile $setup
-          Invoke-WebRequest "$base/$wheel" -OutFile $wheel
-          $arguments = @('--old', $env:OLD, '--old-setup', $setup, '--old-wheel', $wheel, '--candidate', 'candidate/LanCove-1.8.4-Windows-x64-Setup.exe', '--sha256', $env:CANDIDATE_DIGEST)
+          Invoke-WebRequest "$base/$bundle" -OutFile $bundle
+          $arguments = @('--old', $env:OLD, '--old-setup', $setup, '--old-bundle', $bundle, '--candidate', 'candidate/LanCove-1.8.4-Windows-x64-Setup.exe', '--sha256', $env:CANDIDATE_DIGEST)
           python -I tools/qa_registered_upgrade.py --verify-only @arguments
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -m pip install --only-binary=:all: "./$wheel" psutil
+          python -m pip install --only-binary=:all: "pywin32==312" psutil
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -I tools/qa_registered_upgrade.py --disposable-guest --primary $env:PRIMARY --evidence result.json @arguments
       - uses: actions/upload-artifact@v4

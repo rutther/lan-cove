@@ -36,13 +36,13 @@ class WindowsPreflightTest(unittest.TestCase):
     def test_port_and_library_metadata_from_a_real_local_listener(self):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
-                if self.path != "/api/v1/info":
+                if self.path != "/api/v2/info":
                     self.send_error(404)
                     return
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps({"library_name": "Fixture", "instance_id": "abc"}).encode())
+                self.wfile.write(json.dumps({"name": "Fixture", "instance_id": "abc"}).encode())
 
             def log_message(self, *args):
                 pass

@@ -139,19 +139,23 @@ def _library_at(host, port):
     # Direct connection: never follow redirects to another host or use a proxy.
     connection = http.client.HTTPConnection(host, port, timeout=.65)
     try:
-        connection.request("GET", "/api/v1/info", headers={"Accept": "application/json"})
+        # v2/info carries library identity on both old releases; v1/info
+        # in 1.8.1 omits it and can include the entire catalog navigation.
+        connection.request("GET", "/api/v2/info", headers={"Accept": "application/json"})
         response = connection.getresponse()
         if response.status != 200 or "application/json" not in response.getheader("Content-Type", ""):
             return None
-        limit = 1024 * 1024
+        limit = 32768
         raw = response.read(limit + 1)
         if len(raw) > limit:
             return None
         data = json.loads(raw)
         if not isinstance(data, dict) or not isinstance(data.get("instance_id"), str):
             return None
-        return {key: data[key] for key in ("library_name", "instance_id")
-                if isinstance(data.get(key), str)}
+        info = {"instance_id": data["instance_id"]}
+        if isinstance(data.get("name"), str):
+            info["library_name"] = data["name"]
+        return info
     except (OSError, ValueError, http.client.HTTPException):
         return None
     finally:
