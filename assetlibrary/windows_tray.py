@@ -133,7 +133,7 @@ class Tray:
                 gui.AppendMenu(menu, active, COPY, self.text("复制访问地址"))
                 gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
                 gui.AppendMenu(menu, wc.MF_STRING, MANAGE, self.text("设置"))
-                gui.AppendMenu(menu, active, CHECK, self.text("检查更新"))
+                gui.AppendMenu(menu, wc.MF_STRING, CHECK, self.text("软件更新"))
                 gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
                 gui.AppendMenu(menu, wc.MF_STRING, EXIT, self.text("退出并停止服务"))
                 gui.SetMenuDefaultItem(menu, OPEN if address else MANAGE, False)

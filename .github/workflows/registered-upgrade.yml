@@ -1,0 +1,116 @@
+name: Registered Windows upgrade
+on:
+  push:
+    branches: ['qa/registered-upgrade-184-20261208']
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: 'Optional run in this repository containing the "windows-1.8.4-setup" Actions artifact'
+        required: false
+        type: string
+      candidate_sha256:
+        description: 'Required with candidate_run. SHA-256 of the exact Setup EXE to test'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  candidate:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: inputs.candidate_run == ''
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Build candidate from the selected revision
+        if: inputs.candidate_run == ''
+        shell: pwsh
+        run: |
+          python -m pip install -r tools/build-windows.lock
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $compiler = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+          if (!$compiler) {
+            $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
+            if (!(Test-Path -LiteralPath $compiler)) {
+              choco install nsis -y --no-progress
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+          python tools/release_windows.py --out candidate --msi-python (Get-Command python).Source --makensis $compiler
+      - name: Retrieve an already built candidate
+        if: inputs.candidate_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.candidate_run }}
+          name: windows-1.8.4-setup
+          path: candidate
+      - name: Identify the exact executable
+        id: digest
+        env:
+          SOURCE_RUN: ${{ inputs.candidate_run }}
+          EXPECTED: ${{ inputs.candidate_sha256 }}
+        shell: pwsh
+        run: |
+          $value = (Get-FileHash -Algorithm SHA256 -LiteralPath candidate/LanCove-1.8.4-Windows-x64-Setup.exe).Hash.ToLowerInvariant()
+          if ($env:SOURCE_RUN -and $env:EXPECTED -notmatch '^[a-fA-F0-9]{64}$') { throw 'Supply candidate_sha256' }
+          if ($env:EXPECTED -and $value -ne $env:EXPECTED) { throw 'Candidate hash mismatch' }
+          "sha256=$value" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-1.8.4-setup
+          path: candidate/LanCove-1.8.4-Windows-x64-Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  installed-upgrade:
+    needs: candidate
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        old: ['1.8.1', '1.8.3']
+        primary: [desktop, serve]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-1.8.4-setup
+          path: candidate
+      - name: Install test dependencies and run real per-user MSI upgrade
+        shell: pwsh
+        env:
+          OLD: ${{ matrix.old }}
+          PRIMARY: ${{ matrix.primary }}
+          CANDIDATE_DIGEST: ${{ needs.candidate.outputs.sha256 }}
+        run: |
+          $tag = "v$env:OLD"
+          $base = "https://github.com/rutther/lan-cove/releases/download/$tag"
+          $setup = "LanCove-$env:OLD-Windows-x64-Setup.exe"
+          $wheel = "asset_team-$env:OLD-py3-none-any.whl"
+          Invoke-WebRequest "$base/$setup" -OutFile $setup
+          Invoke-WebRequest "$base/$wheel" -OutFile $wheel
+          $arguments = @('--old', $env:OLD, '--old-setup', $setup, '--old-wheel', $wheel, '--candidate', 'candidate/LanCove-1.8.4-Windows-x64-Setup.exe', '--sha256', $env:CANDIDATE_DIGEST)
+          python -I tools/qa_registered_upgrade.py --verify-only @arguments
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install --only-binary=:all: "./$wheel" psutil
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I tools/qa_registered_upgrade.py --disposable-guest --primary $env:PRIMARY --evidence result.json @arguments
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-${{ matrix.old }}-${{ matrix.primary }}
+          path: result.json
+          if-no-files-found: warn

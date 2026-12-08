@@ -113,10 +113,15 @@ def main(argv=None):
     prepare.add_argument("previous",type=Path)
     prepare.add_argument("oldversion")
     sub.add_parser("resume-update",help="继续打开更新前的资料库")
+    assistant = sub.add_parser("update-assistant",help="打开独立软件更新窗口")
+    assistant.add_argument("--session",type=Path,required=True)
     rollback=sub.add_parser("recover-update",help="用更新前的程序打开恢复副本")
     rollback.add_argument("checkpoint",type=Path)
     args=parser.parse_args(argv)
     try:
+        if args.command == "update-assistant":
+            from .desktop_update_window import run_assistant
+            return run_assistant(args)
         if args.command=="prepare-upgrade":
             from .update_recovery import legacy_desktop_checkpoint
             legacy_desktop_checkpoint(app_home(),Path(sys.executable).parent,args.previous,args.oldversion,__version__)

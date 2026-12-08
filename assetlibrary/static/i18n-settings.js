@@ -1,4 +1,8 @@
 window.LanCoveI18n.register({
+  "打开桌面更新窗口": "Open desktop updater",
+  "尚未连接到原资料库": "The original library is still offline",
+  "请在服务电脑查看运行状态和当前访问地址。": "Check the service status and address on the host computer.",
+  "重新连接": "Reconnect",
   "‹ 返回资产库": "‹ Back to assets",
   "‹　返回资产库": "‹ Back to assets",
   "‹ 返回资料库与存储": "‹ Back to library and storage",

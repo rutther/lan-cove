@@ -146,6 +146,7 @@ class UpdatesTest(unittest.TestCase):
                 time.sleep(.01)
             self.assertIn("offline", self.updater.message)
         self.updater.base = self.home
+        (self.home / "AssetTeam.exe").write_bytes(b"installed test program")
         self.updater.finish = lambda: self.fail("Unexpected restart")
         self.updater.state = "available"
         self.updater.release = dict(version="1.7.0", name="qa", url="test", digest="0"*64, size=3)
