@@ -47,6 +47,44 @@
 .studio .controls .small {background:transparent}
 .studio .view-switch {border-color:var(--line);background:var(--surface);border-radius:6px;padding:2px}
 .studio .view-switch button[aria-pressed=true] {background:var(--paper);color:var(--ink);box-shadow:0 1px 3px #29233524}
+.studio .result-bar > .controls {
+  --tool-height: 34px;
+  align-items: center;
+  gap: 8px;
+}
+.studio .result-bar > .controls > :is(.pick-toggle, #sort, .view-switch) {
+  box-sizing: border-box;
+  height: var(--tool-height);
+  min-height: var(--tool-height);
+  border-radius: 6px;
+  border-width: 1px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.studio .result-bar .pick-toggle {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 88px;
+  padding: 0 8px;
+}
+.studio .result-bar .pick-toggle[aria-pressed=false],
+.studio .result-bar .view-switch {
+  border-color: var(--control-border);
+  background: var(--paper);
+}
+.studio .result-bar .view-switch {align-items: stretch}
+.studio .result-bar .view-switch button {height: auto;align-items: center}
+.studio .result-bar .view-switch button[aria-pressed=true] {background: var(--surface);color: var(--ink)}
+@media (max-width:600px) {
+  .studio .catalog-controls .result-bar {flex-basis:100%}
+  .studio .result-bar > .controls {
+    display:flex;flex:1 1 100%;flex-wrap:nowrap;gap:6px;
+  }
+  .studio .result-bar #sort {min-width:0;width:0;flex:1}
+  .studio .result-bar .view-switch {flex:none}
+}
 .studio .gallery,.studio .gallery:has(.asset-card:nth-child(4)) {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,246px),1fr));gap:21px 16px}
 .studio .asset-card {background:transparent;border:0;padding:0;border-radius:0;gap:0;box-shadow:none;position:relative;overflow:visible}
 .studio .card-art {position:relative;border:1px solid var(--line);border-radius:9px;overflow:hidden;aspect-ratio:1.84;background:var(--surface)}
@@ -58,6 +96,15 @@
 .card-name h2 {font-size:16px;line-height:1.4;font-weight:670}
 .card-version {font:600 11px/1.5 Consolas,monospace;color:var(--muted);background:var(--surface);padding:1px 5px;border-radius:3px;flex:none}
 .studio .card-info p {font-size:12px;line-height:1.6;color:var(--muted);margin:4px 0}
+.card-meta {display:flex;justify-content:space-between;gap:6px}
+.card-meta>span:first-child {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asset-bytes {flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.studio .list-head,.studio .list-row {grid-template-columns:minmax(0,2.4fr) minmax(0,1fr) minmax(55px,.8fr) minmax(36px,.5fr) minmax(63px,.65fr) 36px}
+@media(max-width:650px) {
+  .studio .list-head,.studio .list-row {grid-template-columns:minmax(0,1fr) minmax(48px,.22fr) 65px 32px}
+  .studio .list-head>span:nth-child(2),.studio .list-head>span:nth-child(4),
+  .studio .list-row>span:nth-child(2),.studio .list-row>span:nth-child(4) {display:none}
+}
 .upload-zone {display:grid;gap:10px;padding:16px 18px;border:1px dashed var(--control-border);border-radius:8px;background:var(--surface);margin-top:12px}
 .upload-zone input {max-width:100%;font-size:12px}
 .upload-zone input::file-selector-button {background:var(--paper);border:1px solid var(--control-border);border-radius:5px;padding:7px 12px;color:var(--ink);margin-right:9px;cursor:pointer}
@@ -207,3 +254,5 @@
 .library-identity button {justify-self:start;border:0;background:none;color:var(--action-text,var(--action));padding:4px 0;cursor:pointer;font:inherit;font-size:13px}
 @media (max-width:1100px){.studio-header .product-version{margin-inline-start:-8px}}
 @media (max-width:700px){.studio-header .product-version{margin-inline-start:-4px}}
+
+.studio .detail-note .file-ops button {max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:start;height:auto}

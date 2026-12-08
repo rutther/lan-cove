@@ -15,7 +15,8 @@ def register(api,lib,shared,write):
         if shared:
             raise Problem("此操作需由本机库负责人执行。",403)
 
-    from . import maintenance
+    from . import maintenance, storage_picker
+    storage_picker.register(api, lib, local)
 
     @api.get("/storage/usage")
     def usage():

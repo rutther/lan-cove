@@ -1,81 +1,18 @@
 <!doctype html>
 <html lang="zh-CN"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API 文档 · 览库</title>
-<link rel="icon" type="image/svg+xml" href="/static/lancove-favicon.svg">
-<link rel="stylesheet" href="/library-ui/base.css"><link rel="stylesheet" href="/static/lancove.css"><link rel="stylesheet" href="./api.css">
-<script src="/static/appearance.js"></script><script defer src="/static/lancove-logo.js"></script><script type="module" src="./api.js"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>览库 API</title>
+<link rel="icon" href="/static/lancove-favicon.svg">
+<link rel="stylesheet" href="/library-ui/base.css"><link rel="stylesheet" href="/static/lancove.css"><link rel="stylesheet" href="/static/i18n.css"><link rel="stylesheet" href="./api.css">
+<script src="/static/appearance.js"></script><script defer src="/static/lancove-logo.js"></script>
+<script defer src="/static/i18n.js"></script><script defer src="/static/i18n-en.js"></script>
+<script type="module" src="./api.js"></script>
 </head><body class="docs">
-<header class="docs-header studio-header"><a class="lc-brand" href="/library/" aria-label="览库首页"><lancove-logo aria-hidden="true"></lancove-logo><span>览库</span></a><span class="doc-name">开发文档</span><a class="return" href="/library/">返回素材库</a></header>
+<header class="docs-header studio-header"><a class="lc-brand" href="/library/" aria-label="览库首页"><lancove-logo aria-hidden="true"></lancove-logo><span>览库</span></a><a href="/library/">返回资料库</a></header>
 <div class="docs-layout">
-<nav class="contents" aria-label="文档目录"><button id="toc-toggle" aria-expanded="false" aria-controls="toc-list">文档目录</button>
-<div id="toc-list"><h2>开始使用</h2><a href="#start">快速开始</a><a href="#access">权限与写入</a>
-<h2>使用指南</h2><a href="#files">查询与下载</a><a href="#import">导入与版本</a><a href="#groups">资产组</a><a href="#component">Web 组件</a><a href="#scene">三维场景</a>
-<h2>接口参考</h2><a href="#reference">素材库端点</a><a href="#errors">错误处理</a></div></nav>
-<main id="docs-content">
-<section id="start"><h1>素材库 API</h1><p class="lead">按名称查找素材，用固定版本读取模型、图片和场景，或把新素材写入览库。</p>
-<div class="base-address"><span>服务地址</span><code data-origin>/api/v1</code><button data-copy-parent>复制地址</button></div>
-<h2>发起第一个请求</h2><p>读取当前资料库支持的素材类型、资产组和访问权限。在单机模式下，可以直接在同一台电脑的终端运行。</p>
-<figure><figcaption>请求 <button data-copy-parent>复制</button></figcaption><pre><code data-origin>curl "{origin}/api/v1/info"</code></pre></figure>
-<figure><figcaption>成功响应 · JSON 节选</figcaption><pre><code>{
-  "local": true,
-  "can_manage": true,
-  "types": {
-    "model": "3D 模型",
-    "scene": "三维场景"
-  }
-}</code></pre></figure>
-<div class="next"><a href="#files">查询并下载第一个文件 →</a><a href="#reference">浏览全部端点 →</a></div></section>
-<section id="access"><h1>权限与写入</h1><p class="lead">单机模式使用本机权限。团队模式按当前会话控制浏览、下载和资料库管理。</p>
-<table><thead><tr><th>请求头</th><th>用途</th></tr></thead><tbody><tr><td><code>X-Library-Request: 1</code></td><td>写请求必填。网页发起的写请求还需满足同源要求。</td></tr><tr><td><code>Idempotency-Key</code></td><td>创建、上传或批量操作时建议提供。同一次请求重试沿用原键与原内容。</td></tr></tbody></table>
-<h2>更新已有素材</h2><p>先读取详情，提交时带上得到的整数 <code>rev</code>。若收到 409，重新读取并确认变更，避免覆盖其他成员的工作。</p>
-<h2>制作接口与项目令牌</h2><p>项目代理使用 <code>Authorization: Bearer &lt;token&gt;</code> 访问授权的 v2 接口。按作品快照获取清单，再解析固定文件。</p><a class="doc-link" href="/api/v2/openapi.json">查看制作 API 定义 ↗</a></section>
-<section id="files"><h1>查询与下载</h1><p class="lead">先找到素材，再从版本清单选择具体文件。记录版本 ID、文件序号和 SHA-256，之后可以核对取回的原件。</p>
-<ol><li><code>GET /assets</code> 支持 <code>q</code>、<code>kind</code>、<code>folder</code> 和扩展名筛选。重复传 <code>tag</code> 取交集，按 <code>offset</code> 和 <code>total</code> 翻页。</li><li><code>GET /assets/{id}</code> 返回版本和文件清单。</li><li><code>GET /versions/{version}/files/{ordinal}</code> 返回文件字节。将其摘要与 <code>digest</code> 核对。</li></ol>
-<h2>用 Python 核对模型原件</h2><figure><figcaption>Python · 标准库 <button data-copy-parent>复制</button></figcaption><pre><code data-origin>import hashlib
-import json
-from urllib.parse import urlencode
-from urllib.request import urlopen
-
-base = "{origin}/api/v1"
-def read(path):
-    with urlopen(base + path) as response:
-        return json.load(response)
-
-page = read("/assets?" + urlencode({"q": "气动执行器", "kind": "model"}))
-for match in page["items"]:
-    asset = read("/assets/" + match["id"])
-    if not asset["versions"]:
-        continue
-    version = asset["versions"][0]
-    file = next((f for f in version["files"] if f["name"].lower().endswith(".glb")), None)
-    if file is None:
-        continue
-    path = f'/versions/{version["id"]}/files/{file["ordinal"]}'
-    with urlopen(base + path) as response:
-        digest = hashlib.sha256()
-        while chunk := response.read(1024 * 1024):
-            digest.update(chunk)
-    assert digest.hexdigest() == file["digest"]
-    print(asset["name"], version["num"], file["name"])</code></pre></figure></section>
-<section id="import"><h1>导入与版本</h1><p class="lead">一件素材可以含多个文件。每次新增版本都提交该版本所需的完整文件集。</p>
-<h2>整理一个系列</h2><p>例如一套镜头模板，先选择系列所在的资产组，让每个可单独使用的镜头各占一条素材。单个镜头所需的网页、脚本和图片一同上传；调整这个镜头时，向原素材追加版本。</p><a class="doc-link" href="/llms.txt">读取程序用的入库指南 →</a>
-<h2>上传本地文件</h2><p>用 <code>multipart/form-data</code> 提交。<code>meta</code> 是 JSON 字符串，每个文件使用一个 <code>files</code> 字段。将示例文件名换为实际文件。</p>
-<figure><figcaption>Shell <button data-copy-parent>复制</button></figcaption><pre><code data-origin>curl "{origin}/api/v1/assets" \
-  -H "X-Library-Request: 1" \
-  -F 'meta={"name":"装配说明","kind":"text"}' \
-  -F 'files=@assembly.md'</code></pre></figure>
-<p>单机模式也可用 JSON 的 <code>paths</code> 传服务端本机绝对路径。网站包使用 <code>kind=site</code>，提交含 index.html 的 ZIP。</p>
-<h2>管理版本</h2><p>通过 <code>POST /assets/{id}/versions</code> 上传新版，可附版本说明 <code>note</code>。修改元数据用 <code>PATCH /assets/{id}</code>；修改标签时传完整数组。素材可移入回收站并恢复，历史文件也可恢复成新版本。</p><a href="#reference" class="doc-link">查看写入接口 →</a></section>
-<section id="groups"><h1>资产组</h1><p>按 <code>folder</code> 查询时默认包含子组。加 <code>include_children=0</code> 只查直接归入本组的素材。<code>folder=unassigned</code> 用于查找未分组素材。</p>
-<h2>批量移动</h2><p><code>POST /assets/move</code> 一次最多接收 100 项。每项携带当前修订号，任一项冲突会撤回整批操作。将目标 <code>folder</code> 设为 <code>null</code> 可移回未分组。</p>
-<figure><figcaption>请求体 <button data-copy-parent>复制</button></figcaption><pre><code>{"folder":"目标组ID","items":[{"id":"素材ID","rev":2}]}</code></pre></figure><p>返回的 <code>moved</code> 表示实际移动数，<code>unchanged</code> 表示已在目标组的件数。</p></section>
-<section id="component"><h1>Web 组件</h1><p>查找 <code>kind=component</code> 的素材，读取一个固定版本，将同版文件按 <code>files[].name</code> 还原相对路径，并逐项校验摘要。</p>
-<table><thead><tr><th>字段</th><th>含义</th></tr></thead><tbody><tr><td><code>entry_ordinal</code></td><td>HTML 入口的文件序号。入口无法确定时为 null。</td></tr><tr><td><code>preview_mode</code></td><td>浏览器可尝试的预览方式。</td></tr></tbody></table><p>Vue、JSX 等源组件需要对应的构建工具。CAD、分层设计和动画工程可下载后交给宿主软件打开。</p>
-<h2>按镜头取件</h2><p>项目代理读取 <code>/api/v2/snapshots/{sid}/manifest</code>，按镜头和 mount 选文件，再向 <code>/api/v2/resolve</code> 提交版本和 part_key，按返回的地址下载。</p></section>
-<section id="scene"><h1>三维场景</h1><p>跨库交付使用 <code>GET /api/v1/versions/{version}/scene-package</code>。加 <code>?check=1</code> 可先检查所有引用的下载权限。ZIP 包内包含固定版本的模型、原附件、摆放清单和离线查看器。</p>
-<p>目录表示场景存放的位置。场景内部按系统组织部件。实例的可选字段 <code>systemPath</code> 是从上到下的系统名称数组，例如 <code>["吹瓶系统","回转工位"]</code>。<code>locked: true</code> 锁定该实例在编辑器中的摆放。将已有场景作为系统加入时，复制所选版本的编排，模型仍引用各自的固定版本。</p><p>修改已有场景时，在版本元数据中传入 <code>scene_base</code>（正在编辑的版本 ID）。该版本的附件默认保留；<code>omit_files</code> 可列出明确移除的附件序号。</p><p class="lead">使用 <code>kind=scene</code> 查找场景。读取选定版本的第 0 个文件 scene.json，格式标识为 <code>asset-team.scene/1</code>。</p>
-<h2>还原每个实例</h2><table><thead><tr><th>实例字段</th><th>读取方式</th></tr></thead><tbody><tr><td><code>id</code></td><td>区分同一模型的多次摆放。</td></tr><tr><td><code>version</code>、<code>ordinal</code></td><td>定位固定版本中的 GLB 文件。</td></tr><tr><td><code>position</code></td><td>以米为单位的位置，Y 轴向上。</td></tr><tr><td><code>rotation</code></td><td>XYZ 局部欧拉角，单位为度。</td></tr><tr><td><code>scale</code></td><td>三个局部轴各自的缩放倍率。</td></tr></tbody></table><p>跨库交付时带上引用的模型文件。使用项目令牌时，这些模型版本也需要纳入项目授权。</p></section>
-<section id="reference"><h1>素材库端点</h1><p class="lead">来自当前服务的 OpenAPI 定义。展开端点可查看参数、请求体和响应。</p><a class="doc-link" href="/api/v1/openapi.json">打开 OpenAPI 3.1 JSON ↗</a><label class="filter-label" for="endpoint-search">筛选端点</label><input id="endpoint-search" type="search" placeholder="按路径、方法或用途查找"><div id="operations" aria-live="polite">正在读取接口定义…</div></section>
-<section id="errors"><h1>错误处理</h1><table><thead><tr><th>状态码</th><th>处理方式</th></tr></thead><tbody><tr><td>400</td><td>检查参数、字段类型或文件格式。</td></tr><tr><td>401 / 403</td><td>检查登录会话、权限和写请求头。</td></tr><tr><td>404</td><td>核对素材 ID、版本 ID 和文件序号。</td></tr><tr><td>409</td><td>版本、名称或请求键冲突。读取现有记录后决定如何继续。</td></tr><tr><td>413</td><td>请求超出大小限制，调整文件集或使用大文件导入。</td></tr><tr><td>428</td><td>补上读取素材时得到的修订号 rev。</td></tr></tbody></table>
-<h2>本机文件与备份</h2><p>单机模式返回库内绝对路径，并可导出原名工作副本。要备份数据库、版本与入库文件，从素材库顶部打开「本机资料库」，选择「备份整个资料库」。</p></section>
-</main></div></body></html>
+<nav class="contents" aria-label="文档目录">
+<button type="button" id="toc-toggle" aria-expanded="false" aria-controls="toc-panel">目录</button>
+<div id="toc-panel"><label for="endpoint-search">查找指南或接口</label><input id="endpoint-search" type="search" autocomplete="off" placeholder="GET /assets"><div id="toc-list"></div></div>
+</nav>
+<main id="docs-content" tabindex="-1"><h1>览库 API</h1><p>接口定义可直接下载并在本机阅读。</p><a href="/api/v1/openapi.json">OpenAPI v1</a> · <a href="/api/v2/openapi.json">OpenAPI v2</a> · <a href="/llms.txt">Agent 指南</a></main>
+</div></body></html>

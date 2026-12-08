@@ -1,4 +1,5 @@
 """Disk-backed media catalog. Asset versions are immutable sets of named files."""
+import colorsys
 import hashlib
 import json
 import re
@@ -35,6 +36,9 @@ CREATE TABLE IF NOT EXISTS media(asset TEXT PRIMARY KEY REFERENCES assets(id),fo
 CREATE INDEX IF NOT EXISTS media_folder ON media(folder,deleted,kind);
 CREATE TABLE IF NOT EXISTS files(version TEXT NOT NULL REFERENCES versions(id),ordinal INTEGER NOT NULL,
  name TEXT NOT NULL,digest TEXT NOT NULL,size INTEGER NOT NULL,source TEXT,PRIMARY KEY(version,ordinal),UNIQUE(version,name));
+CREATE TABLE IF NOT EXISTS scene_model_files(scene_version TEXT NOT NULL REFERENCES versions(id),
+ model_version TEXT NOT NULL,ordinal INTEGER NOT NULL,PRIMARY KEY(scene_version,model_version,ordinal),
+ FOREIGN KEY(model_version,ordinal) REFERENCES files(version,ordinal)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS tags(id TEXT PRIMARY KEY,name TEXT NOT NULL,normalized TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS labels(asset TEXT NOT NULL REFERENCES assets(id),tag TEXT NOT NULL REFERENCES tags(id),PRIMARY KEY(asset,tag));
 CREATE INDEX IF NOT EXISTS label_tag ON labels(tag,asset);
@@ -42,10 +46,17 @@ CREATE TABLE IF NOT EXISTS search_docs(asset TEXT PRIMARY KEY REFERENCES assets(
 CREATE TABLE IF NOT EXISTS search_terms(term TEXT NOT NULL,asset TEXT NOT NULL REFERENCES assets(id),PRIMARY KEY(term,asset)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS term_asset ON search_terms(asset);
 CREATE TABLE IF NOT EXISTS catalog_requests(key TEXT PRIMARY KEY,signature TEXT NOT NULL,result TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS imported_scene_models(source_ref TEXT NOT NULL,digest TEXT NOT NULL,version TEXT NOT NULL REFERENCES versions(id) ON DELETE CASCADE,PRIMARY KEY(source_ref,digest));
+CREATE TABLE IF NOT EXISTS imported_selection_assets(source_ref TEXT NOT NULL,signature TEXT NOT NULL,version TEXT NOT NULL REFERENCES versions(id) ON DELETE CASCADE,PRIMARY KEY(source_ref,signature));
+CREATE TABLE IF NOT EXISTS scene_origins(version TEXT PRIMARY KEY REFERENCES versions(id) ON DELETE CASCADE,source_asset TEXT NOT NULL,source_version TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS scene_source_identity ON scene_origins(source_asset,source_version);
+CREATE INDEX IF NOT EXISTS imported_selection_version ON imported_selection_assets(version);
+CREATE INDEX IF NOT EXISTS imported_model_version ON imported_scene_models(version,digest);
+CREATE TABLE IF NOT EXISTS imported_scene_versions(archive TEXT NOT NULL,idx INTEGER NOT NULL,version TEXT NOT NULL REFERENCES versions(id) ON DELETE CASCADE,PRIMARY KEY(archive,idx,version));
 CREATE TABLE IF NOT EXISTS quick_filters(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,query TEXT NOT NULL);
 """
-TABLES = "folders folder_colors media files tags labels search_docs search_terms catalog_requests quick_filters".split()
-INDEXES = "folder_names media_folder label_tag term_asset".split()
+TABLES = "folders folder_colors media files scene_model_files tags labels search_docs search_terms catalog_requests quick_filters imported_scene_models imported_scene_versions imported_selection_assets scene_origins".split()
+INDEXES = "folder_names media_folder label_tag term_asset imported_selection_version imported_model_version scene_source_identity".split()
 
 
 def normalize(text):
@@ -114,6 +125,8 @@ def legacy_asset(db, key, category):
 def legacy_version(db, asset, version, name, blob):
     db.execute("INSERT OR IGNORE INTO files VALUES(?,0,?,?,?,NULL)",(version,name,*blob))
     db.execute("UPDATE media SET rev=rev+1,modified=? WHERE asset=?",(now(),asset))
+    # Browser uploads attach managed originals. Storage imports set their exact mode after commit.
+    db.execute("UPDATE asset_traits SET availability='managed' WHERE asset_id=? AND availability IN ('source_only','referenced')",(asset,))
     reindex(db,asset)
 
 
@@ -124,6 +137,24 @@ def migrate(db):
             legacy_version(db,a["id"],v["id"],v["filename"],(v["digest"],v["size"]))
             db.execute("UPDATE media SET kind=?,modified=? WHERE asset=?",(kind_for(v["filename"]),v["created"],a["id"]))
 
+    # Older uploads left the preceding source-only or referenced status on the asset.
+    stale = db.execute("""
+        WITH imported AS (
+            SELECT asset_id, version_id, mode FROM imports WHERE state='committed'
+        ), prior AS (
+            SELECT DISTINCT asset_id, mode FROM imported WHERE mode IN ('source_only','referenced')
+        )
+        SELECT t.asset_id FROM prior
+        JOIN asset_traits t ON t.asset_id=prior.asset_id AND t.availability=prior.mode
+        LEFT JOIN imported current ON current.version_id=(
+            SELECT id FROM versions WHERE asset=t.asset_id ORDER BY num DESC LIMIT 1
+        )
+        WHERE current.version_id IS NULL
+    """).fetchall()
+    for row in stale:
+        db.execute("UPDATE asset_traits SET availability='managed' WHERE asset_id=?",(row["asset_id"],))
+        reindex(db,row["asset_id"])
+
 
 def folder_id(db, value):
     if value:
@@ -131,6 +162,16 @@ def folder_id(db, value):
             raise Problem("请选择有效的资产组。")
         lookup(db,"folders",value)
     return value or None
+
+
+def automatic_folder_color(order):
+    """Use the folder's original slot even after another folder is removed."""
+    palette = ("#1769d5", "#d54b30", "#7650cb", "#137e92", "#ba3772", "#a56806", "#4a56c7", "#9c4252")
+    slot = order - 1
+    if 0 <= slot < len(palette):
+        return palette[slot]
+    hue = (round(slot * 137.508) % 360) / 360
+    return "#" + "".join(f"{round(v * 255):02x}" for v in colorsys.hls_to_rgb(hue, .48, .66))
 
 
 def set_folder_color(db, key, color):
@@ -251,9 +292,10 @@ def move_assets(db, data):
 
 
 def make_version(lib, db, asset, rows, note, preview=None):
+    model_files = ()
     if db.execute("SELECT kind FROM media WHERE asset=?", (asset,)).fetchone()["kind"] == "scene":
         from .scenes import validate_scene
-        validate_scene(lib, db, rows)
+        model_files = validate_scene(lib, db, rows)
     # Each version owns a complete manifest. Its first file is the legacy primary file.
     if not rows:
         raise Problem("请选择至少一个版本文件。")
@@ -263,6 +305,7 @@ def make_version(lib, db, asset, rows, note, preview=None):
     vid = lib.add_version(db,asset,{"rights":"unknown","note":note},first["name"],(first["digest"],first["size"]),preview)
     db.execute("DELETE FROM files WHERE version=?",(vid,))
     db.executemany("INSERT INTO files VALUES(?,?,?,?,?,?)",((vid,i,r["name"],r["digest"],r["size"],r.get("source")) for i,r in enumerate(rows)))
+    db.executemany("INSERT INTO scene_model_files VALUES(?,?,?)", ((vid,*ref) for ref in model_files))
     reindex(db,asset)
     return vid
 
@@ -286,6 +329,12 @@ def create(lib, db, data, rows):
 
 def file_list(db, version):
     return [dict(r) for r in db.execute("SELECT * FROM files WHERE version=? ORDER BY ordinal",(version,))]
+
+
+def external_files(db, version):
+    return [dict(r) for r in db.execute("""SELECT e.* FROM external_members e WHERE e.version_id=?
+        ORDER BY COALESCE((SELECT f.idx FROM import_files f JOIN imports i ON i.id=f.job
+                    WHERE i.version_id=e.version_id AND i.state='committed' AND f.name=e.part_key LIMIT 1),e.rowid)""",(version,))]
 
 
 def restore_version(lib, db, asset, version, rev):
@@ -334,7 +383,14 @@ def detail(lib, db, key, local):
     item["versions"] = []
     for row in db.execute("SELECT id,num,note,created FROM versions WHERE asset=? ORDER BY num DESC",(key,)):
         v = dict(row)
+        origin = db.execute("SELECT source_ref FROM imported_selection_assets WHERE version=? LIMIT 1",(v["id"],)).fetchone()
+        if origin:
+            v["transfer_origin"] = origin[0]
         manifest = file_list(db,v["id"])
+        mode = db.execute("SELECT mode FROM imports WHERE version_id=? AND state='committed'",(v["id"],)).fetchone()
+        if mode and mode[0] in ("referenced","source_only"):
+            v["transfer_files"] = [dict(name=f["part_key"],digest=f["sha256"],size=f["bytes"],ordinal=i)
+                                   for i,f in enumerate(external_files(db,v["id"]))]
         entry = web_entry(manifest) if item["kind"] in ("component", "site", "html") else None
         v["entry_ordinal"] = entry["ordinal"] if entry else None
         for f in manifest:
@@ -349,20 +405,40 @@ def detail(lib, db, key, local):
     return item
 
 
-def search(db, query, *, traits=False, project=None, branch_key=None):
+def listed_bytes(model_filter):
+    # Use the registered original members for linked versions (their local file is a generated locator).
+    return f"""CASE WHEN p.kind='scene' AND NOT EXISTS
+        (SELECT 1 FROM scene_model_files r WHERE r.scene_version=p.version) THEN NULL
+        ELSE (SELECT COALESCE(SUM(size),0) FROM (
+            SELECT f.digest,f.size FROM files f WHERE f.version=p.version AND NOT EXISTS
+                (SELECT 1 FROM external_members e WHERE e.version_id=p.version)
+            UNION SELECT e.sha256,e.bytes FROM external_members e WHERE e.version_id=p.version
+            UNION SELECT f.digest,f.size FROM scene_model_files r
+                JOIN files f ON f.version=r.model_version AND f.ordinal=r.ordinal
+                JOIN versions v ON v.id=r.model_version JOIN media model ON model.asset=v.asset
+                WHERE r.scene_version=p.version {model_filter}
+        )) END"""
+
+
+def search(db, query, *, traits=False, project=None, branch_key=None, live_models_only=False):
     filters = ["m.deleted IS "+("NOT NULL" if query.get("trash")=="1" else "NULL")]
+    scopes, scope_args = [], []
+    model_filter = " AND model.deleted IS NULL" if live_models_only or branch_key else ""
     args = []
     if branch_key:
         from .access_keys import FOLDERS
-        filters.append("m.folder IN ("+FOLDERS+")")
-        args.append(branch_key)
+        scopes.append("allowed_folders(id) AS ("+FOLDERS+")")
+        scope_args.append(branch_key)
+        filters.append("m.folder IN allowed_folders")
+        model_filter += " AND model.folder IN allowed_folders"
     base=BASE
     if project:
+        scopes.append("""project_versions(id) AS (SELECT DISTINCT sm.version_id FROM snapshot_members sm
+            JOIN work_versions ws ON ws.id=sm.snapshot_id JOIN works w ON w.id=ws.work_id WHERE w.project_id=?)""")
+        scope_args.append(project)
         base=""" FROM media m JOIN assets a ON a.id=m.asset JOIN versions v ON v.id=(
-            SELECT vv.id FROM versions vv JOIN snapshot_members sm ON sm.version_id=vv.id
-            JOIN work_versions ws ON ws.id=sm.snapshot_id JOIN works w ON w.id=ws.work_id
-            WHERE w.project_id=? AND vv.asset=a.id ORDER BY vv.num DESC LIMIT 1) """
-        args.append(project)
+            SELECT vv.id FROM versions vv WHERE vv.id IN project_versions AND vv.asset=a.id ORDER BY vv.num DESC LIMIT 1) """
+        model_filter += " AND r.model_version IN project_versions"
     if traits:
         if query.get("rights"):
             filters.append("""COALESCE((SELECT audience FROM rights_history WHERE version_id=v.id
@@ -407,8 +483,10 @@ def search(db, query, *, traits=False, project=None, branch_key=None):
         args.append(indexed[0])
         filters.append("EXISTS(SELECT 1 FROM search_docs s WHERE s.asset=m.asset AND instr(s.body,?)>0)")
         args.append(word)
-    order = {"new":"m.modified DESC,a.rowid DESC","name":"a.name COLLATE NOCASE,a.id","old":"m.modified,a.rowid"}.get(query.get("sort","new"))
-    if not order:
+    sort = query.get("sort","new")
+    usual_order = {"new":"m.modified DESC,a.rowid DESC","name":"a.name COLLATE NOCASE,a.id","old":"m.modified,a.rowid"}.get(sort)
+    size_order = {"size-asc":"bytes ASC NULLS LAST,p.id","size-desc":"bytes DESC NULLS LAST,p.id"}.get(sort)
+    if not usual_order and not size_order:
         raise Problem("排序方式无效。")
     try:
         limit = int(query.get("limit",48))
@@ -417,8 +495,16 @@ def search(db, query, *, traits=False, project=None, branch_key=None):
     except ValueError:
         raise Problem("分页参数无效。") from None
     clause = base+" WHERE "+" AND ".join(filters)
-    total = db.execute("SELECT COUNT(*)"+clause,args).fetchone()[0]
-    rows = db.execute("SELECT "+COLS+clause+" ORDER BY "+order+" LIMIT ? OFFSET ?",(*args,limit,offset))
+    prefix = "WITH "+", ".join(scopes)+" " if scopes else ""
+    bindings = (*scope_args,*args)
+    total = db.execute(prefix+"SELECT COUNT(*)"+clause,bindings).fetchone()[0]
+    candidates = "SELECT "+COLS+clause
+    if usual_order:
+        candidates += " ORDER BY "+usual_order+" LIMIT ? OFFSET ?"
+    sql = prefix+"SELECT p.*, "+listed_bytes(model_filter)+" AS bytes FROM ("+candidates+") p"
+    if size_order:
+        sql += " ORDER BY "+size_order+" LIMIT ? OFFSET ?"
+    rows = db.execute(sql,(*bindings,limit,offset))
     return {"items":add_tags(db,[dict(r) for r in rows]),"total":total,"limit":limit,"offset":offset}
 
 

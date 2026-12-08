@@ -23,9 +23,9 @@ $("#form").addEventListener("submit",async ev=>{
   finally{btn.disabled=false;}
 });
 function fileFields(local) {
-  return '<label class="upload-zone"><b>选择素材文件</b><input name="files" type="file" multiple></label>'+
+  return '<label class="upload-zone"><b>选择资产文件</b><input name="files" type="file" multiple></label>'+
     '<label class="field"><span>或导入整个组件目录</span><input type="file" name="directory" webkitdirectory multiple></label><p class="help">目录导入保留相对路径。网页组件可包含 HTML、脚本、样式与图像。含 index.html 的 ZIP 也可预览。</p>'+
-    (local?'<details class="field"><summary>从本机路径导入</summary>'+field("每行一个绝对文件路径",'<textarea name="paths" class="path-input" placeholder="F:\\素材\\图纸.svg"></textarea>')+
+    (local?'<details class="field"><summary>从本机路径导入</summary>'+field("每行一个绝对文件路径",'<textarea name="paths" class="path-input" placeholder="F:\\资产\\图纸.svg"></textarea>')+
     '<p class="help">库中保存一份副本，并记录这里提供的来源路径。</p></details>':"");
 }
 const values = (d,name) => String(d.get(name)||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
@@ -45,22 +45,22 @@ export function assetForm(info,folder,item,done) {
   const edit=!!item;
   const types=Object.entries(info.types).filter(([k])=>item?.kind==="scene" ? k==="scene" : k!=="scene").map(([k,n])=>'<option value="'+k+'" '+(item?.kind===k?"selected":"")+'>'+h(n)+'</option>').join("");
   const chips=info.tags.slice(0,14).map(t=>'<button type="button" class="tagchip" data-apply-tag="'+h(t.name)+'">'+h(t.name)+'</button>').join("");
-  show(edit?"编辑素材":"新建素材",
+  show(edit?"编辑资产":"新建资产",
     (!edit && info.can_upload!==false?fileFields(info.local):"")+
-    field("素材名称",input("name",item?.name,"required maxlength=140 placeholder=\"例如：气动执行器\""))+
+    field("资产名称",input("name",item?.name,"required maxlength=140 placeholder=\"例如：气动执行器\""))+
     field("资产组",'<select name="folder"'+(info.restricted_folders?" required":"")+'>'+folderOptions(info,item?.folder||folder||(info.restricted_folders?info.folders[0]?.id:null),info.restricted_folders?"选择授权目录":"未分组")+'</select>')+
     field("类型",'<select name="kind">'+(edit?"":'<option value="">从文件识别</option>')+types+'</select>')+
     '<details class="optional-fields"><summary>标签与说明</summary>'+field("自定义标签",input("tags",(item?.tags||[]).join("，"),'placeholder="用逗号隔开，例如：设备，主视图"'))+
     (chips?'<div class="tag-tools">'+chips+'</div>':"")+
     field("说明（选填）",'<textarea name="description" maxlength="1500">'+h(item?.description)+'</textarea>')+'</details>',
-    edit?"保存修改":"创建素材",async fd=>{
+    edit?"保存修改":"创建资产",async fd=>{
       const data={name:fd.get("name"),description:fd.get("description"),tags:tagNames(fd.get("tags")),folder:fd.get("folder")||null};
       if(fd.get("kind")) data.kind=fd.get("kind");
       let result;
       if(edit) result=await api("/assets/"+item.id,"PATCH",{...data,rev:item.rev});
       else result=await api("/assets","POST",filePayload(data,fd),requestKey);
       await done(result);
-      notify(edit?"素材已更新":"素材已创建");
+      notify(edit?"资产已更新":"资产已创建");
     });
   const requestKey=newRequestKey();
   $("#fields").querySelectorAll("[data-apply-tag]").forEach(b=>b.onclick=()=>{
@@ -123,7 +123,7 @@ export function decision(title,message,button,action) {
 }
 export function moveForm(info,items,done) {
   const key=newRequestKey();
-  const heading=items.length===1?items[0].name:items.slice(0,2).map(i=>i.name).join("、")+(items.length>2?" 等 "+items.length+" 件素材":"（2 件）");
+  const heading=items.length===1?items[0].name:items.slice(0,2).map(i=>i.name).join("、")+(items.length>2?" 等 "+items.length+" 件资产":"（2 件）");
   show("移动到资产组",'<p class="form-target">'+h(heading)+'</p>'+
     field("目标资产组",'<select name="destination" required>'+folderOptions(info,null,"选择目标资产组",true)+'</select>'),
     "确认移动",async fd=>{
@@ -132,7 +132,7 @@ export function moveForm(info,items,done) {
       const result=await api("/assets/move","POST",{folder,items:items.map(({id,rev})=>({id,rev}))},key);
       await done();
       const where=folder?folderPath(info,folder):"未分组";
-      notify(result.moved?"已将 "+result.moved+" 件素材移至「"+where+"」":"所选素材已在「"+where+"」");
+      notify(result.moved?"已将 "+result.moved+" 件资产移至「"+where+"」":"所选资产已在「"+where+"」");
     });
 }
 export function saveFilter(params,done) {
@@ -141,7 +141,7 @@ export function saveFilter(params,done) {
   const crossGroup=p.has("folder")&&["tag","q","extension","kind"].some(k=>p.has(k));
   const scope=crossGroup?field("查找范围",'<select name="scope"><option value="group">当前资产组范围</option><option value="library">整个资料库</option></select>'):"";
   show("保存常用筛选",field("筛选名称",input("name",p.get("q")||p.getAll("tag").join("、"),"required maxlength=80"))+scope+
-    '<p class="help">从侧栏打开后，会列出当时符合条件的素材。新入库的素材也会出现在结果里。</p>',"保存筛选",async fd=>{
+    '<p class="help">从侧栏打开后，会列出当时符合条件的资产。新入库的资产也会出现在结果里。</p>',"保存筛选",async fd=>{
     const query=new URLSearchParams(p);
     if(fd.get("scope")==="library"){query.delete("folder");query.delete("include_children");}
     await api("/filters","POST",{name:fd.get("name"),query:query.toString()});
@@ -150,20 +150,20 @@ export function saveFilter(params,done) {
 }
 export function locationForm(info) {
   show("资料库位置",'<div class="pathline"><span>资料库目录</span><code>'+h(info.root||"由服务器管理")+
-    '</code></div><p class="help">素材库 V'+h(info.version)+'</p><p class="form-target"><a class="download" href="/library-ui/access.html">管理访问密钥</a></p><p class="form-target"><a class="download" href="/api/backup">备份整个资料库（ZIP）</a></p>',
+    '</code></div><p class="help">资料库 V'+h(info.version)+'</p><p class="form-target"><a class="download" href="/library-ui/access.html">管理访问密钥</a></p><p class="form-target"><a class="download" href="/api/backup">备份整个资料库（ZIP）</a></p>',
     "",null);
 }
 export function manageTags(info,done) {
   const contents=info.tags.map(t=>'<div class="tags-edit"><input aria-label="标签名称" data-tname="'+h(t.id)+'" value="'+h(t.name)+'" maxlength="60">'+
     '<button type="button" class="quiet" data-tsave="'+h(t.id)+'">改名</button><button type="button" class="quiet danger" data-tdel="'+h(t.id)+'">删除</button></div>').join("");
-  show("管理标签", '<p class="form-target">新标签可在新建或编辑素材时添加。</p>'+contents,"",null);
+  show("管理标签", '<p class="form-target">新标签可在新建或编辑资产时添加。</p>'+contents,"",null);
   $("#fields").onclick=async e=>{
     const b=e.target.closest("[data-tsave],[data-tdel]");
     if(!b) return;
     const id=b.dataset.tsave||b.dataset.tdel;
     const name=$('[data-tname="'+id+'"]').value;
     try{
-      if(b.dataset.tdel){decision("删除标签","从所有素材移除标签「"+name+"」？素材文件会保留。","删除标签",async()=>{await api("/tags/"+id,"DELETE");await done();});return;}
+      if(b.dataset.tdel){decision("删除标签","从所有资产移除标签「"+name+"」？资产文件会保留。","删除标签",async()=>{await api("/tags/"+id,"DELETE");await done();});return;}
       await api("/tags/"+id,"PATCH",{name});await done();$("#editor").close();notify("标签已更新");
     }catch(err){$("#error").textContent=err.message;$("#error").hidden=false;}
   };

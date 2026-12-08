@@ -13,13 +13,13 @@ function esc(x) {
   return String(x ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function vnum(n) { return "v"+String(n).padStart(2,"0"); }
-function when(s) { return s ? new Date(s).toLocaleString("zh-CN",{hour12:false}) : ""; }
+function when(s) { return s ? new Date(s).toLocaleString(window.LanCoveI18n?.language||"zh-CN",{hour12:false}) : ""; }
 function size(n) { return n>=1048576?(n/1048576).toFixed(1)+" MiB":Math.max(1,Math.round(n/1024))+" KiB"; }
 function tag(s) { return `<span class="tag ${esc(s)}">${esc(states[s]||s)}</span>`; }
 function btn(label, action, cls="", id="") { return `<button type="button" class="${cls}" data-do="${action}" data-id="${esc(id)}">${esc(label)}</button>`; }
 function options(items,value) {
-  return items.map(item=>{const [k,label]=Array.isArray(item)?item:[item,item];
-    return `<option value="${esc(k)}"${k===value?" selected":""}>${esc(label)}</option>`;}).join("");
+  return items.map(item=>{const [k,label,userName]=Array.isArray(item)?item:[item,item];
+    return `<option value="${esc(k)}"${userName?' translate="no"':""}${k===value?" selected":""}>${esc(label)}</option>`;}).join("");
 }
 function field(label,control,hint="") {
   return `<label class="field"><span>${esc(label)}</span>${control}${hint?`<small>${esc(hint)}</small>`:""}</label>`;
@@ -41,7 +41,7 @@ function picture(hash,filename,cls,name) {
   const ext=(filename||"文件").split(".").pop().slice(0,9).toUpperCase();
   return `<div class="${cls}">${hash?`<img src="/api/images/${esc(hash)}" alt="${esc(name)}的版本预览">`:`<span class="blankpic">${esc(ext)}</span>`}</div>`;
 }
-function title(t,desc,action="") {return `<div class="titlebar"><div><h1>${esc(t)}</h1>${desc?`<p>${esc(desc)}</p>`:""}</div>${action}</div>`;}
+function title(t,desc,action="",userContent=false) {return `<div class="titlebar"><div><h1${userContent?' translate="no"':''}>${esc(t)}</h1>${desc?`<p${userContent?' translate="no"':''}>${esc(desc)}</p>`:""}</div>${action}</div>`;}
 function search(id,placeholder,value) {return `<label class="search"><input type="search" id="${id}" aria-label="${placeholder}" placeholder="${placeholder}" value="${esc(value)}"></label>`;}
 function selectFilter(id,label,items,val) {return `<select id="${id}" aria-label="${label}">${options([["",label],...items],val)}</select>`;}
 function notify(msg) {$("#notice").textContent=msg;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{$("#notice").textContent="";},4000);}
@@ -80,8 +80,8 @@ function libraryView() {
 }
 function useRows(rows,global=false) {
   if(!rows.length)return '<p class="mutedblock">这里还没有登记的使用位置。</p>';
-  return `<div class="uselist">${rows.map(u=>`<article class="useline"><div><strong>${esc(u.place)}</strong>
-    <small>${esc(u.project)} · ${esc(u.kind)} · ${u.scope==="public"?"公开":"内部"}${global?` · <a href="#/asset/${u.asset}/${u.version}">${esc(u.asset_name)}</a>`:""}</small></div>
+  return `<div class="uselist">${rows.map(u=>`<article class="useline"><div><strong translate="no">${esc(u.place)}</strong>
+    <small><span translate="no">${esc(u.project)}</span> · <span>${esc(u.kind)}</span> · ${u.scope==="public"?"公开":"内部"}${global?` · <a translate="no" href="#/asset/${u.asset}/${u.version}">${esc(u.asset_name)}</a>`:""}</small></div>
     <div class="row"><span class="ver">${vnum(u.num)}</span>${tag(u.verification)}${btn("管理","manage","smallbtn",u.id)}</div></article>`).join("")}</div>`;
 }
 function drawUses() {
@@ -104,11 +104,11 @@ function detailView(a,versionId) {
   document.title=a.name+" · 资产组工作台";
   const facts=[["文件",v.filename+" · "+size(v.size)],["使用许可",rights[v.rights]],["版本说明",v.note||"—"],["登记时间",when(v.created)]];
   if(v.reviewed)facts.push(["审定记录",[v.reviewer,when(v.reviewed),v.review_note].filter(Boolean).join(" · ")]);
-  main.innerHTML=`<a href="#/assets" class="back">← 资产库</a>`+title(a.name,[a.category,a.owner].filter(Boolean).join(" · "),btn("＋ 添加版本","version","primary"))+
+  main.innerHTML=`<a href="#/assets" class="back">← 资产库</a>`+title(a.name,[a.category,a.owner].filter(Boolean).join(" · "),btn("＋ 添加版本","version","primary"),true)+
     `<div class="columns"><section class="panel">${picture(v.preview,v.filename,"bigimage",a.name)}
-    <div class="inside"><div class="sectionhead"><h2>资产资料</h2>${btn("编辑资料","edit","smallbtn")}</div><p class="dim">${esc(a.description||"尚未填写资产说明。")}</p></div></section>
+    <div class="inside"><div class="sectionhead"><h2>资产资料</h2>${btn("编辑资料","edit","smallbtn")}</div><p class="dim"${a.description?' translate="no"':""}>${esc(a.description||"尚未填写资产说明。")}</p></div></section>
     <section class="panel pad"><div class="sectionhead"><h2>版本</h2>${tag(v.status)}</div><nav aria-label="选择版本" class="versionlist">${a.versions.map(x=>`<a aria-current="${x.id===v.id}" href="#/asset/${a.id}/${x.id}">${vnum(x.num)}</a>`).join("")}</nav>
-    <dl class="facts">${facts.map(([k,val])=>`<dt>${esc(k)}</dt><dd>${esc(val)}</dd>`).join("")}</dl>
+    <dl class="facts">${facts.map(([k,val])=>`<dt>${esc(k)}</dt><dd${["文件","版本说明","审定记录"].includes(k)?' translate="no"':""}>${esc(val)}</dd>`).join("")}</dl>
     <details><summary>文件指纹 SHA-256</summary><code class="digest">${esc(v.digest)}</code></details>
     <div class="row space">${v.status==="pending"?btn("审定版本","review","primary"):v.status==="approved"?btn("登记使用","use","primary"):""}
     <a class="btn" href="/api/versions/${v.id}/file" download>下载文件</a></div></section></div>

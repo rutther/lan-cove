@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>三维场景 · 览库</title><script src="/static/appearance.js"></script>
+<title>三维场景 · 览库</title><link rel="stylesheet" href="/static/i18n.css"><script src="/static/i18n.js"></script><script src="/static/i18n-en.js"></script><script src="/static/appearance.js"></script>
 <link rel="icon" href="/static/lancove-favicon.svg"><link rel="stylesheet" href="/library-ui/base.css"><link rel="stylesheet" href="/library-ui/scene.css">
 <link rel="stylesheet" href="/library-ui/scene-lighting.css"><link rel="stylesheet" href="/library-ui/scene-tour.css"><script type="module" src="/library-ui/scene.js"></script><link rel="stylesheet" href="/static/select.css"><script defer src="/static/select.js"></script></head><body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -25,7 +25,7 @@
     <symbol id="ic-lamp" viewBox="0 0 24 24"><path d="m6 9 3-5 10 6-3 5zM8 12l-3 5m0 0h6m-6 0-2 3"/></symbol>
 </defs></svg>
 <header>
-  <a id="back" href="/library/">← 素材库</a><span class="divider"></span>
+  <a id="back" href="/library/">← 资料库</a><span class="divider"></span>
   <h1 id="scene-name">新建场景</h1><button id="version" aria-label="场景版本记录" aria-haspopup="dialog" hidden></button>
   <span id="compute-location" aria-label="预览算力"></span><button id="save" class="primary" disabled>保存场景</button>
 </header>
@@ -108,5 +108,5 @@
 <fieldset class="shot-options"><legend>照片质量</legend><label><input type="radio" name="quality" value="quick" checked><span>快速照片<small>当前光照 · PNG</small></span></label><label><input type="radio" name="quality" value="sample"><span>精细照片<small>WebGPU 路径追踪 · 32 次采样</small></span></label><label><input type="radio" name="quality" value="fine"><span>高质量照片<small>WebGPU 路径追踪 · 128 次采样</small></span></label></fieldset>
 <label class="setting" id="photo-size-row">照片尺寸<select id="photo-size"><option value="1280">720p · 1280 × 720</option><option value="1920">1080p · 1920 × 1080</option><option value="2560">2K · 2560 × 1440</option><option value="3840">4K · 3840 × 2160</option></select></label><p id="photo-note"></p><progress id="photo-progress" max="1" hidden></progress><p id="photo-status" role="status"></p><div class="structure-actions"><button class="primary" type="button" id="render-photo">生成 PNG</button><a class="surface" id="download-photo" hidden>下载 PNG</a></div></form></dialog>
 <dialog id="versions"><div class="row"><h2>场景版本</h2><button id="close-versions">关闭</button></div><div id="version-list"></div></dialog>
-<dialog id="picker"><div class="row"><h2>添加到场景</h2><button id="close">关闭</button></div><div class="structure-actions"><button data-library="model" aria-pressed="true">素材库</button><button data-library="scene" aria-pressed="false">场景</button></div><select id="picker-folder" aria-label="筛选目录"></select><input id="query" type="search" placeholder="查找 GLB 素材" aria-label="查找模型"><label class="part-lock" id="land-new-row"><input type="checkbox" id="land-new"> 添加时将模型底部贴至 Y = 0</label><div id="models"></div></dialog>
+<dialog id="picker"><div class="row"><h2>添加到场景</h2><button id="close">关闭</button></div><div class="structure-actions"><button data-library="model" aria-pressed="true">资料库</button><button data-library="scene" aria-pressed="false">场景</button></div><select id="picker-folder" aria-label="筛选目录"></select><input id="query" type="search" placeholder="查找 GLB 资产" aria-label="查找模型"><label class="part-lock" id="land-new-row"><input type="checkbox" id="land-new"> 添加时将模型底部贴至 Y = 0</label><div id="models"></div></dialog>
 <dialog id="organizer"><form id="group-form"><div class="row"><h2>将部件归入系统</h2><button type="button" id="cancel-group">取消</button></div><label>系统路径<input required id="group-path" list="systems" placeholder="例如：吹瓶系统 / 回转工位"></label><div class="structure-actions"><label><input type="checkbox" id="group-all"> 全选部件</label></div><div id="group-members"></div><button class="primary" id="apply-group" disabled>归入系统</button></form></dialog><dialog id="leave"><h2>有尚未保存的修改</h2><p>离开后，这次编排的修改将丢失。</p><div class="row"><button id="stay">继续编辑</button><button id="discard">放弃修改并返回</button></div></dialog></body></html>

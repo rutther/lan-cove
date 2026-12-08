@@ -61,7 +61,7 @@ def add_root(lib,db,data):
     if root==lib.root or root in lib.root.parents or lib.root in root.parents or not root.is_dir():
         raise Problem("请选择资料库以外的独立现有目录。",422)
     if purpose!="external" and any(root.iterdir()):
-        raise Problem("新的托管、缓存、工作区或备份位置需要空目录。",422)
+        raise Problem("此用途需要空文件夹。要读取已有素材，请选择「读取这里已有的素材」。",422)
     for row in db.execute("SELECT location FROM storage_roots WHERE location IS NOT NULL"):
         old=Path(row[0])
         if old==root or old in root.parents or root in old.parents:
@@ -247,6 +247,8 @@ def commit(lib,db,key,actor):
                               "members":[{"name":f["name"],"sha256":f["digest"],"bytes":f["size"]} for f in external]})
         digest,size=lib.store(io.BytesIO(descriptor))
         rows=[dict(name="原件位置说明.json",digest=digest,size=size,source=None)]
+    if external and not opts.get("kind"):
+        opts["kind"]=catalog.kind_for(external[0]["name"])
     if opts.get("asset_id"):
         asset=opts["asset_id"]
         version=catalog.make_version(lib,db,asset,rows,opts.get("note",""))

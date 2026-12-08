@@ -3,7 +3,7 @@ import {downloadZip} from "./vendor/client-zip-2.5.1.js";
 
 function archiveFolder(item, version, used) {
   const name=item.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g,"_").replace(/[. ]+$/,"").slice(0,120);
-  const base=(name || "素材")+" V"+version.num;
+  const base=(name || "资产")+" V"+version.num;
   let folder=base;
   let n=1;
   while(used.has(folder.toLowerCase()))folder=base+" ("+(++n)+")";
@@ -20,6 +20,9 @@ export async function downloadSelection(items, progress) {
     return 0;
   }
   const folders=new Set();
+  const inventory={format:"lancove.selection/1",scenes:[],assets:[]};
+  const info=await api("/info");
+  const groups=new Map(info.folders.map(group=>[group.id,group]));
   let empty=0;
   async function* files(){
     for(const [index,item] of items.entries()){
@@ -28,32 +31,51 @@ export async function downloadSelection(items, progress) {
       const asset=await api("/assets/"+enc(item.id));
       const version=asset.versions.find(v=>v.id===item.version);
       if(!version)throw new Error("无法读取所选版本："+item.name);
-      if(!version.files.length){empty++;continue;}
+      const originals=version.transfer_files??version.files;
+      if(!originals.length){empty++;continue;}
       const dir=archiveFolder(item,version,folders);
       if(asset.kind==="scene"){
         const url="/api/v1/versions/"+enc(version.id)+"/scene-package";
         await api("/versions/"+enc(version.id)+"/scene-package?check=1");
         const response=await fetch(url);
         if(!response.ok)throw new Error("无法下载完整场景："+item.name);
-        yield {name:dir+"/完整场景.zip",input:response,lastModified:new Date(version.created)};
+        const path=dir+"/完整场景.zip";
+        inventory.scenes.push({path,name:asset.name});
+        yield {name:path,input:response,lastModified:new Date(version.created)};
         continue;
       }
-      for(const file of version.files){
+      const branch=[];
+      for(let group=groups.get(asset.folder);group;group=groups.get(group.parent))branch.unshift(group);
+      let inherited=false;
+      const colors=branch.map(group=>{
+        const color=group.color || (inherited?null:group.automatic_color) || null;
+        inherited ||= Boolean(group.color);
+        return color;
+      });
+      inventory.assets.push({asset:asset.id,version:version.id,kind:asset.kind,name:asset.name,dir,
+        originKey:version.transfer_origin,
+        groupPath:branch.length?branch.map(group=>group.name):null,colors,
+        files:originals.map(f=>({name:f.name,hash:f.digest,size:f.size}))});
+      for(const file of originals){
         const parts=file.name.split("/");
         if(parts.some(part=>!part || part==="." || part===".." || /[\\:\u0000-\u001f]/.test(part))){
           throw new Error("文件路径无法打包："+file.name);
         }
-        const res=await fetch("/api/v1/versions/"+enc(version.id)+"/files/"+file.ordinal);
-        if(!res.ok)throw new Error("下载失败："+item.name+" / "+file.name+"（"+res.status+"）");
+        const res=await fetch("/api/v1/versions/"+enc(version.id)+"/files/"+file.ordinal+(version.transfer_files?"?original=1":""));
+        if(!res.ok){
+          const issue=await res.json().catch(()=>({}));
+          throw new Error(item.name+" / "+file.name+" · "+(issue.error||"HTTP "+res.status));
+        }
         yield {name:dir+"/"+file.name,input:res,lastModified:new Date(version.created)};
       }
     }
-    if(empty===items.length)throw new Error("所选素材还没有可下载的文件。");
+    if(empty===items.length)throw new Error("所选资产还没有可下载的文件。");
+    yield {name:"selection-package.json",input:JSON.stringify(inventory)};
   }
   const blob=await downloadZip(files()).blob();
   const link=document.createElement("a");
   link.href=URL.createObjectURL(blob);
-  link.download="览库素材-"+(items.length-empty)+"件.zip";
+  link.download="览库资产-"+(items.length-empty)+"件.zip";
   document.body.append(link);
   link.click();
   link.remove();

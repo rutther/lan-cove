@@ -1,0 +1,26 @@
+# 览库操作对照 / LAN-COVE tasks
+路径相对于用户给出的服务。页面上的按钮依当前会话权限出现。Links are relative to the supplied library URL. Controls follow the active session's permissions.
+
+1. 找设备并下载指定版本 / Find a device and download a pinned file
+首页顶部搜索设备名、文件名或标签。点结果，选版本，再展开文件，核对文件名后下载。若在英文界面找中文设备，仍输入它原来的名字。Home → search the original name, filename or tag → open the asset → select its version → expand files → download the chosen file. For a Chinese asset in the English UI, search its original name.
+API: GET /api/v1/assets?q=…&limit=20&offset=0 → GET /api/v1/assets/{id} → GET /api/v1/versions/{version}/files/{ordinal}. Use versions[].num to find the requested revision and verify SHA-256 against files[].digest. Check the model preview visually for geometry/materials.
+
+2. 添加设备或修订 / Add or revise a device
+浏览到目标资产组后添加文件，确认名称和目标组；修订已有设备时，打开原资产并上传新版本。先确认收到的文件，与封面和模型预览核对。Open the target asset group and add the file, confirming the name and group. For a revision, open the existing asset and upload a new version. Verify the cover and model in the preview.
+API: GET /api/v1/info → match folders[].path → POST /api/v1/assets or /api/v1/assets/{id}/versions. Details: /library-ui/manual/agent-ingest.txt
+
+3. 接收同事的场景 ZIP / Receive a colleague’s scene ZIP
+首页 → 场景组的「全部场景」→「导入场景」。选 ZIP，在预览中展开场景和资产，确认依赖、目标组和新增占用再提交。选中场景带入其依赖。完成后打开场景核对层级、摆放与外观。Home → All scenes → Import scene → pick the ZIP → expand the preview, review selection, dependencies, destination groups and additional storage → import → open the scene and inspect the layout.
+API: POST /api/v1/scene-import/matches and POST /api/v1/scene-import. The preview and destination selection run in the browser. A complete plan and ZIP are required to commit.
+
+4. 交付给同事 / Hand off a scene or selection
+打开场景详情，选版本再下载完整场景。多项交付从首页勾选后下载 ZIP。Open the scene, choose a version and download the complete scene. For several items, select them on the home page and download the ZIP. Open the result and inspect referenced models.
+API: GET /api/v1/versions/{version}/scene-package. The browser assembles multi-item selection ZIPs. Downloads follow session and version rights.
+
+5. 存储、共享与三维偏好 / Storage, sharing and 3D preferences
+从「资料库设置」进入相应栏目。备份/搬库前核对当前库和目标磁盘，操作后检查回执与重新打开的资料库。共享时测试访客身份。三维设置需在当前浏览器查看真实设备支持与场景效果。Open Library settings and choose the relevant section. Before a backup or migration verify the current library and destination; check the outcome and reopen the result. Test shared access using a separate visitor session. Inspect rendering on the actual browser and GPU.
+API: local owner GET /api/v2/storage/usage, POST /api/v2/operations, GET /api/v2/operations/{id}, POST /api/v2/operations/{id}/actions. For sharing, /api/access/keys is owner-only. Language, rendering preferences and image composition are browser tasks.
+
+若模型无法连接 / When the service is unreachable
+用户在能访问的浏览器打开 /llms.txt 与本页，将相关段落贴入聊天，可获得上述中英文点击步骤。若要实际调用，需能连到该地址的客户端和对应权限。
+Open /llms.txt and this guide on a device that can reach the library. Paste the relevant paragraph into the chat for manual directions. Execution requires a reachable, authorized client.

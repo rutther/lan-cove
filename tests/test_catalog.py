@@ -83,6 +83,27 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual([row["position"][0] for row in saved], [0,expected])
             self.assertEqual(saved[1].get("systemPath",[]), ["吹瓶系统","回转工位"] if expected else [])
 
+    def test_home_sizes_pin_deduplicate_and_sort_before_paging(self):
+        model = self.upload("/assets", {"name":"模型"}, [("left.glb",b"1234"), ("right.glb",b"1234")])
+        part = dict(id="a",name="设备",asset=model["id"],version=model["version"],ordinal=0,
+                    position=[0,0,0],rotation=[0,0,0],scale=[1,1,1])
+        manifest = json.dumps(dict(format="asset-team.scene/1",instances=[
+            part, dict(part,id="b"), dict(part,id="c",ordinal=1)])).encode()
+        scene = self.upload("/assets", {"kind":"scene","name":"现场"}, [
+            ("scene.json",manifest),("attachment.glb",b"1234"),("notes.txt",b"abcd")])
+        self.upload("/assets/"+model["id"]+"/versions", {"rev":model["rev"]}, [("new.glb",b"x"*1000)])
+        empty = self.req("POST","/assets",201,json={"name":"待上传"})
+        expected = [(empty["id"],0),(scene["id"],len(manifest)+8),(model["id"],1000)]
+        for order, values in (("size-asc",expected),("size-desc",list(reversed(expected)))):
+            for offset, (key, amount) in enumerate(values):
+                row = self.req("GET",f"/assets?sort={order}&limit=1&offset={offset}")["items"][0]
+                self.assertEqual((row["id"],row["bytes"]), (key,amount))
+        # Reopen a pre-index library and verify old scenes get the same size.
+        with self.lib.connect(write=True) as db:
+            db.execute("DROP TABLE scene_model_files")
+        Library(self.lib.root)
+        self.assertEqual(self.req("GET","/assets?kind=scene")["items"][0]["bytes"],len(manifest)+8)
+
     def test_scene_package_keeps_surface_images_out_of_source_manifest(self):
         import base64
 
@@ -133,6 +154,97 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(len(set(p["file"] for p in manifest["instances"])),1)
             self.assertEqual(archive.read(manifest["instances"][0]["file"]),b"model")
 
+    def test_scene_selection_group_roundtrip_between_libraries(self):
+        def group(name, color, parent=None):
+            return self.req("POST","/folders",201,json=dict(name=name,color=color,parent=parent))["id"]
+
+        roots = [group("甲","#110011"), group("乙",None)]
+        automatic = next(f["automatic_color"] for f in self.req("GET","/info")["folders"] if f["id"] == roots[1])
+        leaves = [group("设备","#aa1100",roots[0]), group("设备","#bb2200",roots[1])]
+        models = [self.upload("/assets",dict(name="泵",folder=leaf),[("pump.glb",b"same bytes")]) for leaf in leaves]
+        items = [dict(id=str(i),name="泵",asset=m["id"],version=m["version"],ordinal=0,
+                      position=[0,0,0],rotation=[0,0,0],scale=[1,1,1]) for i,m in enumerate(models)]
+        data = json.dumps(dict(format="asset-team.scene/1",instances=items)).encode()
+        outer = io.BytesIO()
+        with zipfile.ZipFile(outer,"w") as batch:
+            for i,leaf in enumerate(leaves):
+                scene = self.upload("/assets",dict(kind="scene",name="泵房",folder=leaf),[("scene.json",data)])
+                with self.c.get(BASE+"/versions/"+scene["version"]+"/scene-package") as response:
+                    self.assertEqual(response.status_code,200)
+                    single = response.data
+                batch.writestr(f"{i}/完整场景.zip",single)
+
+        self.c = create_app(self.root/"receiving").test_client()
+        local = group("甲","#abcdef")
+        existing = group("设备",None,local)
+        def receive(blob, indices):
+            plan = dict(sceneIndices=indices,extraModelKeys=[],assetDestination={"mode":"original"},
+                        sceneDestination={"mode":"original"})
+            with self.c.post(BASE+"/scene-import",headers=H,data={
+                    "plan":json.dumps(plan),"file":(io.BytesIO(blob),"工位.zip")}) as response:
+                self.addCleanup(response.request.input_stream.close)
+                self.assertEqual(response.status_code,201,response.json)
+                return response.json
+
+        imported = receive(outer.getvalue(),[0,1])
+        folders = {tuple(f["path"]):f for f in self.req("GET","/info")["folders"]}
+        expected = {("甲",):"#abcdef",("甲","设备"):None,("乙",):automatic,("乙","设备"):"#bb2200"}
+        self.assertEqual({p:f["color"] for p,f in folders.items()},expected)
+        self.assertEqual(folders["甲","设备"]["id"],existing)
+        leaf_ids = [folders[(name,"设备")]["id"] for name in ("甲","乙")]
+        self.assertEqual([s["folder"] for s in imported["scenes"]],leaf_ids)
+        self.assertEqual([s["sourceIndex"] for s in imported["scenes"]],[0,1])
+        self.assertEqual([m["folder"] for m in imported["assets"]],leaf_ids)
+        model_ids = [m["id"] for m in imported["assets"]]
+        self.assertNotEqual(*model_ids)
+        for scene in imported["scenes"]:
+            version = self.req("GET","/assets/"+scene["id"])["version"]
+            with self.c.get(BASE+"/versions/"+version+"/files/0") as response:
+                self.assertEqual([item["asset"] for item in json.loads(response.data)["instances"]],model_ids)
+        again = receive(outer.getvalue(),[0,1])
+        self.assertEqual(again["assets"],[])
+        self.assertEqual(again["scenes"],[])
+        self.assertEqual(again["reused"],imported["assets"])
+        self.assertEqual(again["reusedScenes"],imported["scenes"])
+
+        # Old exporters did not record folder paths or colors.
+        legacy = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(single)) as source, zipfile.ZipFile(legacy,"w") as archive:
+            for name in source.namelist():
+                content = source.read(name)
+                if name == "scene-package.json":
+                    manifest = json.loads(content)
+                    del manifest["storageGroups"]
+                    content = json.dumps(manifest).encode()
+                archive.writestr(name,content)
+        old = receive(legacy.getvalue(),[0])
+        self.assertIsNone(old["scenes"][0]["folder"])
+        self.assertEqual(old["reused"],imported["assets"])
+
+        # Another scene may be the only one that recorded a shared model's group.
+        mixed=io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(outer.getvalue())) as original, zipfile.ZipFile(mixed,"w") as output:
+            for index,entry in enumerate(original.namelist()):
+                if index:
+                    output.writestr(entry,original.read(entry))
+                    continue
+                partial=io.BytesIO()
+                with zipfile.ZipFile(io.BytesIO(original.read(entry))) as scene, zipfile.ZipFile(partial,"w") as changed:
+                    for name in scene.namelist():
+                        data=scene.read(name)
+                        if name=="scene-package.json":
+                            manifest=json.loads(data)
+                            manifest["storageGroups"].pop("assets")
+                            manifest["storageGroups"]["colors"].pop("assets")
+                            data=json.dumps(manifest).encode()
+                        changed.writestr(name,data)
+                output.writestr(entry,partial.getvalue())
+        self.c=create_app(self.root/"partial-records").test_client()
+        selected=receive(mixed.getvalue(),[0])
+        folders={f["id"]:f["path"] for f in self.req("GET","/info")["folders"]}
+        self.assertEqual([folders[m["folder"]] for m in selected["assets"]],[["甲","设备"],["乙","设备"]])
+        self.assertEqual(len(selected["scenes"]),1)
+
     def test_component_entry_and_versioned_formats(self):
         files = [("ui/script/main.mjs", b"export default 1"), ("ui/index.html", b"<main>"),
                  ("photos/handwriting.jpg", b"scan"), ("engineering/detail.dwg", b"drawing")]
@@ -150,6 +262,76 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(catalog.preview_mode("layered.psd"), "original")
         self.assertEqual(catalog.preview_mode("rig.glb"), "model")
         self.assertEqual(catalog.kind_for("motor.step"), "cad")
+
+    def test_portable_download_uses_verified_external_originals(self):
+        directory=self.root/"external"
+        directory.mkdir()
+        file=directory/"instructions.txt"
+        file.write_bytes(b"original instructions")
+        def post(path,data):
+            response=self.c.post("/api/v2/"+path,json=data,headers=H)
+            self.assertIn(response.status_code,(200,201),response.json)
+            return response.json
+        root=post("roots",dict(path=str(directory),purpose="external"))
+        digest=hashlib.sha256(file.read_bytes()).hexdigest()
+        job=post("imports",dict(source_mode="referenced",root_id=root["id"],name="说明",kind="text",
+                                 files=[dict(name=file.name,size=file.stat().st_size,sha256=digest)]))
+        added=post("imports/"+job["id"]+"/commit",{})
+        version=self.req("GET","/assets/"+added["asset_id"])["versions"][0]
+        self.assertEqual(version["transfer_files"],[dict(name=file.name,digest=digest,size=21,ordinal=0)])
+        path=BASE+"/versions/"+version["id"]+"/files/0?original=1"
+        with self.c.get(path) as response:
+            self.assertEqual(response.data,b"original instructions")
+        file.write_bytes(b"modified instructions")
+        self.assertEqual(self.c.get(path).status_code,409)
+        file.unlink()
+        self.assertEqual(self.c.get(path).status_code,422)
+        directory.rename(self.root/"offline")
+        self.assertEqual(self.c.get(path).status_code,503)
+        note=post("imports",dict(name="来源",source_mode="source_only",source="Supplier catalogue",kind="document"))
+        record=post("imports/"+note["id"]+"/commit",{})
+        self.assertEqual(self.req("GET","/assets/"+record["asset_id"])["versions"][0]["transfer_files"],[])
+
+    def test_full_asset_completes_an_earlier_scene_only_delivery(self):
+        payload=[("说明.txt",b"manual"),("模型.glb",b"geometry")]
+        model=self.upload("/assets",dict(name="泵",kind="model"),payload)
+        part=dict(id="part",name="入口",asset=model["id"],version=model["version"],ordinal=1,
+                  position=[0,0,0],rotation=[0,0,0],scale=[1,1,1])
+        scene=self.upload("/assets",dict(name="产线",kind="scene"),[
+            ("scene.json",json.dumps(dict(format="asset-team.scene/1",instances=[part])).encode())])
+        with self.c.get(BASE+"/versions/"+scene["version"]+"/scene-package") as response:
+            scene_zip=response.data
+        self.c=create_app(self.root/"incomplete-model").test_client()
+        def consume(blob,scenes,extras):
+            plan=dict(sceneIndices=scenes,extraModelKeys=extras,sceneDestination={"mode":"original"},assetDestination={"mode":"original"})
+            with self.c.post(BASE+"/scene-import",headers=H,data={"plan":json.dumps(plan),"file":(io.BytesIO(blob),"选集.zip")}) as response:
+                self.addCleanup(response.request.input_stream.close)
+                self.assertEqual(response.status_code,201,response.json)
+                return response.json
+        partial=consume(scene_zip,[0],[])
+        first=self.req("GET","/assets/"+partial["assets"][0]["id"])
+        self.assertEqual(len(first["versions"][0]["files"]),1)
+        group=self.req("POST","/folders",201,json={"name":"本库组"})["id"]
+        self.req("POST","/assets/move",json={"folder":group,"items":[{"id":first["id"],"rev":first["rev"]}]})
+        files=[dict(name=n,hash=hashlib.sha256(content).hexdigest(),size=len(content)) for n,content in payload]
+        key=json.dumps([model["id"],model["version"],"asset"],separators=(",",":"))
+        self.assertTrue(self.req("POST","/scene-import/matches",json={"models":[dict(key=key,files=files)]})["matches"][key]["extend"])
+        single=io.BytesIO()
+        with zipfile.ZipFile(single,"w") as archive:
+            record=dict(asset=model["id"],version=model["version"],dir="泵",name="泵",kind="model",files=files)
+            archive.writestr("selection-package.json",json.dumps(dict(format="lancove.selection/1",assets=[record],scenes=[])))
+            for filename,data in payload:
+                archive.writestr("泵/"+filename,data)
+        completed=consume(single.getvalue(),[],[key])
+        self.assertEqual(completed["completedAssets"],[first["id"]])
+        self.assertEqual(completed["reused"],[dict(id=first["id"],folder=group)])
+        now=self.req("GET","/assets/"+first["id"])
+        self.assertEqual(len(now["versions"]),2)
+        self.assertEqual(now["versions"][1]["id"],first["version"])
+        self.assertEqual([f["name"] for f in now["versions"][0]["files"]],[n for n,_ in payload])
+        repeated=consume(single.getvalue(),[],[key])
+        self.assertEqual(repeated["newFileBytes"],0)
+        self.assertNotIn("completedAssets",repeated)
 
     def test_filters_version_identity_concurrency_and_backup(self):
         groups=[]

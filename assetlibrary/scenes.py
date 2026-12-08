@@ -41,6 +41,7 @@ def validate_scene(lib, db, rows):
     if not isinstance(items, list) or not 1 <= len(items) <= MAX_INSTANCES:
         raise Problem(f"一个场景可保存 1 到 {MAX_INSTANCES} 个部件。")
     seen = set()
+    model_files = set()
     for item in items:
         if not isinstance(item, dict):
             raise Problem("场景部件无效。")
@@ -75,6 +76,22 @@ def validate_scene(lib, db, rows):
                          (item["asset"], item["version"], ordinal)).fetchone()
         if not row or not row["name"].lower().endswith(".glb"):
             raise Problem("此部件引用的 GLB 文件或版本不存在。")
+        model_files.add((item["version"], ordinal))
+    return model_files
+
+
+def backfill_model_files(lib, db):
+    pending = db.execute("""SELECT f.version,f.name,f.digest,f.size FROM media m
+        JOIN versions v ON v.asset=m.asset JOIN files f ON f.version=v.id AND f.ordinal=0
+        WHERE m.kind='scene' AND NOT EXISTS
+        (SELECT 1 FROM scene_model_files r WHERE r.scene_version=v.id)""")
+    for row in pending:
+        try:
+            refs = validate_scene(lib, db, [dict(row)])
+        except (OSError, Problem):
+            # A disconnected disk can come back on a later start. Keep its size unknown.
+            continue
+        db.executemany("INSERT INTO scene_model_files VALUES(?,?,?)", ((row["version"],*ref) for ref in refs))
 
 
 def scene_usage(lib, db, asset):

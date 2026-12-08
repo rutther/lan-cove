@@ -47,18 +47,35 @@ async function automatic(){
   try{const saved=JSON.parse(localStorage.getItem(cacheKey));
     if(saved&&["gl","gpu"].includes(saved.kind)&&saved.agent===navigator.userAgent&&Date.now()-saved.time<604800000)return await start(saved.kind);
   }catch{}
-  const candidates=[];
+  const {best}=await compareEngines(true);
+  if(!best)throw Error("此浏览器没有可用的三维渲染引擎");
+  return best;
+}
+async function compareEngines(measure){
+  const candidates=[],results=[];
   for(const kind of ["gpu","gl"]){
     let entry;
-    try{entry=await start(kind);entry.ms=await score(entry);candidates.push(entry);}
-    catch{if(entry)release(entry.renderer);}
+    try{
+      entry=await start(kind);
+      const ms=measure?await score(entry):null;
+      candidates.push({...entry,ms});results.push({kind,ms});
+    }catch(error){
+      if(entry)release(entry.renderer);
+      results.push({kind,error:error.message || "引擎初始化失败"});
+    }
   }
-  if(!candidates.length)throw Error("此浏览器没有可用的三维渲染引擎");
-  candidates.sort((a,b)=>a.ms-b.ms);
+  if(measure)candidates.sort((a,b)=>a.ms-b.ms);
   for(const other of candidates.slice(1))release(other.renderer);
   const best=candidates[0];
-  try{if(candidates.length===2)localStorage.setItem(cacheKey,JSON.stringify({kind:best.kind,time:Date.now(),agent:navigator.userAgent}));}catch{}
-  return best;
+  if(measure && candidates.length===2){
+    try{localStorage.setItem(cacheKey,JSON.stringify({kind:best.kind,time:Date.now(),agent:navigator.userAgent}));}catch{}
+  }
+  return {best,results};
+}
+export async function inspectEngines(measure=false){
+  const {best,results}=await compareEngines(measure);
+  if(best)release(best.renderer);
+  return {preferred:best?.kind,results};
 }
 export async function openRaster(preference){
   if(preference==="auto")return automatic();

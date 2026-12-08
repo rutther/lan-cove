@@ -2,6 +2,7 @@ import io
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from assetlibrary.backup import backup_file, restore
@@ -27,6 +28,17 @@ class ProductionTest(unittest.TestCase):
         response = self.client.open("/api/v2"+path,method=method,json=data,headers=headers)
         self.assertEqual(response.status_code,code,response.get_data(as_text=True))
         return response.json
+
+    def test_backup_preflight_blocks_insufficient_space_without_creating_output(self):
+        from collections import namedtuple
+        target = self.home / "backup.zip"
+        usage = namedtuple("Usage", ["total", "used", "free"])(1000, 1000, 0)
+        with patch("assetlibrary.storage.shutil.disk_usage", return_value=usage):
+            response = self.send("POST", "/operations", {"type":"backup", "target":str(target)}, 507)
+        self.assertEqual(response["code"], "SPACE_INSUFFICIENT")
+        self.assertFalse(target.exists())
+        with self.app.extensions["library"].connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM maintenance_jobs").fetchone()[0], 0)
 
     def test_identity_reconnect_and_recovery(self):
         info = self.client.get("/api/v2/info").json

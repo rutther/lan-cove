@@ -13,7 +13,8 @@ from urllib.parse import parse_qsl, quote, urlencode
 
 from flask import Blueprint, g, jsonify, redirect, request, send_file, send_from_directory
 
-from . import __version__, DEVELOPMENT_CHECKOUT, catalog, team, access_keys, scenes
+from . import __version__, DEVELOPMENT_CHECKOUT, catalog, team, access_keys, scenes, scene_import
+from .agent_discovery import agent_discovery
 from .library import Problem, digest_stream, field, ident, lookup, now
 
 UI = Path(__file__).parent / "catalogui"
@@ -145,6 +146,21 @@ def register_catalog(app,lib,shared,updater=None):
         updater.open_settings()
         return {"opened":True}
 
+    @api.route("/desktop/language", methods=["GET", "POST"])
+    def desktop_language():
+        preference = getattr(updater, "language_preferences", None)
+        available = preference is not None and desktop_settings_available()
+        if request.method == "GET":
+            return {"language": preference.language if available else None}
+        if not available:
+            raise Problem("请在服务电脑上打开桌面设置。", 403)
+        data = request.get_json(silent=True)
+        language = data.get("language") if isinstance(data, dict) else None
+        if language not in ("en", "zh-CN"):
+            raise Problem("请选择简体中文或英文。")
+        preference.set(language)
+        return {"language": preference.language}
+
     @app.teardown_request
     def remove_staging(error):
         staged=g.pop("catalog_temp",None)
@@ -157,6 +173,8 @@ def register_catalog(app,lib,shared,updater=None):
     @app.get("/llms.txt")
     def ingest_guide():
         return send_file(UI/"manual"/"llms.txt",mimetype="text/plain")
+
+    app.add_url_rule("/agent.json",view_func=agent_discovery)
 
     @app.get("/library-ui/<path:name>")
     def library_static(name):
@@ -208,6 +226,7 @@ def register_catalog(app,lib,shared,updater=None):
                     parts.append(current["name"])
                     current=by_id.get(current["parent"])
                 folder["path"]=parts[::-1]
+                folder["automatic_color"]=catalog.automatic_folder_color(folder["color_order"])
         return {"ingest_guide":"/llms.txt","ingest_summary":"系列归入资产组，每个可独立复用的条目建一件素材，运行依赖随版本保存。",
                 "access_key":bool(g.access),"restricted_folders":bool(g.access and not g.access["all_folders"]),
                 "can_download":not g.access or bool(g.access["can_download"]),
@@ -261,6 +280,37 @@ def register_catalog(app,lib,shared,updater=None):
     def folder_create():
         data=object_body()
         return write(data,[],lambda db:catalog.create_folder(db,data),201)
+
+    @api.post("/scene-import/matches")
+    def scene_import_matches():
+        team.allowed(g.actor)
+        request.max_content_length=8*1024**2
+        with lib.connect() as db:
+            return scene_import.matches(db,object_body().get("models"))
+
+    @api.post("/scene-import")
+    def scene_import_commit():
+        team.allowed(g.actor)
+        request.max_content_length=scene_import.REQUEST_LIMIT
+        upload=request.files.get("file")
+        if not upload or not upload.filename:
+            raise Problem("请选择场景 ZIP。")
+        try:
+            plan=json.loads(request.form.get("plan",""))
+            if not isinstance(plan,dict):
+                raise Problem("缺少导入选项。")
+            with tempfile.TemporaryDirectory(dir=lib.blobs,prefix=".scene-import-") as temp:
+                batch=scene_import.Batch(temp,plan)
+                batch.read(upload.stream,upload.filename)
+                upload.stream.seek(0)
+                digest,_=digest_stream(upload.stream)
+                with lib.connect(write=True) as db:
+                    operation="scene-import "+g.actor["id"]
+                    result=catalog.once(db,request.headers.get("Idempotency-Key"),operation,
+                                        {"plan":plan,"digest":digest,"name":upload.filename},[],lambda:batch.commit(lib,db,digest))
+                return jsonify(result),201
+        except (zipfile.BadZipFile,NotImplementedError,UnicodeError,ValueError,RecursionError,EOFError):
+            raise Problem("无法读取 ZIP 或场景清单，请重新选择览库场景包。") from None
 
     @api.post("/filters")
     def filter_save():
@@ -326,7 +376,8 @@ def register_catalog(app,lib,shared,updater=None):
     @api.get("/assets")
     def listing():
         with lib.connect() as db:
-            result=catalog.search(db,request.args,branch_key=g.access["id"] if g.access and not g.access["all_folders"] else None)
+            result=catalog.search(db,request.args,branch_key=g.access["id"] if g.access and not g.access["all_folders"] else None,
+                                  live_models_only=bool(g.access) or g.actor["role"]!="lead")
             if g.access and not g.access["can_download"]:
                 for item in result["items"]:
                     if access_keys.original_cover(db,item["preview"]):
@@ -435,6 +486,31 @@ def register_catalog(app,lib,shared,updater=None):
 
     @api.get("/versions/<version>/files/<int:ordinal>")
     def download(version,ordinal):
+        if request.args.get("original")=="1":
+            from . import storage
+            from .handoff import member_allowed
+            with lib.connect() as db:
+                member_allowed(db,version,g.actor)
+                files=catalog.external_files(db,version)
+                if ordinal>=len(files):
+                    raise Problem("找不到这个登记原件。",404)
+                member=files[ordinal]
+                root=storage.mounted(lookup(db,"storage_roots",member["root_id"]))
+                path=storage.safe_path(root,member["path"])
+            bundle=tempfile.TemporaryFile()
+            try:
+                if not path.is_file():
+                    raise Problem("原件不在登记位置。",422)
+                with path.open("rb") as original:
+                    if digest_stream(original,bundle)!=(member["sha256"],member["bytes"]):
+                        raise Problem("原件内容已变化，请找回对应版本。",409)
+                bundle.seek(0)
+                res=reply(bundle,member["part_key"],True)
+                res.headers["Content-Security-Policy"]="sandbox; default-src 'none'"
+                return res
+            except BaseException:
+                bundle.close()
+                raise
         row=file_record(version,ordinal)
         inline=request.args.get("inline")=="1"
         if catalog.kind_for(row["name"]) in ("html","other") or mime(row["name"]) in ("text/javascript","text/css"):

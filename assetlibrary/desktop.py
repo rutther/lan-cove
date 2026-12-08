@@ -11,11 +11,12 @@ import time
 import webbrowser
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
-from tkinter import BooleanVar, Entry, PhotoImage, StringVar, Tk, filedialog, messagebox, simpledialog, ttk
+from tkinter import BooleanVar, Entry, Menu, PhotoImage, StringVar, Tk, filedialog, messagebox, simpledialog, ttk
 
 from . import __version__, DEVELOPMENT_CHECKOUT, known_libraries
 from .backup import restore
 from .cli import app_home
+from .desktop_language import LanguagePreference
 from .desktop_service import DesktopService, check_remembered, read_identity, startup_library
 
 
@@ -94,7 +95,10 @@ def lan_ips():
 def run(background=False):
     win = Tk()
     win.withdraw()
-    win.title("览库 · 设置")
+    home = app_home()
+    preference = LanguagePreference(home)
+    tr = preference.text
+    win.title(tr("览库 · 设置"))
     tint, ink, blue = settings_style(win)
     artwork = Path(__file__).with_name("static")
     if os.name == "nt":
@@ -103,10 +107,10 @@ def run(background=False):
         icon = PhotoImage(file=str(artwork / "icon.png"))
         win.iconphoto(True, icon)
 
-    home = app_home()
     from .updates import Updater
     updater = Updater(home)
     updater.desktop = True
+    updater.language_preferences = preference
     service = DesktopService(home / "desktop.json", updater)
     initial = home / "Library"
     saved = {}
@@ -143,11 +147,11 @@ def run(background=False):
     browse_lan = BooleanVar(value=True)
     ips = lan_ips()
     adapter = StringVar(value=saved.get("bind") if saved.get("bind") in ips else next(iter(ips), ""))
-    status = StringVar(value="正在启动")
-    current_name = StringVar(value="尚未打开资料库")
+    status = StringVar(value=tr("正在启动"))
+    current_name = StringVar(value=tr("尚未打开资料库"))
     current_path = StringVar(value="—")
     address = StringVar(value="—")
-    address_label = StringVar(value="访问地址")
+    address_label = StringVar(value=tr("访问地址"))
     disk = StringVar()
     selection = StringVar()
     feedback = StringVar()
@@ -158,8 +162,15 @@ def run(background=False):
     brand.grid(row=0, column=0, sticky="ew", pady=(0, 12))
     mark = PhotoImage(master=win, file=str(artwork / "desktop-wordmark.png"))
     ttk.Label(brand, image=mark, style="Brand.TLabel").pack(side="left")
-    version_text=f"版本 {__version__}"+(" · 开发版" if DEVELOPMENT_CHECKOUT else "")
-    ttk.Label(brand, text=version_text, style="Footer.TLabel").pack(side="right")
+    selected_language = StringVar(value=preference.language)
+    language_menu = ttk.Menubutton(brand, text="Language / 语言")
+    choices = Menu(language_menu, tearoff=False)
+    for label, value in (("简体中文", "zh-CN"), ("English", "en")):
+        choices.add_radiobutton(label=label, value=value, variable=selected_language, command=lambda: choose_language())
+    language_menu.configure(menu=choices)
+    language_menu.pack(side="right")
+    version_label = ttk.Label(brand, style="Footer.TLabel")
+    version_label.pack(side="right", padx=8)
     def open_updates():
         if service.running:
             route="updates.html" if updater.recovery_error else "access.html#updates"
@@ -170,10 +181,10 @@ def run(background=False):
         ttk.Frame(window, height=1, style="Rule.TFrame").grid(row=row, column=0, sticky="ew")
         line = ttk.Frame(window, style="Shell.TFrame", padding=(0, 13))
         line.grid(row=row + 1, column=0, sticky="ew")
+        line.columnconfigure(0, minsize=164)
         line.columnconfigure(1, weight=1)
         side = ttk.Frame(line, style="Shell.TFrame", width=151)
         side.grid(row=0, column=0, sticky="nsw", padx=(0, 13))
-        side.grid_propagate(False)
         ttk.Label(side, text=title, style="Section.TLabel").grid(sticky="w")
         ttk.Label(side, text=description, style="Footer.TLabel", wraplength=143).grid(sticky="w", pady=(4, 0))
         body = ttk.Frame(line, style="Shell.TFrame")
@@ -203,7 +214,7 @@ def run(background=False):
             webbrowser.open(service.server.admin_url+"library-ui/access.html")
     ttk.Button(access_actions,text="密钥与主账号",command=open_access).pack(side="left",padx=(7,0))
 
-    lib_box = section(3, "当前资料库", "查看位置、切换或恢复。")
+    lib_box = section(3, "当前资料库", "选择要使用的资料库，或打开整库 ZIP。")
     lib_box.columnconfigure(0, weight=1)
     ttk.Label(lib_box, textvariable=disk, style="Footer.TLabel").grid(row=0, column=1, sticky="e")
     ttk.Label(lib_box, textvariable=current_name, style="Name.TLabel",
@@ -217,14 +228,14 @@ def run(background=False):
     known = []
     recent = ttk.Combobox(lib_box, state="readonly", postcommand=lambda: load_known())
     recent.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(8,0))
-    recent.set("切换到曾打开的资料库…")
+    recent.set(tr("切换到曾打开的资料库…"))
     recent.bind("<<ComboboxSelected>>", lambda _: select_known())
     buttons = []
     for name, action in (("选择已有库…", lambda: choose()), ("新建空库…", lambda: new()),
-                         ("从备份恢复…", lambda: recover())):
+                         ("从 ZIP 打开资料库…", lambda: recover())):
         btn = ttk.Button(actions, text=name, command=action)
         btn.pack(side="left", padx=(0, 6)); buttons.append(btn)
-    storage_button = ttk.Button(actions, text="素材存储位置", command=lambda: open_storage())
+    storage_button = ttk.Button(actions, text="资产存储位置", command=lambda: open_storage())
     storage_button.pack(side="left")
 
     network = section(5, "网络访问", "设置局域网访问权限。")
@@ -250,14 +261,49 @@ def run(background=False):
     apply = ttk.Button(footer, text="应用", style="Primary.TButton", command=lambda: commit())
     apply.grid(row=0, column=2)
     win.resizable(True, True)
-    win.update_idletasks()
-    win.minsize(win.winfo_reqwidth(), win.winfo_reqheight())
+    # Only capture literal widget labels. Library identities, paths, and editable
+    # values are assigned through variables and retain their original text.
+    static_labels = []
+    def collect_labels(parent):
+        for widget in parent.winfo_children():
+            if isinstance(widget, (ttk.Label, ttk.Button, ttk.Checkbutton)) and not widget.cget("textvariable"):
+                source = str(widget.cget("text"))
+                if source:
+                    static_labels.append((widget, source))
+            collect_labels(widget)
+    collect_labels(window)
+    displayed_language = None
+
+    def repaint_language():
+        nonlocal displayed_language
+        displayed_language = preference.language
+        selected_language.set(displayed_language)
+        win.title(tr("览库 · 设置"))
+        for widget, source in static_labels:
+            widget.configure(text=tr(source))
+        version_label.configure(text=tr("版本 {version}", version=__version__) + (" · " + tr("开发版") if DEVELOPMENT_CHECKOUT else ""))
+        if recent.current() < 0:
+            recent.set(tr("切换到曾打开的资料库…"))
+        sync_status()
+        changed(feedback_source or None)
+        win.update_idletasks()
+        win.minsize(win.winfo_reqwidth(), win.winfo_reqheight())
+
+    def choose_language():
+        try:
+            preference.set(selected_language.get())
+        except OSError as exc:
+            selected_language.set(preference.language)
+            messagebox.showerror(tr("设置未应用"), tr(str(exc)), parent=win)
+            return
+        repaint_language()
+
 
     def copy_address():
         if service.running:
             win.clipboard_clear()
             win.clipboard_append(service.url)
-            feedback.set("已复制访问地址")
+            changed("已复制访问地址")
 
     def show():
         win.deiconify(); win.lift(); win.focus_force()
@@ -274,25 +320,28 @@ def run(background=False):
             if not webbrowser.open(url):
                 raise OSError("系统未能启动默认浏览器。")
         except Exception as exc:
-            feedback.set(str(exc)); show()
+            changed(str(exc)); show()
 
     def open_storage():
         if service.running and not service.shared:
             if not webbrowser.open(service.url + "library-ui/storage.html"):
-                feedback.set("无法打开系统默认浏览器。")
+                changed("无法打开系统默认浏览器。")
 
     def dirty():
         return (draft_kind != "current" or mode.get() != service.shared or
                 (mode.get() and (adapter.get() != service.host or browse_lan.get() != service.lan_browse)))
 
+    feedback_source = ""
+
     def changed(message=None):
+        nonlocal feedback_source
         pending = dirty()
         if draft_kind == "current":
             pending_library.grid_remove()
         else:
-            selection.set({"new": "待新建空库", "existing": "待切换", "restored": "待切换到恢复副本"}[draft_kind]
+            selection.set(tr({"new": "待新建空库", "existing": "待切换", "restored": "待切换到恢复副本"}[draft_kind])
                           + "  " + str(draft_root)
-                          + ("\n应用后，此库将允许局域网免密浏览。" if mode.get() and browse_lan.get() else ""))
+                          + ("\n" + tr("应用后，此库将允许局域网免密浏览。") if mode.get() and browse_lan.get() else ""))
             pending_library.grid()
         combo.configure(state="readonly" if mode.get() and not busy else "disabled")
         shared_box.state(["disabled"] if busy else ["!disabled"])
@@ -309,23 +358,24 @@ def run(background=False):
             storage_button.pack_forget()
         else:
             storage_button.pack(side="left")
-        feedback.set(message if message is not None else ("有未应用的更改" if pending else service.bookmark_error or "设置已生效"))
+        feedback_source = message if message is not None else ("有未应用的更改" if pending else service.bookmark_error or "设置已生效")
+        feedback.set(tr(feedback_source))
 
     def sync_status():
         if service.running:
-            access = "局域网共享"
-            status.set("运行中 · " + access if service.shared else "运行中 · 仅本机")
+            status.set(tr("运行中 · 局域网共享" if service.shared else "运行中 · 仅本机"))
             address.set(service.url)
-            address_label.set("局域网访问地址" if service.shared else "本机访问地址")
+            address_label.set(tr("局域网访问地址" if service.shared else "本机访问地址"))
             current_name.set(service.identity["name"])
             current_path.set(str(service.lib.root))
             try:
-                disk.set(f"磁盘可用 {shutil.disk_usage(service.lib.root).free / 1024**3:.1f} GiB")
+                disk.set(tr("磁盘可用 {space} GiB", space=f"{shutil.disk_usage(service.lib.root).free / 1024**3:.1f}"))
             except OSError:
-                disk.set("资料库磁盘不可用")
+                disk.set(tr("资料库磁盘不可用"))
         else:
-            status.set("服务未运行"); address.set("—"); disk.set("")
-            address_label.set("访问地址")
+            current_name.set(tr("尚未打开资料库"))
+            status.set(tr("服务未运行")); address.set("—"); disk.set("")
+            address_label.set(tr("访问地址"))
         badge.configure(style="Running.TLabel" if service.running else "Status.TLabel")
         if tray:
             tray.set_status(status.get(), service.url if service.running else "", address_label.get())
@@ -337,7 +387,7 @@ def run(background=False):
         mode.set(service.shared)
         browse_lan.set(service.lan_browse)
         adapter.set(service.host if service.shared else next(iter(ips), ""))
-        recent.set("切换到曾打开的资料库…")
+        recent.set(tr("切换到曾打开的资料库…"))
         changed(message)
 
     def load_known():
@@ -359,37 +409,37 @@ def run(background=False):
             draft_kind = "current" if service.running and path == service.lib.root and identity == service.identity else "existing"
             changed()
         except (OSError,ValueError,sqlite3.Error) as exc:
-            messagebox.showerror("无法选择资料库",str(selected)+"\n"+str(exc),parent=win)
+            messagebox.showerror(tr("无法选择资料库"),str(selected)+"\n"+tr(str(exc)),parent=win)
 
     def choose():
-        selected = filedialog.askdirectory(title="选择已有资料库（含 library.sqlite3）", mustexist=True, parent=win)
+        selected = filedialog.askdirectory(title=tr("选择已有资料库（含 library.sqlite3）"), mustexist=True, parent=win)
         if selected:
             select_path(selected,{})
 
     def new():
         nonlocal draft_root, draft_kind, draft_identity
-        parent = filedialog.askdirectory(title="新库将建在哪个目录下？", mustexist=True, parent=win)
+        parent = filedialog.askdirectory(title=tr("新库将建在哪个目录下？"), mustexist=True, parent=win)
         if not parent:return
-        name = simpledialog.askstring("新建空库", "资料库名称（同时作为新文件夹名称）", parent=win)
+        name = simpledialog.askstring(tr("新建空库"), tr("资料库名称（同时作为新文件夹名称）"), parent=win)
         if not name:return
         if (name in (".","..") or name != name.strip(" .") or
             any(c in '<>:"/\\|?*' or ord(c)<32 for c in name) or PureWindowsPath(name).is_reserved()):
-            messagebox.showinfo("新建空库", "请使用有效的文件夹名称。", parent=win); return
+            messagebox.showinfo(tr("新建空库"), tr("请使用有效的文件夹名称。"), parent=win); return
         path = Path(parent) / name
         if path.exists():
-            messagebox.showinfo("新建空库", "同名文件或目录已存在，请换一个名称。", parent=win); return
+            messagebox.showinfo(tr("新建空库"), tr("同名文件或目录已存在，请换一个名称。"), parent=win); return
         draft_root, draft_kind, draft_identity = path, "new", {}
         changed()
 
     def recover():
         nonlocal busy
-        archive = filedialog.askopenfilename(title="选择资料库备份", filetypes=[("ZIP 备份","*.zip")], parent=win)
+        archive = filedialog.askopenfilename(title=tr("选择要打开的整库 ZIP"), filetypes=[(tr("ZIP 备份"),"*.zip")], parent=win)
         if not archive:return
-        parent = filedialog.askdirectory(title="选择恢复副本的存放目录", mustexist=True, parent=win)
+        parent = filedialog.askdirectory(title=tr("选择放置新资料库的文件夹"), mustexist=True, parent=win)
         if not parent:return
-        dest = Path(parent) / ("资产库-恢复-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+        dest = Path(parent) / (tr("资产库-恢复-") + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
         if updater.state in ("installing", "restarting"):
-            messagebox.showinfo("正在更新", "更新完成后即可恢复资料库。", parent=win)
+            messagebox.showinfo(tr("正在更新"), tr("更新完成后即可恢复资料库。"), parent=win)
             return
         busy = True; changed("正在还原独立副本，当前服务继续运行…")
         def worker():
@@ -426,14 +476,14 @@ def run(background=False):
                     except (ValueError, OSError, sqlite3.Error):
                         pass
             sync_status(); changed("应用失败，当前设置见上方运行状态。")
-            messagebox.showerror("设置未应用", str(exc), parent=win)
+            messagebox.showerror(tr("设置未应用"), tr(str(exc)), parent=win)
 
     def close():
         nonlocal exiting
         if updater.state == "installing":
-            show(); messagebox.showinfo("正在更新", "更新完成后服务会自动重启。", parent=win); return
+            show(); messagebox.showinfo(tr("正在更新"), tr("更新完成后服务会自动重启。"), parent=win); return
         if busy:
-            show(); messagebox.showinfo("正在恢复备份", "恢复完成后即可退出。", parent=win); return
+            show(); messagebox.showinfo(tr("正在恢复备份"), tr("恢复完成后即可退出。"), parent=win); return
         exiting = True
         service.close(); win.destroy()
 
@@ -448,14 +498,16 @@ def run(background=False):
     def pump():
         nonlocal notified
         nonlocal busy, draft_root, draft_kind, draft_identity, last_health
+        if displayed_language != preference.language:
+            repaint_language()
         if busy and not restore_result.empty():
             dest, identity, error = restore_result.get()
             busy = False
             if error:
-                changed("恢复失败"); show(); messagebox.showerror("无法恢复备份", error, parent=win)
+                changed("恢复失败"); show(); messagebox.showerror(tr("无法恢复备份"), tr(error), parent=win)
             else:
                 draft_root, draft_identity, draft_kind = dest, identity, "restored"
-                changed("副本已恢复。点击应用后切换。")
+                changed("新资料库已创建。点击「应用」打开它。")
         while not commands.empty() and not exiting:
             action = commands.get()
             if action == OPEN:browse()
@@ -469,21 +521,22 @@ def run(background=False):
                 if updater.state == "available" and tray and updater.release["version"] != notified:
                     notified = updater.release["version"]
                     tray.notify_update(notified)
-                if service.server and not service.running and status.get() != "服务未运行":
+                if service.server and not service.running and status.get() != tr("服务未运行"):
                     sync_status(); changed("服务意外停止。请重新选择资料库并应用。"); show()
             win.after(80, pump)
 
     if os.name == "nt":
         from .windows_tray import Tray, OPEN, MANAGE, COPY, EXIT, CHECK
-        tray = Tray(app_home(), artwork / "tray.ico", commands.put)
+        tray = Tray(home, artwork / "tray.ico", commands.put, tr)
         if tray.existing:
             if not tray.activate_existing(background):
-                messagebox.showinfo("览库", "已有实例正在启动，请稍后从通知区域打开。", parent=win)
+                messagebox.showinfo(tr("览库"), tr("已有实例正在启动，请稍后从通知区域打开。"), parent=win)
             tray.close(); win.destroy(); return
         tray.install()
         updater.open_settings = lambda: commands.put(MANAGE)
         updater.finish = lambda: commands.put(EXIT)
         updater.schedule()
+    repaint_language()
     win.protocol("WM_DELETE_WINDOW", dismiss)
     win.after(80, pump)
     if not tray or not tray.visible:show()
@@ -506,10 +559,10 @@ def run(background=False):
             except Exception as exc:
                 error = str(exc)
         sync_status(); reset(error); show()
-        if updater.checkpoint and messagebox.askyesno("更新未完成",error+"\n使用更新前的程序打开资料库副本？",parent=win):
+        if updater.checkpoint and messagebox.askyesno(tr("更新未完成"),tr(error)+"\n"+tr("使用更新前的程序打开资料库副本？"),parent=win):
             from .update_recovery import open_recovered
             try:open_recovered(updater.checkpoint)
-            except Exception as exc:messagebox.showerror("无法恢复",str(exc),parent=win)
+            except Exception as exc:messagebox.showerror(tr("无法恢复"),tr(str(exc)),parent=win)
     win.after(0, startup)
     try:
         win.mainloop()

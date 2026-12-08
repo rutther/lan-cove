@@ -46,6 +46,7 @@
       row.id="lc-select-option-"+option.index;row.dataset.index=option.index;
       row.setAttribute("role","option");row.setAttribute("aria-selected",String(option.selected));
       if(option.matches(":disabled"))row.setAttribute("aria-disabled","true");
+      row.translate=option.translate && !option.closest("[translate=no]");
       row.textContent=option.label;menu.append(row);
     }
     (select.closest("dialog[open]")||document.body).append(menu);

@@ -57,7 +57,7 @@ def run(args):
                     expect(dialog(page)).not_to_be_visible()
                 def card(page,name):return page.locator("article.record").filter(has=page.get_by_role("heading",name=name,exact=True))
                 admin.goto(url+"#/invite/"+administrator)
-                expect(admin.get_by_role("heading",name="全部素材")).to_be_visible()
+                expect(admin.get_by_role("heading",name="全部资产")).to_be_visible()
                 admin.goto(url+"team/#/desk")
                 expect(admin.get_by_role("heading",name="安排第一项制作任务")).to_be_visible()
                 admin.get_by_role("link",name="成员",exact=True).click()
@@ -65,7 +65,7 @@ def run(args):
                     click(admin,"＋ 添加成员");fill(admin,"name",name);save(admin,"保存")
                     card(admin,name).get_by_role("button",name="生成邀请链接").click()
                     link=dialog(admin).locator("#invite-link").input_value()
-                    page.goto(link);expect(page.get_by_role("heading",name="全部素材")).to_be_visible()
+                    page.goto(link);expect(page.get_by_role("heading",name="全部资产")).to_be_visible()
                     expect(page.locator(".local-indicator")).to_contain_text(name)
                     dialog(admin).get_by_role("button",name="关闭",exact=True).click()
                 admin.get_by_role("link",name="任务",exact=True).click()
@@ -109,7 +109,7 @@ def run(args):
                 with restored.connect() as db:
                     assert db.execute("SELECT status FROM jobs").fetchone()[0]=="delivered"
                     assert restored.list_uses(db)[0]["verification"]=="match"
-                admin.goto(url+"#/desk")
+                admin.goto(url+"team/#/desk")
                 admin.set_viewport_size({"width":390,"height":844});admin.reload()
                 expect(admin.get_by_role("heading",name="制作任务",exact=True)).to_be_visible()
                 assert admin.evaluate("document.documentElement.scrollWidth <= innerWidth")

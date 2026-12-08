@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 import importlib.metadata as metadata
+import json
+import os
 import shutil
 import subprocess
 import sys
@@ -11,6 +13,8 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from assetlibrary import __version__
+from assetlibrary.agent_discovery import agent_discovery
+from assetlibrary.contract import contract
 
 def call(*args):
     subprocess.run([sys.executable,"-m",*map(str,args)],cwd=ROOT,check=True)
@@ -24,7 +28,9 @@ def make_release(out, msi_python=None, makensis=None):
     build.mkdir(parents=True,exist_ok=True)
     call("build","--wheel","--no-isolation","--outdir",out)
     call("PyInstaller","--noconfirm","--clean","--onefile","--windowed","--noupx","--name","AssetTeam",
-         "--paths",ROOT,"--collect-data","assetlibrary","--icon",ROOT/"tools"/"icon.ico",
+         "--paths",ROOT,"--collect-data","assetlibrary",
+         "--add-data",str(ROOT/"assetlibrary/catalogui/manual/agent-client-v1.py")+os.pathsep+"assetlibrary/catalogui/manual",
+         "--icon",ROOT/"tools"/"icon.ico",
          "--distpath",build/"app","--workpath",build/"cache","--specpath",build,ROOT/"tools"/"portable.py")
     staging=build/"staging"
     staging.mkdir(exist_ok=True)
@@ -78,6 +84,8 @@ def make_release(out, msi_python=None, makensis=None):
         for dest in ("index.html","library/index.html"):
             bundle.write(ui/"index.html",dest)
         bundle.write(ui/"manual"/"llms.txt","llms.txt")
+        bundle.writestr("agent.json",json.dumps(agent_discovery(),ensure_ascii=False))
+        bundle.writestr("api/v1/openapi.json",json.dumps(contract(),ensure_ascii=False))
         bundle.write(ui/"works.html","works/index.html")
         bundle.write(ROOT/"LICENSE","LICENSE")
     installers=[]

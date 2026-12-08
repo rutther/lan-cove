@@ -51,7 +51,7 @@ def build(staging, output, version, makensis):
         m.init_database(str(package), schema, "LAN-COVE", product, version, "Vorntek").Close()
         set_chinese_codepage(package)
         db = m.OpenDatabase(str(package), m.MSIDBOPEN_TRANSACT)
-        title = db.OpenView("UPDATE `Property` SET `Value`='览库' WHERE `Property`='ProductName'")
+        title = db.OpenView("UPDATE `Property` SET `Value`='览库 LAN-COVE' WHERE `Property`='ProductName'")
         title.Execute(None)
         title.Close()
         del title
@@ -76,9 +76,9 @@ def build(staging, output, version, makensis):
         upgrade_flags = 1 | (0x200 if revision else 0)
         m.add_data(db, "Upgrade", [(guid("windows-install"), None, version, None, upgrade_flags, None, "OLDPRODUCTS"),
                                    (guid("windows-install"), version, None, None, 2, None, "NEWERPRODUCT")])
-        m.add_data(db, "LaunchCondition", [("NOT NEWERPRODUCT", "已安装更新版本的览库。")])
+        m.add_data(db, "LaunchCondition", [("NOT NEWERPRODUCT", "A newer version of LAN-COVE is already installed. 已安装更新版本的览库。")])
         cab = m.CAB("payload")
-        feature = m.Feature(db, "Main", "览库", "素材资料库", 1)
+        feature = m.Feature(db, "Main", "览库 LAN-COVE", "Asset library / 资料库", 1)
         def directory(parent, key, name):
             return m.Directory(db, cab, parent, str(data), key, name)
         root = directory(None, "TARGETDIR", "SourceDir")
@@ -97,8 +97,8 @@ def build(staging, output, version, makensis):
             m.add_data(db, "Component", [(component, guid(component), dir_id, 260, None, marker)])
             m.add_data(db, "FeatureComponents", [(feature_id, component)])
             m.add_data(db, "Registry", [(marker, 1, settings_key, feature_id, "#1", component)])
-            m.add_data(db, "Shortcut", [(feature_id + "Shortcut", dir_id, "AssetTeam|览库",
-                        component, "[INSTALLDIR]AssetTeam.exe", "desktop --background" if feature_id=="LogonStart" else None, "览库", None, icon, 0, 1, "INSTALLDIR")])
+            m.add_data(db, "Shortcut", [(feature_id + "Shortcut", dir_id, "AssetTeam|览库 LAN-COVE",
+                        component, "[INSTALLDIR]AssetTeam.exe", "desktop --background" if feature_id=="LogonStart" else None, "览库 LAN-COVE", None, icon, 0, 1, "INSTALLDIR")])
         notices = directory(install, "NOTICES", "LICENSES|third-party-licenses")
         for i, file in enumerate(sorted(data.rglob("*"))):
             if not file.is_file():
@@ -111,8 +111,8 @@ def build(staging, output, version, makensis):
                 m.add_data(db, "Registry", [
                     ("RememberInstallDir", 1, settings_key, "Directory", "[INSTALLDIR]", component),
                     ("RememberVersion", 1, settings_key, "Version", version, component)])
-                m.add_data(db, "Shortcut", [("LaunchAssetTeam", "ProgramMenuFolder", "AssetTeam|览库",
-                            component, "[#" + file_id + "]", None, "览库", None, icon, 0, 1, "INSTALLDIR")])
+                m.add_data(db, "Shortcut", [("LaunchAssetTeam", "ProgramMenuFolder", "AssetTeam|览库 LAN-COVE",
+                            component, "[#" + file_id + "]", None, "览库 LAN-COVE", None, icon, 0, 1, "INSTALLDIR")])
         uninstall_name = "卸载 览库.exe"
         install.start_component("Uninstaller", feature, 0, uninstall_name, guid("uninstaller"))
         install.add_file(uninstall_name, str(base / "UninstallAssetTeam.exe"))

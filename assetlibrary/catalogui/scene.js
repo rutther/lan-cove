@@ -93,12 +93,15 @@ function list(){
       details.ontoggle=()=>{if(details.isConnected){if(details.open)folded.delete(key);else folded.add(key);}};
       const box=checkbox("显示系统 "+name,visible===group.all.length,visible>0&&visible<group.all.length,on=>visibility(group.all,on));
       box.onclick=e=>e.stopPropagation();
-      summary.append(box,document.createTextNode(name+" · "+group.all.length));details.append(summary);parent.append(details);
+      const caption=document.createElement("span");caption.translate=false;caption.textContent=name+" · "+group.all.length;
+      summary.append(box,caption);details.append(summary);parent.append(details);
       branch(group,details,[...path,name]);
     }
     for(const item of node.items){
     const button=document.createElement("button");
-    button.textContent=item.name+(unavailable.has(item.id)?" · 未加载":"");button.dataset.id=item.id;
+    const caption=document.createElement("span");caption.translate=false;caption.textContent=item.name;button.append(caption);
+    if(unavailable.has(item.id)){const state=document.createElement("span");state.textContent="未加载";button.append(" · ",state);}
+    button.dataset.id=item.id;
     button.setAttribute("aria-pressed",String(item.id===chosen));
     button.onclick=()=>select(chosen===item.id?null:item.id,button);
     const row=document.createElement("div");row.className="part-row";
@@ -195,7 +198,7 @@ async function loadModels(){
       for(const group of folderTrail(libraryInfo,id)){
         if(!groups.has(group.id)){
           const node=document.createElement("details"),label=document.createElement("summary");
-          label.textContent=group.name;node.open=!!q||!!folder;node.append(label);parent.append(node);groups.set(group.id,node);
+          label.translate=false;label.textContent=group.name;node.open=!!q||!!folder;node.append(label);parent.append(node);groups.set(group.id,node);
         }
         parent=groups.get(group.id);
       }
@@ -204,7 +207,7 @@ async function loadModels(){
     for(const a of choices){
       const row=document.createElement("div");row.className="choice";
       const head=document.createElement("div");head.className="row";
-      const name=document.createElement("strong");name.textContent=a.name;
+      const name=document.createElement("strong");name.translate=false;name.textContent=a.name;
       const choose=document.createElement("button");choose.textContent="选择版本";
       head.append(name,choose);row.append(head);container(a.folder).append(row);
       choose.onclick=async()=>{
@@ -214,7 +217,7 @@ async function loadModels(){
           const files=detail.versions.flatMap(v=>v.files.filter(f=>scenes?f.ordinal===0:f.name.toLowerCase().endsWith(".glb")).map(f=>({v,f})));
           if(!files.length)throw Error("没有库内 GLB 原文件。");
           const select=document.createElement("select");select.setAttribute("aria-label","模型版本与文件");
-          files.forEach(({v,f},i)=>select.add(new Option("V"+v.num+" · "+f.name,String(i))));
+          files.forEach(({v,f},i)=>{const option=new Option("V"+v.num+" · "+f.name,String(i));option.translate=false;select.add(option);});
           const add=document.createElement("button");add.textContent=scenes?"作为系统加入":"放入场景";
           const bar=document.createElement("div");bar.className="row";bar.append(select,add);row.append(bar);choose.hidden=true;
           add.onclick=()=>{
@@ -374,7 +377,7 @@ $("#undo").onclick=async()=>{
     omittedFiles.clear();state.omit.forEach(i=>omittedFiles.add(i));
     document.querySelectorAll("#attachment-list input").forEach(box=>box.checked=!omittedFiles.has(Number(box.dataset.ordinal)));
     ground=state.ground||{mode:"original",width:4};await view.setFloor(ground);groundControls();
-    $("#title").value=state.title;$("#scene-name").textContent=state.title||"新建场景";lastState=previous;dirty=lastState!==initialState;pendingPayload=null;requestKey=newRequestKey();
+    $("#title").value=state.title;$("#scene-name").translate=!state.title;$("#scene-name").textContent=state.title||"新建场景";lastState=previous;dirty=lastState!==initialState;pendingPayload=null;requestKey=newRequestKey();
     select(instances.has(chosen)?chosen:instances.keys().next().value);
     $("#missing").hidden=!unavailable.size;status("已撤销上一步");
   }finally{lock(false);}
@@ -432,7 +435,7 @@ function showDecals(item){
   const list=$("#decal-list");list.replaceChildren();
   for(const [index,mark] of (item.decals||[]).entries()){
     const row=document.createElement("div"),name=document.createElement("span"),remove=document.createElement("button");
-    row.className="row";name.textContent=mark.name;remove.textContent="移除";remove.setAttribute("aria-label","移除 "+mark.name);
+    row.className="row";name.translate=false;name.textContent=mark.name;remove.textContent="移除";remove.setAttribute("aria-label","移除 "+mark.name);
     remove.onclick=()=>{item.decals=item.decals.filter((_,i)=>i!==index);view.apply(item);showDecals(item);changed();};
     row.append(name,remove);list.append(row);
   }
@@ -494,7 +497,7 @@ $("#version").onclick=()=>{
 $("#query").oninput=loadModels;
 $("#close").onclick=()=>$("#picker").close();
 $("#add").onclick=()=>{$("#query").value="";$("#picker-folder").value="";$("#picker").showModal();document.querySelector("[data-library=model]").click();};
-$("#title").oninput=()=>{$("#scene-name").textContent=$("#title").value.trim()||"新建场景";changed();};
+$("#title").oninput=()=>{$("#scene-name").translate=!$("#title").value.trim();$("#scene-name").textContent=$("#title").value.trim()||"新建场景";changed();};
 $("#name").onchange=()=>{
   const item=instances.get(chosen), name=$("#name").value.trim();
   if(!name){$("#name").value=item.name;return;}
@@ -659,11 +662,11 @@ async function open(){
   $("#count").title="最多 "+capacity+" 个部件";
   if(params.has("asset")){
     sceneAsset=await api("/assets/"+encodeURIComponent(params.get("asset")));
-    if(sceneAsset.kind!=="scene")throw Error("此素材不是三维场景。");
+    if(sceneAsset.kind!=="scene")throw Error("此资产不是三维场景。");
     opened=params.has("version")?sceneAsset.versions.find(v=>v.id===params.get("version")):sceneAsset.versions[0];
     if(!opened)throw Error("找不到此场景版本。");
     $("#back").href="/library/#/a/"+sceneAsset.id+"?v="+opened.id;$("#back").textContent="← 场景详情";
-    $("#scene-name").textContent=sceneAsset.name;document.title=sceneAsset.name+" · 览库";
+    $("#scene-name").translate=false;document.querySelector("title").setAttribute("data-user-title","");$("#scene-name").textContent=sceneAsset.name;document.title=sceneAsset.name+" · 览库";
     $("#new-title").hidden=true;$("#version").hidden=false;$("#version").textContent="V"+opened.num+" ▾";$("#title").value=sceneAsset.name;
     $("#title").readOnly=true;$("#save").textContent="保存新版本";
   }

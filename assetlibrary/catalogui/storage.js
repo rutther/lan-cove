@@ -1,96 +1,288 @@
+import {newRequestKey} from "./common.js";
+import {actions, section, showPage, bindFolders} from "./storage-nav.js";
 const $=id=>document.getElementById(id);
-let pending,job,interval,instanceId;
-let scanGeneration=0;
-const fmt=n=>new Intl.NumberFormat("zh-CN",{maximumFractionDigits:1}).format(n/1024/1024)+" MiB";
-async function api(path,data,method) {
+let job,interval,instanceId;
+function fmt(bytes){
+  const units=["B","KiB","MiB","GiB","TiB"];
+  let index=0,value=bytes;
+  while(value>=1024 && index<units.length-1){value/=1024;index++;}
+  return new Intl.NumberFormat(window.LanCoveI18n.language,{maximumFractionDigits:1}).format(value)+" "+units[index];
+}
+async function api(path,data,method,requestKey) {
   const response=await fetch("/api/v2"+path,{method:method || (data===undefined?"GET":"POST"),
-    headers:{...(instanceId?{"X-Library-Instance":instanceId}:{}),"Content-Type":"application/json","X-Library-Request":"1"},body:data===undefined?undefined:JSON.stringify(data)});
+    headers:{...(requestKey?{"Idempotency-Key":requestKey}:{}),...(instanceId?{"X-Library-Instance":instanceId}:{}),"Content-Type":"application/json","X-Library-Request":"1"},body:data===undefined?undefined:JSON.stringify(data)});
   const r=await response.json();if(!response.ok)throw Error(r.message||r.error);
   if(path==="/info") instanceId ??= r.instance_id;
   return r;
 }
 function guarded(fn){return async e=>{e?.preventDefault();try{await fn(e);}catch(err){$("msg").textContent=err.message;}};}
 const pause=document.createElement("button"),cancel=document.createElement("button");
-pause.textContent="暂停作业";cancel.textContent="取消作业";pause.hidden=cancel.hidden=true;
+pause.textContent="暂停";cancel.textContent="取消本次操作";pause.hidden=cancel.hidden=true;
 $("resume").after(pause,cancel);
 pause.onclick=guarded(()=>begin("pause"));cancel.onclick=guarded(()=>begin("cancel"));
+const ingest=$("ingest"), mode=ingest.elements.source_mode;
+let requestId=null,currentCatalog,assetRequestKey=newRequestKey(),noteRequestKey=newRequestKey();
+$("source-note").addEventListener("input",()=>{noteRequestKey=newRequestKey();});
+const btnNote=$("source-note").querySelector("button");
+function savedAsset(id){
+  $("saved-asset").href="/library/#/a/"+encodeURIComponent(id);
+  $("saved-asset").hidden=false;
+}
 $("source-note").onsubmit=guarded(async e=>{
-  const data=Object.fromEntries(new FormData(e.target));
-  const entry=await api("/imports",{...data,kind:"other",source_mode:"source_only",files:[]});
-  await api("/imports/"+entry.id+"/commit",{});e.target.reset();
-  $("msg").textContent="已登记出处，可在素材库中按名称或出处查找。";
+  if(btnNote.disabled)return;
+  btnNote.disabled=true;
+  try{
+    const data=Object.fromEntries(new FormData(e.target));
+    const entry=await api("/imports",{...data,description:data.source,kind:"other",source_mode:"source_only",files:[]},"POST",noteRequestKey);
+    const saved=await api("/imports/"+entry.id+"/commit",{});
+    e.target.reset();noteRequestKey=newRequestKey();savedAsset(saved.asset_id);
+    $("msg").textContent="已保存出处。取得文件后，可在资产详情里上传新版本。";
+  }finally{btnNote.disabled=false;}
 });
+function fact(list,label,value){
+  const dt=document.createElement("dt"),dd=document.createElement("dd");
+  dt.textContent=label;dd.textContent=value;list.append(dt,dd);
+}
 async function refresh(info){
   info ??= await api("/info");
   const [r,u]=await Promise.all([api("/roots"),api("/storage/usage")]);
-  $("identity").textContent=info.name+" · "+r.library_root+" · 可用 "+fmt(r.free);
-  $("usage").textContent="托管原件 "+fmt(u.managed_bytes)+"　作品引用 "+fmt(u.work_logical)+"　回收站引用 "+fmt(u.trash_logical)+"　备份 "+fmt(u.backup_bytes)+"　缓存 "+fmt(u.cache_bytes);
+  $("identity").textContent=info.name;$("library-path").textContent=r.library_root;
+  $("disk-free").textContent=fmt(r.free);$("usage").textContent=fmt(u.managed_bytes);
+  $("usage-breakdown").replaceChildren();
+  for(const [label,value] of [["库内原文件",u.managed_bytes],["作品引用的文件（逻辑大小）",u.work_logical],
+    ["回收站引用的文件（逻辑大小）",u.trash_logical],["登记位置中的备份",u.backup_bytes],["缓存",u.cache_bytes],
+    ["工作副本",u.workspace_bytes],["暂存文件",u.staged_bytes]])fact($("usage-breakdown"),label,fmt(value));
+  const previous=ingest.elements.root_id.value;
   $("roots").replaceChildren();$("sources").replaceChildren();
-  const names={managed:"新增原件",external:"外部原件",cache:"缓存",backup:"备份",workspace:"工作副本"};
+  const names={managed:"新入库文件",external:"原文件位置",cache:"缓存",backup:"备份",workspace:"工作副本"};
   for(const row of r.items){
-    const p=document.createElement("p");p.className="path";
-    p.textContent=[row.name,names[row.purpose],row.location||"位置待重连",row.online?"在线":"离线"].join(" · ");$("roots").append(p);
-    if(row.purpose==="external"&&row.online)$("sources").add(new Option(row.name,row.id));
-    if(!row.online){const b=document.createElement("button");b.textContent="重新定位";b.onclick=guarded(async()=>{
-      const path=prompt("原目录目前的完整路径");if(path){await api("/roots/"+row.id+"/relink",{path});await refresh();}
-    });p.append(" ",b);}
+    const block=document.createElement("div");block.className="root-item";
+    for(const [value,user] of [[row.name,true],[names[row.purpose],false],[row.location||"需要重新选择文件夹",!!row.location],[row.online?"在线":"离线",false]]){
+      const span=document.createElement("span");span.textContent=value;if(user)span.translate=false;block.append(span);
+    }
+    $("roots").append(block);
+    if(row.purpose==="external"&&row.online){const option=new Option(row.name,row.id);option.translate=false;$("sources").add(option);}
+    if(!row.online){
+      const b=document.createElement("button");b.type="button";b.textContent="重新选择位置";
+      b.onclick=()=>pickFolder(async path=>{await api("/roots/"+row.id+"/relink",{path});await refresh();});block.append(b);
+    }
+  }
+  if(!r.items.length)$("roots").textContent="尚未添加其他文件夹。";
+  if([...$("sources").options].some(o=>o.value===previous))$("sources").value=previous;
+  if(!$("sources").length)$("sources").add(new Option("请先添加存放原件的文件夹",""));
+  updateTips();
+}
+$("root").onsubmit=guarded(async e=>{
+  const added=await api("/roots",Object.fromEntries(new FormData(e.target)));
+  e.target.reset();await refresh();$("sources").value=added.id;updateTips();
+  $("msg").textContent="文件夹已登记。";
+  if($("asset-files").files.length)location.hash="storage/import";
+});
+const filesInput=$("asset-files");
+filesInput.onchange=()=>{
+  const files=[...filesInput.files];$("chosen-files").replaceChildren(...files.map(file=>{
+    const li=document.createElement("li");li.textContent=file.name;return li;
+  }));
+  $("file-options").hidden=!files.length;
+  if(files.length && !ingest.elements.name.value)ingest.elements.name.value=files[0].name.replace(/\.[^.]+$/u,"")||files[0].name;
+  updateTips();
+};
+function resetTransfer(){
+  assetRequestKey=newRequestKey();
+  if(requestId){api("/imports/"+requestId,undefined,"DELETE").catch(()=>{});requestId=null;}
+  $("estimate").textContent="";$("saved-asset").hidden=true;
+}
+ingest.oninput=resetTransfer;
+ingest.onchange=updateTips;
+const chunkSize=4*1024*1024;
+async function digest(file){
+  await import("./vendor/js-sha256-0.11.1.js");
+  const hash=window.sha256.create();
+  for(let offset=0;offset<file.size;offset+=chunkSize)hash.update(await file.slice(offset,offset+chunkSize).arrayBuffer());
+  return hash.hex();
+}
+async function addFiles(){
+  const data=Object.fromEntries(new FormData(ingest));
+  const files=[...filesInput.files];
+  const external=data.source_mode==="referenced";
+  if(!files.length || (external&&!data.root_id))throw Error("请选择文件及其原位置。");
+  $("ingest-fields").disabled=true;$("msg").textContent="";
+  try{
+    let job=requestId?await api("/imports/"+requestId):null;
+    if(!job){
+      const items=[],dir=external?data.relative.trim().replaceAll("\\","/").replace(/\/+$/u,""):"";
+      for(const file of files){
+        $("estimate").textContent="正在核对所选文件…";
+        items.push({name:dir?dir+"/"+file.name:file.name,size:file.size,sha256:await digest(file)});
+      }
+      job=await api("/imports",{name:data.name,folder:data.folder||null,root_id:external?data.root_id:null,source_mode:data.source_mode,files:items},"POST",assetRequestKey);
+      requestId=job.id;
+    }
+    if(!external && job.state!=="committed"){
+      for(const part of job.files){
+        const file=files[part.idx];
+        for(let offset=part.offset;offset<file.size;){
+          const slice=file.slice(offset,offset+chunkSize);
+          const response=await fetch("/api/v2/imports/"+job.id+"/files/"+part.idx+"/chunks/"+offset,{
+            method:"PUT",headers:{"X-Library-Request":"1","X-Library-Instance":instanceId,"X-Chunk-SHA256":await digest(slice)},body:slice});
+          const result=await response.json();if(!response.ok)throw Error(result.message||result.error);
+          offset=result.offset;$("estimate").textContent="正在保存文件 · "+Math.round(offset/file.size*100)+"%";
+        }
+      }
+    }
+    const result=await api("/imports/"+job.id+"/commit",{});
+    requestId=null;assetRequestKey=newRequestKey();ingest.reset();filesInput.onchange();savedAsset(result.asset_id);
+    $("estimate").textContent=external?"资产已保存。原文件保留在登记位置。":"资产已保存。原文件已复制到资料库。";
+    if(localPage)await refresh();
+  }finally{$("ingest-fields").disabled=false;}
+}
+ingest.onsubmit=guarded(addFiles);
+$("receive-zip").onclick=guarded(async e=>{
+  const {openSceneImport}=await import("./scene-import.js");
+  openSceneImport(currentCatalog,e.target,()=>{location.href="/library/#/?kind=scene";});
+});
+const pickFolder=bindFolders(api);
+let selectedZip=null, preparedFile=null, locked=false, activePage="", localPage=true;
+const zipPath=$("manual").querySelector("input");
+function forgetPlan(){
+  preparedFile=null;$("plan").textContent="";$("execute").hidden=true;
+  if(!locked)$("progress").textContent="";
+}
+function setFile(file){
+  forgetPlan();selectedZip=file||null;$("file-label").textContent=file?.name||"选择 ZIP 文件";
+  if(file){zipPath.value="";$("manual").open=false;}
+}
+$("zip-file").onchange=e=>setFile(e.target.files[0]);
+zipPath.oninput=()=>{selectedZip=null;$("zip-file").value="";$("file-label").textContent="选择 ZIP 文件";forgetPlan();};
+$("operation").oninput=forgetPlan;
+const drop=$("drop-zone");
+drop.ondragover=e=>{e.preventDefault();if(!locked)drop.classList.add("drag");};
+drop.ondragleave=()=>drop.classList.remove("drag");
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove("drag");if(locked)return;
+  const files=e.dataTransfer.files;
+  if(files.length!==1 || !/\.zip$/i.test(files[0].name)){setFile(null);$("msg").textContent="请拖入一个 ZIP 文件。";return;}
+  $("msg").textContent="";$("zip-file").value="";setFile(files[0]);
+};
+function updateTips(){
+  const external=mode.value==="referenced";
+  $("mode-tip").textContent=external?"库中记录原件的位置和内容校验值。整库备份不含外部原件。":"复制入库，原位置继续保留。整库备份包含这份副本。";
+  $("ref-fields").hidden=!external;$("sources").required=external;
+  $("commit").disabled=external && !$("sources").value;
+  const tips={external:"选择已有原件的文件夹，览库会在其中写入位置标记。",managed:"选择库外空文件夹，今后托管的原件将写入此处。已有原件保留在原位置。",
+    cache:"选择库外空文件夹，用于保存可重建的缓存。",backup:"选择库外空文件夹，用于归集备份文件。创建备份时仍需确认 ZIP 的保存位置。",
+    workspace:"选择库外空文件夹，用于存放工作副本。更改工作副本不会改写已保存版本。"};
+  $("root-tip").textContent=tips[$("root").elements.purpose.value];
+}
+$("root").onchange=updateTips;updateTips();
+$("add-source").onclick=()=>{$("root-details").open=true;$("root").elements.purpose.value="external";updateTips();};
+function lock(value){
+  locked=value;$("op-fields").disabled=value;$("execute").disabled=value;
+}
+function navigate(){
+  if(!location.hash.startsWith("#storage"))return;
+  if(locked && activePage && section()!==activePage){location.replace("#storage/"+activePage);return;}
+  if(!localPage && !["locations","import","receive","send"].includes(section())){location.replace("#storage");return;}
+  if(activePage===section())return;
+  activePage=section();showPage(activePage);$("msg").textContent="";
+  forgetPlan();$("target").value="";$("resume").hidden=pause.hidden=cancel.hidden=true;
+  if(job?.kind===activePage)monitor().catch(e=>$("msg").textContent=e.message);
+}
+window.addEventListener("hashchange",navigate);navigate();
+$("operation").onsubmit=guarded(async e=>{
+  if(locked)return;
+  forgetPlan();$("msg").textContent="";
+  const kind=activePage, target=$("target").value.trim().replace(/^"|"$/g,"");
+  if(kind==="restore" && selectedZip){
+    preparedFile={file:selectedZip,target};
+    $("plan").textContent="将读取 "+selectedZip.name+"（"+fmt(selectedZip.size)+"），检查后创建 "+target;
+    $("execute").hidden=false;return;
+  }
+  const data={type:kind,target};
+  if(kind==="restore"){
+    data.archive=zipPath.value.trim().replace(/^"|"$/g,"");
+    if(!data.archive)throw Error("请选择或拖入整库 ZIP，也可以填写文件路径。");
+  }
+  lock(true);
+  try{
+    job=await api("/operations",data);
+    $("plan").textContent=kind==="cleanup"?"可释放 "+fmt(job.options.reclaimable):kind==="verify"?"将检查当前资料库的记录和文件。":target+" · 预计需要 "+fmt(job.options.estimated_peak_bytes)+" 可用空间";
+    $("execute").hidden=false;
+  }finally{lock(false);}
+});
+async function sendZip({file,target}){
+  $("progress").textContent="正在检查保存位置…";
+  const input=await api("/storage/zip-input",{target,size:file.size});
+  try{
+    for(let offset=0;offset<file.size;){
+      const response=await fetch("/api/v2/storage/zip-input/"+input.id+"/"+offset,{method:"PUT",headers:{"X-Library-Request":"1","X-Library-Instance":instanceId},body:file.slice(offset,offset+input.chunk)});
+      const r=await response.json();if(!response.ok)throw Error(r.message||r.error||"读取 ZIP 失败");
+      offset=r.offset;$("progress").textContent="正在读取 ZIP · "+Math.round(offset/file.size*100)+"%";
+    }
+    $("progress").textContent="正在检查库记录、解包并校验每个文件…";
+    const r=await api("/storage/zip-input/"+input.id+"/restore",{target,size:file.size});
+    $("progress").textContent=restored(r.target);
+  }catch(e){
+    await api("/storage/zip-input/"+input.id,undefined,"DELETE").catch(()=>{});
+    $("progress").textContent="";throw e;
   }
 }
-$("root").onsubmit=guarded(async e=>{await api("/roots",Object.fromEntries(new FormData(e.target)));e.target.reset();await refresh();});
-function invalidateScan(){
-  scanGeneration++;
-  pending=undefined;
-  $("commit").hidden=true;
-  $("estimate").textContent="";
-}
-$("ingest").addEventListener("input",invalidateScan);
-$("ingest").addEventListener("change",invalidateScan);
-$("ingest").onsubmit=guarded(async e=>{
-  invalidateScan();
-  const generation=scanGeneration;
-  const data=Object.fromEntries(new FormData(e.target));$("msg").textContent="正在检查原文件…";
-  const scan=await api("/roots/"+data.root_id+"/inventory",{relative:data.relative});
-  if(generation!==scanGeneration)return;
-  pending={...data,files:scan.files};$("estimate").textContent=scan.files.length+" 个文件 · "+fmt(scan.bytes);
-  $("commit").hidden=!scan.files.length;$("msg").textContent="";
-});
-$("commit").onclick=guarded(async()=>{if(!pending)return;$("commit").disabled=true;
-  try{const j=await api("/imports",pending);const r=await api("/imports/"+j.id+"/commit",{});
-    pending=undefined;
-    $("estimate").textContent="已保存 "+r.files.length+" 个文件";$("commit").hidden=true;await refresh();}
-  finally{$("commit").disabled=false;}
-});
-$("type").onchange=()=>{$("archive").hidden=$("type").value!=="restore";};
-$("operation").onsubmit=guarded(async e=>{job=await api("/operations",Object.fromEntries(new FormData(e.target)));
-  $("plan").textContent=(job.options.target||"本库")+"　"+(job.kind==="cleanup"?"可释放 "+fmt(job.options.reclaimable):job.options.estimated_peak_bytes?"预计峰值 "+fmt(job.options.estimated_peak_bytes):"逐项核验");
-  $("execute").hidden=false;$("resume").hidden=true;
-});
+const restored=path=>"已创建独立资料库："+path+"。要使用它，请在览库桌面设置中点「选择已有库…」，选择这个文件夹，再点「应用」。";
 async function monitor(){
-  if(!job)return;job=await api("/operations/"+job.id);
-  const states={running:"执行中",preflight:"已预检",committed:"已完成",pausing:"正在暂停",paused:"已暂停",failed_recoverable:"可恢复的错误",cancelled:"已取消"};
-  const stages={prepared:"准备",copying:"复制",copied:"已复制",restored:"已恢复",switching:"切换中",done:"完成",active:"当前实例"};
-  $("progress").textContent=[states[job.state]||job.state,stages[job.stage]||job.stage,
-    job.result.message||job.result.active_root||job.result.archive||(job.result.bytes_processed?fmt(job.result.bytes_processed):"")].filter(Boolean).join(" · ");
+  if(!job?.id)return;
+  const current=await api("/operations/"+job.id);
+  if(current.id!==job.id)return;
+  job=current;if(job.kind!==activePage)return;
+  const running=["running","pausing"].includes(job.state);
+  lock(running);const r=job.result;
+  const messages={running:"正在处理…",pausing:"正在暂停…",paused:"已暂停",failed_recoverable:"操作未完成",cancelled:"已取消",committed:"已完成",preflight:""};
+  let message=messages[job.state]||"";
+  if(job.state==="committed"){
+    if(job.kind==="restore")message=restored(job.options.target);
+    if(job.kind==="verify")message="检查完成，"+r.objects_verified+" 个库内文件均与入库记录一致。";
+    if(job.kind==="backup")message="ZIP 已保存到 "+r.archive;
+    if(job.kind==="migrate")message="新库在 "+r.active_root+"。旧库只读。请在桌面设置点「选择已有库…」，选择新位置并点「应用」。";
+    if(job.kind==="cleanup")message="已释放 "+fmt(r.freed||0);
+  }else if(r.message)message+=" · "+r.message;
+  else if(r.bytes_processed)message+=" "+fmt(r.bytes_processed);
+  $("progress").textContent=message;
   pause.hidden=!(job.state==="running"&&["backup","migrate"].includes(job.kind)&&["prepared","copying"].includes(job.stage));
   cancel.hidden=!(["paused","failed_recoverable"].includes(job.state)&&job.stage!=="switching");
   $("resume").hidden=!["paused","failed_recoverable"].includes(job.state);
-  if(["committed","cancelled","failed_recoverable","paused"].includes(job.state)){clearInterval(interval);await refresh();}
+  if(!running){clearInterval(interval);if(job.state==="committed")sessionStorage.removeItem("storage-job");}
 }
-async function begin(action){await api("/operations/"+job.id+"/actions",{action});sessionStorage.setItem("storage-job",job.id);
-  $("execute").hidden=true;$("resume").hidden=true;clearInterval(interval);interval=setInterval(guarded(monitor),1000);await monitor();}
-$("execute").onclick=guarded(()=>begin("execute"));$("resume").onclick=guarded(()=>begin("resume"));
+async function begin(action){
+  if(!job?.id)return;
+  await api("/operations/"+job.id+"/actions",{action});sessionStorage.setItem("storage-job",job.id);
+  $("execute").hidden=$("resume").hidden=true;clearInterval(interval);interval=setInterval(guarded(monitor),1000);await monitor();
+}
+$("execute").onclick=guarded(async()=>{
+  if(locked)return;
+  if(!preparedFile){await begin("execute");return;}
+  const input=preparedFile;preparedFile=null;$("plan").textContent="";lock(true);$("execute").hidden=true;
+  try{await sendZip(input);}finally{lock(false);}
+});
+$("resume").onclick=guarded(()=>begin("resume"));
 await guarded(async()=>{
   const info=await api("/info");
-  $("library-name").textContent=info.name;
-  if (!info.local) {
-    document.querySelector(".storage-tabs").hidden=true;
-    for (const panel of document.querySelectorAll("[data-section]"))
-      panel.hidden=!panel.contains($("source-note"));
-    $("msg").textContent="当前通过团队模式访问。目录、备份与迁移请在服务电脑的本机模式中管理。";
-    return;
+  const {api:catalogApi,folderOptions}=await import("./common.js");
+  currentCatalog=await catalogApi("/info");
+  $("asset-folder").innerHTML=folderOptions(currentCatalog,null);
+  if(!info.local){
+    localPage=false;$("identity").textContent=info.name;
+    for(const id of ["library-path","usage","disk-free"]){const dd=$(id);dd.previousElementSibling.hidden=dd.hidden=true;}
+    $("usage-details").hidden=true;mode.querySelector("[value=referenced]").disabled=true;
+    for(const node of document.querySelectorAll(".storage-tasks a"))if(!["import","send","receive"].includes(node.hash.split("/")[1]))node.hidden=true;
+    for(const h of document.querySelectorAll(".storage-tasks h2:not(:first-child)"))h.hidden=true;
+    navigate();$("msg").textContent="共享运行中。文件夹位置和整库维护需在服务电脑以单机模式打开。";return;
   }
   await refresh(info);
   const id=sessionStorage.getItem("storage-job");
-  if(id){job={id};await monitor();if(job.state==="running")interval=setInterval(guarded(monitor),1000);}
+  if(id){
+    job=await api("/operations/"+id);
+    if(["running","pausing","paused","failed_recoverable"].includes(job.state)){
+      if(location.hash.startsWith("#storage")){history.replaceState(null,"","#storage/"+job.kind);navigate();}await monitor();
+      if(locked)interval=setInterval(guarded(monitor),1000);
+    }
+  }
 })();
 

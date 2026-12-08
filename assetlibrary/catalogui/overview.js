@@ -7,11 +7,11 @@ const rowGap = 13;
 const defaultColor = "#6984aa";
 
 export function overviewMarkup(pageItems, total) {
-  return '<section class="asset-graph-shell" aria-label="素材关系图">'+
+  return '<section class="asset-graph-shell" aria-label="资产关系图">'+
     '<div class="graph-tools"><div class="graph-modes" role="group" aria-label="树状全览视图" hidden>'+
     '<button type="button" data-tree-mode="groups" aria-pressed="true">分组归属</button>'+
     '<button type="button" data-tree-mode="works" aria-pressed="false">作品依赖</button></div><div class="graph-key">'+
-    '<span><i class="graph-key-folder"></i>资产组</span><span><i class="graph-key-asset"></i>素材</span>'+
+    '<span><i class="graph-key-folder"></i>资产组</span><span><i class="graph-key-asset"></i>资产</span>'+
     '<span><i class="graph-key-file"></i>版本与文件</span>'+
     (total>pageItems?'<small>本页 '+pageItems+' / '+total+' 件</small>':"")+'</div>'+
     '<div class="graph-zoom"><button type="button" data-graph-zoom="out" aria-label="缩小">−</button>'+
@@ -35,7 +35,7 @@ function graphData(info, items, scope, label, showEmptyGroups) {
     const parent = folders.get(item.folder) || unassigned;
     parent.children.push({
       key:"asset-"+item.id,type:"asset",id:item.id,name:item.name,color:parent.color,children:[],
-      note:info.types[item.kind]+(item.number?" · V"+item.number:" · 待上传")
+      note:info.types[item.kind]+(item.number?" · V"+item.number:" · 待上传")+" · "+fmt(item.bytes)
     });
   }
 
@@ -43,7 +43,7 @@ function graphData(info, items, scope, label, showEmptyGroups) {
     if (group.type==="asset") return true;
     group.children=group.children.filter(prepare);
     group.count=group.children.reduce((count,child)=>count+(child.type==="asset"?1:child.count),0);
-    group.note=group.count+" 件素材";
+    group.note=group.count+" 项资产";
     return showEmptyGroups || group.count>0;
   }
   const scopedGroup=folders.get(scope) || (scope==="unassigned"?unassigned:null);
@@ -52,7 +52,7 @@ function graphData(info, items, scope, label, showEmptyGroups) {
     return {...scopedGroup,key:"root",type:"root"};
   }
   const children=[...top,unassigned].filter(group=>group===unassigned&&!group.children.length?false:prepare(group));
-  return {key:"root",type:"root",name:label,note:items.length+" 件素材",color:defaultColor,children};
+  return {key:"root",type:"root",name:label,note:items.length+" 项资产",color:defaultColor,children};
 }
 
 function workTree(rows, items, info) {
@@ -79,7 +79,7 @@ function workTree(rows, items, info) {
     snap.seq=row.seq;
     const version=branch(snap,snap.key+"-"+row.version_id,asset.name,color,"#/a/"+enc(asset.id)+"?v="+enc(row.version_id));
     version.assetId=asset.id;
-    version.note="素材 V"+row.num;
+    version.note="资产 V"+row.num;
     version.children.push({type:"file",key:version.key+"-"+row.mount,name:row.mount.split("/").at(-1),title:row.mount,
       download:row.external_part?"/api/v2/content/"+enc(row.version_id)+"/"+row.external_part.split("/").map(enc).join("/"):"/api/v1/versions/"+enc(row.version_id)+"/files/"+row.ordinal,
       note:row.external_part?"外部原件":"引用文件",color,href:row.external_part?
@@ -90,11 +90,11 @@ function workTree(rows, items, info) {
   for(const work of root.children) {
     work.note=work.children.length+" 个作品版本";
     work.children.sort((a,b)=>b.seq-a.seq);
-    for(const snapshot of work.children)snapshot.note=snapshot.children.length+" 个素材版本";
+    for(const snapshot of work.children)snapshot.note=snapshot.children.length+" 个资产版本";
   }
   if(referenced.size<assets.size){
     const remaining=items.filter(item=>!referenced.has(item.id));
-    root.children.push({type:"group",key:"without-work",name:"暂无作品引用",note:remaining.length+" 件素材",
+    root.children.push({type:"group",key:"without-work",name:"暂无作品引用",note:remaining.length+" 项资产",
       color:defaultColor,children:remaining.map(item=>({type:"file",key:"unlinked-"+item.id,assetId:item.id,name:item.name,
         note:info.types[item.kind],color:palette.get(item.folder)||defaultColor,href:"#/a/"+enc(item.id),children:[]}))});
   }
@@ -166,7 +166,8 @@ function positionRows(graph, elements) {
 
 function nodeMarkup(node, collapsed, selected, versionId, loading, selectable) {
   const style='style="left:'+node.x+'px;width:'+node.w+'px;--branch:'+h(node.color)+'"';
-  const label='<span class="graph-node-text"><strong>'+h(node.name)+'</strong><small>'+h(node.note)+'</small></span>';
+  const userTitle=node.id || node.href || node.key.startsWith('group-') || node.type==='file';
+  const label='<span class="graph-node-text"><strong'+(userTitle?' translate="no"':'')+'>'+h(node.name)+'</strong><small>'+h(node.note)+'</small></span>';
   const classes='graph-node graph-node-'+node.type;
   const assetNode=node.type==="asset";
   const expandable=assetNode || node.canExpand || (node.type==="group" && node.children.length>0);
@@ -176,13 +177,13 @@ function nodeMarkup(node, collapsed, selected, versionId, loading, selectable) {
     const toggle=expandable?'<button type="button" class="graph-expander" data-graph-node="'+h(node.key)+'" aria-expanded="'+expanded+'" aria-label="'+(expanded?"收起":"展开")+" "+h(node.name)+'">'+(expanded?"−":"＋")+'</button>':"";
     return '<div class="'+classes+' graph-selectable" '+style+'>'+check+toggle+'</div>';
   }
-  if(node.download)return '<div class="'+classes+' graph-downloadable" '+style+'><a class="graph-file-open" href="'+h(node.href)+'" title="'+h(node.title||node.name)+'">'+label+'</a>'+
+  if(node.download)return '<div class="'+classes+' graph-downloadable" '+style+'><a class="graph-file-open" href="'+h(node.href)+'" data-user-title title="'+h(node.title||node.name)+'">'+label+'</a>'+
     '<a class="graph-download" href="'+h(node.download)+'" download aria-label="下载 '+h(node.name)+'" title="下载文件">↓</a></div>';
-  if (node.type==="file") return '<a class="'+classes+'" '+style+' href="'+h(node.href)+'" title="'+h(node.title||node.name)+'">'+label+'</a>';
+  if (node.type==="file") return '<a class="'+classes+'" '+style+' href="'+h(node.href)+'" data-user-title title="'+h(node.title||node.name)+'">'+label+'</a>';
   if (!expandable) return '<div class="'+classes+'" '+style+'>'+label+'</div>';
   const verb=assetNode?"版本":node.type==="version"?"文件":"分支";
   return '<div class="'+classes+'" '+style+'><button type="button" class="graph-node-control" data-graph-node="'+h(node.key)+
-    '" aria-expanded="'+expanded+'" aria-label="'+(expanded?"收起":"展开")+verb+" "+h(node.name)+'" title="'+h(node.title||node.name)+'">'+
+    '" aria-expanded="'+expanded+'" aria-label="'+(expanded?"收起":"展开")+verb+" "+h(node.name)+'" data-user-title title="'+h(node.title||node.name)+'">'+
     label+'<span class="graph-expander" aria-hidden="true">'+(loading===node.id?"·":expanded?"−":"＋")+'</span></button>'+
     (assetNode||node.href?'<a class="graph-asset-open" href="'+h(node.href||("#/a/"+enc(node.id)))+'" aria-label="查看 '+h(node.name)+'" title="查看详情">↗</a>':"")+'</div>';
 }
@@ -301,7 +302,7 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
   async function changeMode(next) {
     mode=next;
     for(const b of modes.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.treeMode===mode));
-    legend.innerHTML=mode==="works"?"作品 › 作品版本 › 素材版本 › 文件":groupLegend;
+    legend.innerHTML=mode==="works"?"作品 › 作品版本 › 资产版本 › 文件":groupLegend;
     if(next==="works" && !worksRoot){
       shell.classList.add("waiting-for-tree");
       viewport.setAttribute("aria-busy","true");
@@ -322,7 +323,7 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
     viewport.removeAttribute("aria-busy");
     root=mode==="works"?worksRoot:groupsRoot;
     collapsed=mode==="works"?workCollapsed:groupCollapsed;
-    status.textContent=mode==="works"&&!root.children.length?"当前素材没有已冻结的作品引用记录。":"";
+    status.textContent=mode==="works"&&!root.children.length?"当前资产没有已冻结的作品引用记录。":"";
     manualZoom=false;
     repaint(null,true);
   }

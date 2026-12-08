@@ -9,7 +9,7 @@ const workFilter={phase:"active",project:"",person:"",q:""};
 function isLead(){return session?.actor?.role==="lead";}
 function can(member){return isLead()||session?.actor?.id===member;}
 function pill(k){return `<span class="phase ${k}"><i></i>${esc(phases[k])}</span>`;}
-function memberOptions(){return desk.members.map(m=>[m.id,m.name]);}
+function memberOptions(){return desk.members.map(m=>[m.id,m.name,true]);}
 function day(s){return s?s.slice(5).replace("-","/"):"未定";}
 function overdue(j){const d=new Date();d.setHours(0,0,0,0);return j.due&&new Date(j.due+"T00:00:00")<d&&j.status!=="delivered";}
 function leadNext(j){return j.status==="review"?j.reviewer_name:j.status==="queued"?"组长":j.status==="delivered"?"":j.owner_name;}
@@ -44,8 +44,8 @@ function workTitle(){
 }
 function taskRow(j){
   const person=leadNext(j);
-  return `<a class="jobrow" href="#/job/${j.id}">${jobThumb(j)}<span class="jobcopy"><strong>${esc(j.title)}${j.priority==="high"?'<span class="priority">优先</span>':""}</strong><small>${esc(j.project_name)} · ${esc(j.place)}</small><small class="mobileperson">${person?"当前经手 · "+esc(person):""}</small></span>
-    <span class="statuscell">${pill(j.status)}</span><span class="nextperson">${esc(person||"已交接")}</span><span class="deadline ${overdue(j)?"late":""}">${overdue(j)?"逾期 ":""}${esc(day(j.due))}</span></a>`;
+  return `<a class="jobrow" href="#/job/${j.id}">${jobThumb(j)}<span class="jobcopy"><strong><span translate="no">${esc(j.title)}</span>${j.priority==="high"?'<span class="priority">优先</span>':""}</strong><small translate="no">${esc(j.project_name)} · ${esc(j.place)}</small><small class="mobileperson">${person?"当前经手 · "+esc(person):""}</small></span>
+    <span class="statuscell">${pill(j.status)}</span><span class="nextperson"${person&&j.status!=="queued"?' translate="no"':""}>${esc(person||"已交接")}</span><span class="deadline ${overdue(j)?"late":""}">${overdue(j)?"逾期 ":""}${esc(day(j.due))}</span></a>`;
 }
 function matches(j){
   const s=workFilter;
@@ -80,9 +80,9 @@ function board(){
     if(m)personFilter.unshift([workFilter.person,"当前经手 · "+m.name]);
   }
   main.innerHTML=workTitle()+`<div class="workgrid"><section class="workmain"><div class="phasebar" id="phase-tabs" aria-label="按阶段筛选"></div>
-    <div class="tools tasktools">${search("work-q","搜索任务或交付位置",workFilter.q)}<div class="filters">${selectFilter("work-project","全部项目",desk.projects.map(p=>[p.id,p.name]),workFilter.project)}${selectFilter("work-person","全部成员",personFilter,workFilter.person)}</div></div>
+    <div class="tools tasktools">${search("work-q","搜索任务或交付位置",workFilter.q)}<div class="filters">${selectFilter("work-project","全部项目",desk.projects.map(p=>[p.id,p.name,true]),workFilter.project)}${selectFilter("work-person","全部成员",personFilter,workFilter.person)}</div></div>
     <div class="joblist" id="joblist"></div></section><aside class="workside"><div class="sectionhead"><h2>成员分工</h2><a href="#/members" class="link">查看成员</a></div>
-    ${people.length?people.map(([m,prod,rev])=>`<button class="personline" data-do="pick-turn" data-id="${m.id}"><span class="avatar">${esc(m.name.slice(-1))}</span><span><strong>${esc(m.name)}</strong><small>${[prod?prod+" 项经手":"",rev?rev+" 项待审":""].filter(Boolean).join(" · ")}</small></span></button>`).join(""):"<p class='dim'>尚未派工。</p>"}
+    ${people.length?people.map(([m,prod,rev])=>`<button class="personline" data-do="pick-turn" data-id="${m.id}"><span class="avatar">${esc(m.name.slice(-1))}</span><span><strong translate="no">${esc(m.name)}</strong><small>${[prod?prod+" 项经手":"",rev?rev+" 项待审":""].filter(Boolean).join(" · ")}</small></span></button>`).join(""):"<p class='dim'>尚未派工。</p>"}
     </aside></div>`;
   drawJobs();
 }
@@ -90,7 +90,7 @@ function projectsView(){
   document.title="项目 · 资产组工作台";
   main.innerHTML=title("项目","按项目查看需求、交付位置与进度。",isLead()?btn("＋ 新建项目","new-project","primary"):"")+
     (desk.projects.length?`<div class="records">${desk.projects.map(p=>{
-      const rows=desk.jobs.filter(j=>j.project===p.id);return `<article class="record"><h2>${esc(p.name)}</h2><p>${esc(p.brief)}</p>
+      const rows=desk.jobs.filter(j=>j.project===p.id);return `<article class="record"><h2 translate="no">${esc(p.name)}</h2><p translate="no">${esc(p.brief)}</p>
         <div class="split"><span class="meta">进行中 ${rows.filter(j=>j.status!=="delivered").length} · 已交付 ${rows.filter(j=>j.status==="delivered").length}</span>${btn("查看任务","pick-project","smallbtn",p.id)}</div></article>`;}).join("")}</div>`:'<div class="empty"><h2>尚未建立项目</h2><p>也可以在新建任务时一起建立项目。</p></div>');
 }
 function membersView(){
@@ -98,7 +98,7 @@ function membersView(){
   main.innerHTML=title("成员","安排制作与审定，查看每个人手中的任务。",isLead()?btn("＋ 添加成员","new-member","primary"):"")+
    `<div class="records">${desk.members.map(m=>{
      const count=desk.jobs.filter(j=>j.status!=="delivered"&&[j.owner,j.reviewer].includes(m.id)).length;
-     return `<article class="record"><div class="row"><span class="avatar">${esc(m.name.slice(-1))}</span><div><h2>${esc(m.name)}</h2><p>${m.role==="lead"?"组长":"组员"}</p></div></div><div class="split"><span class="meta">参与 ${count} 项进行中的任务</span>${btn("查看任务","pick-person","smallbtn",m.id)}</div>
+     return `<article class="record"><div class="row"><span class="avatar">${esc(m.name.slice(-1))}</span><div><h2 translate="no">${esc(m.name)}</h2><p>${m.role==="lead"?"组长":"组员"}</p></div></div><div class="split"><span class="meta">参与 ${count} 项进行中的任务</span>${btn("查看任务","pick-person","smallbtn",m.id)}</div>
        ${isLead()&&session.shared&&m.role!=="lead"?`<div class="row space">${btn("生成邀请链接","invite","smallbtn",m.id)}${btn("撤回访问","revoke","smallbtn",m.id)}</div>`:""}</article>`;}).join("")}</div>`;
 }
 function jobView(j){
@@ -114,14 +114,14 @@ function jobView(j){
   if(maker&&j.status==="ready")act.push(btn("登记交付","deliver-job","primary"));
   const facts=[["所属项目",j.project_name],["交付位置",j.place+" · "+j.kind],["发布范围",j.scope==="public"?"公开":"内部"],["制作者",j.owner_name||"待分派"],["审定人",j.reviewer_name||"待分派"],["截止日期",j.due||"未安排"],["优先级",j.priority==="high"?"优先":"普通"]];
   const latestReturn=j.history.find(x=>x.action==="return");
-  main.innerHTML=`<a class="back" href="#/desk">← 制作任务</a>`+title(j.title,j.project_name+" / "+j.place,pill(j.status))+
-  `<div class="jobdetail"><section class="panel pad"><h2>制作要求</h2><p class="brief">${esc(j.brief||"尚未填写制作说明。")}</p>
-    ${j.status==="changes"&&latestReturn?`<div class="returnnote"><strong>退修意见</strong><p>${esc(latestReturn.detail)}</p></div>`:""}
-    ${j.version?`<a class="submitted" href="#/asset/${j.asset}/${j.version}">${jobThumb(j)}<span><strong>${esc(j.asset_name)}</strong><small>提交版本 ${vnum(j.version_num)} · 查看文件与预览 →</small></span></a>`:""}
+  main.innerHTML=`<a class="back" href="#/desk">← 制作任务</a>`+title(j.title,j.project_name+" / "+j.place,pill(j.status),true)+
+  `<div class="jobdetail"><section class="panel pad"><h2>制作要求</h2><p class="brief"${j.brief?' translate="no"':""}>${esc(j.brief||"尚未填写制作说明。")}</p>
+    ${j.status==="changes"&&latestReturn?`<div class="returnnote"><strong>退修意见</strong><p translate="no">${esc(latestReturn.detail)}</p></div>`:""}
+    ${j.version?`<a class="submitted" href="#/asset/${j.asset}/${j.version}">${jobThumb(j)}<span><strong translate="no">${esc(j.asset_name)}</strong><small>提交版本 ${vnum(j.version_num)} · 查看文件与预览 →</small></span></a>`:""}
     <div class="row space">${act.join("")}${j.use_id?'<a class="btn" href="#/uses">查看使用位置</a>':""}</div>
-    <h3 class="section">工作记录</h3><ol class="history workhistory">${j.history.map(e=>`<li><strong>${esc(verbs[e.action]||e.action)}</strong> · ${esc(e.actor_name)} ${e.num?'<span class="ver">'+vnum(e.num)+'</span>':""}
-    ${e.detail&&e.action!=="create"?`<p>${esc(e.detail)}</p>`:""}<time>${esc(when(e.created))}</time></li>`).join("")}</ol>
-    </section><aside class="panel pad"><h2>分工与交付</h2><dl class="facts">${facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></aside></div>`;
+    <h3 class="section">工作记录</h3><ol class="history workhistory">${j.history.map(e=>`<li><strong>${esc(verbs[e.action]||e.action)}</strong> · <span translate="no">${esc(e.actor_name)}</span> ${e.num?'<span class="ver">'+vnum(e.num)+'</span>':""}
+    ${e.detail&&e.action!=="create"?`<p translate="no">${esc(e.detail)}</p>`:""}<time>${esc(when(e.created))}</time></li>`).join("")}</ol>
+    </section><aside class="panel pad"><h2>分工与交付</h2><dl class="facts">${facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd${(k==="所属项目"||k==="制作者"&&j.owner_name||k==="审定人"&&j.reviewer_name)?' translate="no"':""}>${k==="交付位置"?'<span translate="no">'+esc(j.place)+'</span> · <span>'+esc(j.kind)+'</span>':esc(v)}</dd>`).join("")}</dl></aside></div>`;
 }
 async function teamView(page,key,stamp){
   const data=await api("desk");if(stamp!==routeNumber)return;
@@ -158,7 +158,7 @@ Object.assign(actions,{
   "team-demo":()=>modal("体验示例项目","<p>在这个空工作区载入一个示例项目、两位组员、四项任务与对应模型。</p>","载入示例",async()=>{await api("demo","POST",{});await done("已载入输送线示例项目");}),
   "new-job":()=>{
     const def=workFilter.project||desk.projects[0]?.id||"_new";
-    const pfield=selectField("所属项目","project",[...desk.projects.map(p=>[p.id,p.name]),["_new","新建项目…"]],def);
+    const pfield=selectField("所属项目","project",[...desk.projects.map(p=>[p.id,p.name,true]),["_new","新建项目…"]],def);
     modal("新建制作任务",textField("任务名称","title","",180,true)+pfield+'<div id="project-name">'+textField("新项目名称","project_name","",100,true)+'</div>'+
       textField("交付位置","place","",180,true)+area("制作要求（选填）","brief")+
       '<div class="formpair">'+selectField("用途","kind",["镜头","网页","其他"],"镜头")+selectField("发布范围","scope",[["internal","内部"],["public","公开"]],"internal")+'</div>'+
@@ -171,7 +171,7 @@ Object.assign(actions,{
     await api("jobs/"+j.id+"/assign","POST",{...Object.fromEntries(d),rev:j.rev});await done("分工已保存");});},
   "reuse-job":async()=>{const j=job;const versions=(await api("reusable")).filter(v=>j.scope!=="public"||v.rights==="public");
     if(!versions.length){modal("选用已有版本","<p>尚无符合此任务发布范围的已审定版本。可以回到任务提交制作文件。</p>",null,null);return;}
-    modal("选用已有版本",selectField("提交给本任务审定的版本","version",versions.map(v=>[v.id,v.name+" · "+vnum(v.num)]),versions[0].id),"提交审定",async d=>{
+    modal("选用已有版本",selectField("提交给本任务审定的版本","version",versions.map(v=>[v.id,v.name+" · "+vnum(v.num),true]),versions[0].id),"提交审定",async d=>{
       await api("jobs/"+j.id+"/reuse","POST",{version:d.get("version"),rev:j.rev});await done("已提交审定");});
   },
   "submit-job":async()=>{const j=job,as=await api("assets"),def=j.asset||"_new";

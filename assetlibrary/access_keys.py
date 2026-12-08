@@ -1,5 +1,6 @@
 """Owner-issued, folder-scoped browser credentials."""
 import hmac
+import ipaddress
 import secrets
 import string
 import time
@@ -117,7 +118,11 @@ def scoped_info(db,key):
     return counts,unassigned,tags
 
 
-def register(app,lib,shared):
+def register(app,lib,shared,host="127.0.0.1"):
+    try:
+        lan_bound = shared and not ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        lan_bound = False
     def payload():
         data=request.get_json()
         if not isinstance(data,dict):
@@ -168,7 +173,7 @@ def register(app,lib,shared):
                     flags=db.execute("SELECT can_download,can_create,can_group FROM access_flags WHERE key_id=?",(item["id"],)).fetchone()
                     item.update(dict(flags) if flags else {"can_download":0,"can_create":0,"can_group":0})
                     item["folders"]=[r[0] for r in db.execute("SELECT folder FROM access_branches WHERE key_id=?",(item["id"],))]
-                return {"items":items,"required":mandatory(db),"shared":shared,"lan_browse":app.config["LAN_BROWSE"]}
+                return {"items":items,"required":mandatory(db),"shared":shared,"lan_bound":lan_bound,"lan_browse":app.config["LAN_BROWSE"]}
         data=payload()
         name=field(data,"name",80,required=True)
         units={"hour":3600,"day":86400,"month":30*86400,"year":365*86400}

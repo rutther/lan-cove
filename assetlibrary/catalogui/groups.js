@@ -18,7 +18,7 @@ export function groupColors(info) {
   let slot=0;
   for(const group of groups){
     const custom=folderTrail(info,group.id).findLast(f=>validColor.test(f.color));
-    let color=custom?.color;
+    let color=custom?.color || group.automatic_color;
     if(!color){
       do {
         color=branchColors[slot] ?? 'hsl('+Math.round(slot*137.508)%360+' 66% 48%)';

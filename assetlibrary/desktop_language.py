@@ -1,0 +1,148 @@
+"""Strings owned by the Windows launcher and the per-user language preference."""
+import locale
+import os
+import threading
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from .error_messages import error_message
+
+LANGUAGES = ("zh-CN", "en")
+
+ENGLISH = {
+    "览库": "LAN-COVE",
+    "览库 · 设置": "LAN-COVE · Settings",
+    "设置": "Settings",
+    "版本 {version}": "Version {version}",
+    "开发版": "Development build",
+    "正在启动": "Starting",
+    "尚未打开资料库": "No library open",
+    "访问地址": "Address",
+    "检查更新": "Check for updates",
+    "网页访问": "Web access",
+    "打开网页或分享地址。": "Open the library in your browser or share its address.",
+    "打开网页": "Open in browser",
+    "复制访问地址": "Copy address",
+    "密钥与主账号": "Access keys & account",
+    "当前资料库": "Current library",
+    "选择要使用的资料库，或打开整库 ZIP。": "Choose a library or open a full library backup.",
+    "切换到曾打开的资料库…": "Switch to a recent library…",
+    "选择已有库…": "Open existing…",
+    "新建空库…": "New library…",
+    "从 ZIP 打开资料库…": "Open backup…",
+    "资产存储位置": "Asset storage",
+    "网络访问": "Network access",
+    "设置局域网访问权限。": "Manage access from your local network.",
+    "允许可信局域网设备访问": "Allow trusted devices on the LAN",
+    "监听地址": "Listen address",
+    "允许局域网免密浏览（只读）": "Allow read-only LAN browsing without a key",
+    "撤销更改": "Discard changes",
+    "应用": "Apply",
+    "已复制访问地址": "Address copied",
+    "系统未能启动默认浏览器。": "Windows could not open the default browser.",
+    "无法打开系统默认浏览器。": "Could not open the default browser.",
+    "待新建空库": "New library to create",
+    "待切换": "Library to open",
+    "待切换到恢复副本": "Restored copy to open",
+    "应用后，此库将允许局域网免密浏览。": "Applying will allow LAN browsing without a key.",
+    "有未应用的更改": "Unapplied changes",
+    "设置已生效": "Settings are active",
+    "运行中 · 局域网共享": "Running · LAN access",
+    "运行中 · 仅本机": "Running · This computer only",
+    "局域网访问地址": "LAN address",
+    "本机访问地址": "Local address",
+    "磁盘可用 {space} GiB": "{space} GiB free",
+    "资料库磁盘不可用": "Library drive unavailable",
+    "服务未运行": "Service stopped",
+    "无法选择资料库": "Could not select library",
+    "选择已有资料库（含 library.sqlite3）": "Choose a library folder containing library.sqlite3",
+    "新库将建在哪个目录下？": "Choose a parent folder for the new library",
+    "新建空库": "New library",
+    "资料库名称（同时作为新文件夹名称）": "Library name (also used for the new folder)",
+    "请使用有效的文件夹名称。": "Enter a valid folder name.",
+    "同名文件或目录已存在，请换一个名称。": "A file or folder with this name already exists. Choose another name.",
+    "选择要打开的整库 ZIP": "Choose a full library ZIP backup",
+    "ZIP 备份": "ZIP backup",
+    "选择放置新资料库的文件夹": "Choose a folder for the restored library",
+    "资产库-恢复-": "Restored-library-",
+    "正在更新": "Updating",
+    "更新完成后即可恢复资料库。": "The library can be restored once the update finishes.",
+    "正在还原独立副本，当前服务继续运行…": "Restoring a separate copy. The current library remains available…",
+    "当前网卡没有这个 IPv4 地址。请重新选择监听地址。": "This IPv4 address is unavailable on the current adapter. Choose another listen address.",
+    "更改已应用": "Changes applied",
+    "应用失败，当前设置见上方运行状态。": "Could not apply changes. The status above shows the active settings.",
+    "设置未应用": "Settings could not be applied",
+    "更新完成后服务会自动重启。": "The service will restart when the update finishes.",
+    "正在恢复备份": "Restoring backup",
+    "恢复完成后即可退出。": "You can exit when the restore finishes.",
+    "恢复失败": "Restore failed",
+    "无法恢复备份": "Could not restore backup",
+    "新资料库已创建。点击「应用」打开它。": "Library created. Choose Apply to open it.",
+    "服务意外停止。请重新选择资料库并应用。": "The service stopped unexpectedly. Select the library and choose Apply.",
+    "已有实例正在启动，请稍后从通知区域打开。": "LAN-COVE is already starting. Open it from the notification area in a moment.",
+    "原共享地址已离线；本次仅供本机访问。": "The saved LAN address is offline. Access is currently limited to this computer.",
+    "更新未完成": "Update incomplete",
+    "使用更新前的程序打开资料库副本？": "Open a copy of the library using the previous version?",
+    "无法恢复": "Could not restore",
+    "退出并停止服务": "Exit and stop service",
+    "点击查看更新内容并选择安装时间。": "Click to review the release notes and choose when to install.",
+    "览库 {version} 可更新": "LAN-COVE {version} is available",
+    "此目录没有资料库数据库。请选择包含 library.sqlite3 的目录。": "This folder has no library database. Choose a folder containing library.sqlite3.",
+    "该数据库不属于制作资产库。": "This database is not a LAN-COVE library.",
+    "资料库身份记录缺失。": "The database has no library identity record.",
+    "这个位置的资料库已更换。请重新选择要打开的库。": "The library at this location was replaced. Select the library you want to open.",
+    "启动设置缺少资料库位置，请选择已有库。": "Startup settings do not include a library path. Choose an existing library.",
+    "请选择曾打开的资料库。命令行可用 --data-dir 指定其目录。": "Select a recently opened library. At the command line, specify its folder with --data-dir.",
+    "当前库已打开，未能写入已知资料库列表。": "Library opened. The recent library list could not be saved.",
+    "备份格式与当前版本不匹配。": "This backup is incompatible with the current version.",
+    "备份资料表校验失败。": "The backup database failed verification.",
+    "资料表结构与本软件不匹配。": "This database schema is incompatible with LAN-COVE.",
+    "恢复到的新目录已经存在，请换一个目录名。": "The restore destination already exists. Choose another folder.",
+    "请选择由资产组工作台导出的完整 ZIP 备份。": "Select a full ZIP backup exported by LAN-COVE.",
+}
+
+
+def system_language():
+    if os.name == "nt":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\AssetTeam\Installer") as key:
+                installed = str(winreg.QueryValueEx(key, "Language")[0])
+            if installed in {"1033", "2052"}:
+                return "en" if installed == "1033" else "zh-CN"
+        except OSError:
+            pass
+    return "zh-CN" if (locale.getlocale()[0] or "").lower().startswith(("zh", "chinese")) else "en"
+
+
+class LanguagePreference:
+    def __init__(self, home):
+        self.path = Path(home) / "language.txt"
+        self.lock = threading.Lock()
+        try:
+            saved = self.path.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            saved = None
+        self.language = saved if saved in LANGUAGES else system_language()
+
+    def set(self, language):
+        if language not in LANGUAGES:
+            raise ValueError("Unsupported interface language")
+        with self.lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temp = None
+            try:
+                with NamedTemporaryFile("w", encoding="utf-8", dir=self.path.parent, delete=False) as file:
+                    temp = Path(file.name)
+                    file.write(language)
+                os.replace(temp, self.path)
+                self.language = language
+            finally:
+                if temp:
+                    temp.unlink(missing_ok=True)
+
+    def text(self, source, **fields):
+        message = ENGLISH.get(source) if self.language == "en" else source
+        if message is None:
+            message = error_message(source, self.language)
+        return message.format(**fields) if fields else message

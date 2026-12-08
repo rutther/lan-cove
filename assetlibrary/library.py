@@ -118,6 +118,9 @@ class Library:
                     db.execute(statement)
             migrate(db)
             production.initialize(db,version,self.root.name)
+            if not restoring:
+                from .scenes import backfill_model_files
+                backfill_model_files(self, db)
             db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
     @contextmanager

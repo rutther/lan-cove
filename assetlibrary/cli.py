@@ -15,7 +15,8 @@ from . import __version__
 from .backup import backup_file, restore
 from .library import Library, Problem
 from .sample import examples
-from .web import REQUEST_LIMIT, create_app
+from .web import create_app
+from .scene_import import REQUEST_LIMIT as SCENE_IMPORT_REQUEST_LIMIT
 
 
 def app_home():
@@ -37,7 +38,7 @@ def make_server(root,host,port,shared,*,lan_browse=False,updater=None):
         updater.bind_library(root,host,port,shared,lan_browse)
     app=create_app(root,shared=shared,host=host,lan_browse=lan_browse,updater=updater)
     # Waitress parses the loop timeout as integer seconds. Its default blocks until I/O.
-    options=dict(threads=6,channel_timeout=180,max_request_body_size=REQUEST_LIMIT+1048576,
+    options=dict(threads=6,channel_timeout=180,max_request_body_size=SCENE_IMPORT_REQUEST_LIMIT,
                  clear_untrusted_proxy_headers=True)
     if sys.platform=="win32":
         # A reused Windows port can deliver a browser request to a different library.

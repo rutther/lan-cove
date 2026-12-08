@@ -1,5 +1,12 @@
 Unicode True
 !include "MUI2.nsh"
+!define MUI_LANGDLL_ALWAYSSHOW
+!define MUI_LANGDLL_WINDOWTITLE "览库 LAN-COVE"
+!define MUI_LANGDLL_INFO "请选择语言 / Choose a language"
+!define MUI_LANGDLL_REGISTRY_ROOT HKCU
+!define MUI_LANGDLL_REGISTRY_KEY "Software\AssetTeam\Installer"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "Language"
+
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
@@ -12,7 +19,7 @@ Var InstalledVersion
 Var UpdateMode
 Var WaitCount
 !define SETTINGS "Software\AssetTeam\Installer"
-Name "览库"
+Name "$(LCBrand)"
 OutFile "${SETUP}"
 RequestExecutionLevel user
 ManifestDPIAware True
@@ -23,7 +30,7 @@ Icon "icon.ico"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "setup-header.bmp"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "setup-brand.bmp"
-BrandingText "览库"
+BrandingText "$(LCBrand)"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=2052 "ProductName" "览库"
 VIAddVersionKey /LANG=2052 "FileDescription" "览库 Windows 安装向导"
@@ -31,24 +38,79 @@ VIAddVersionKey /LANG=2052 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "LAN-COVE contributors"
 
-!define MUI_WELCOMEPAGE_TITLE "安装览库"
-!define MUI_WELCOMEPAGE_TEXT "在这台电脑上创建和管理资料库，也可以通过局域网共享给团队。$\r$\n$\r$\n将为当前 Windows 用户安装 览库 ${VERSION}。"
+VIAddVersionKey /LANG=1033 "ProductName" "LAN-COVE"
+VIAddVersionKey /LANG=1033 "FileDescription" "LAN-COVE Windows Setup"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "LAN-COVE contributors"
+
+!define MUI_WELCOMEPAGE_TITLE "$(LCWelcome)"
+!define MUI_WELCOMEPAGE_TEXT "$(LCWelcomeBody)"
 !insertmacro MUI_PAGE_WELCOME
-!define MUI_DIRECTORYPAGE_TEXT_TOP "请选择程序的安装位置。素材保存在独立的资料库目录，可在启动器中新建或切换。"
+!define MUI_DIRECTORYPAGE_TEXT_TOP "$(LCDirectory)"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE DirectoryPre
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckDirectory
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom OptionsPage SaveOptions
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TITLE "览库已安装"
-!define MUI_FINISHPAGE_TEXT "首次打开会进入本机素材库。你可以新建资产组、添加素材，或在启动器中切换已有资料库。以后可从开始菜单打开 览库。"
+!define MUI_FINISHPAGE_TITLE "$(LCFinish)"
+!define MUI_FINISHPAGE_TEXT "$(LCFinishBody)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\AssetTeam.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "现在打开览库"
+!define MUI_FINISHPAGE_RUN_TEXT "$(LCRun)"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "English"
+
+LangString LCBrand ${LANG_SIMPCHINESE} "览库"
+LangString LCBrand ${LANG_ENGLISH} "LAN-COVE"
+LangString LCWelcome ${LANG_SIMPCHINESE} "安装览库"
+LangString LCWelcome ${LANG_ENGLISH} "Install LAN-COVE"
+LangString LCWelcomeBody ${LANG_SIMPCHINESE} "在这台电脑上创建和管理资料库，也可以通过局域网共享给团队。$\r$\n$\r$\n将为当前 Windows 用户安装 览库 ${VERSION}。"
+LangString LCWelcomeBody ${LANG_ENGLISH} "Create and manage libraries on this computer and share them with your team over the LAN.$\r$\n$\r$\nLAN-COVE ${VERSION} will be installed for the current Windows user."
+LangString LCDirectory ${LANG_SIMPCHINESE} "请选择程序的安装位置。素材保存在独立的资料库目录，可在启动器中新建或切换。"
+LangString LCDirectory ${LANG_ENGLISH} "Choose where to install the application. Assets are stored in separate library folders, which you can create or switch in the launcher."
+LangString LCFinish ${LANG_SIMPCHINESE} "览库已安装"
+LangString LCFinish ${LANG_ENGLISH} "LAN-COVE is installed"
+LangString LCFinishBody ${LANG_SIMPCHINESE} "首次打开会进入本机素材库。你可以新建资产组、添加素材，或在启动器中切换已有资料库。以后可从开始菜单打开 览库。"
+LangString LCFinishBody ${LANG_ENGLISH} "Open LAN-COVE to create asset groups, add assets, or select an existing library. You can also open LAN-COVE from the Start menu."
+LangString LCRun ${LANG_SIMPCHINESE} "现在打开览库"
+LangString LCRun ${LANG_ENGLISH} "Open LAN-COVE now"
+LangString LCWriteFailure ${LANG_SIMPCHINESE} "无法写入所选位置。请选择当前用户有写入权限的文件夹。"
+LangString LCWriteFailure ${LANG_ENGLISH} "Cannot write to this location. Choose a folder you can write to."
+LangString LCOptions ${LANG_SIMPCHINESE} "安装选项"
+LangString LCOptions ${LANG_ENGLISH} "Installation options"
+LangString LCOptionsBody ${LANG_SIMPCHINESE} "选择以后如何打开览库。"
+LangString LCOptionsBody ${LANG_ENGLISH} "Choose how to open LAN-COVE."
+LangString LCVerify ${LANG_SIMPCHINESE} "已安装 ${VERSION}。安装向导将核对程序文件并应用所选选项。$\r$\n程序位置：$INSTDIR"
+LangString LCVerify ${LANG_ENGLISH} "${VERSION} is already installed. Setup will verify the program files and apply these options.$\r$\nLocation: $INSTDIR"
+LangString LCLocation ${LANG_SIMPCHINESE} "程序将安装到 $INSTDIR"
+LangString LCLocation ${LANG_ENGLISH} "Install location: $INSTDIR"
+LangString LCDesktopShortcut ${LANG_SIMPCHINESE} "创建桌面快捷方式"
+LangString LCDesktopShortcut ${LANG_ENGLISH} "Create a desktop shortcut"
+LangString LCStartup ${LANG_SIMPCHINESE} "开机自启"
+LangString LCStartup ${LANG_ENGLISH} "Start at Windows sign-in"
+LangString LCMenu ${LANG_SIMPCHINESE} "开始菜单中会保留 览库 入口。"
+LangString LCMenu ${LANG_ENGLISH} "LAN-COVE will be available in the Start menu."
+LangString LCInstall ${LANG_SIMPCHINESE} "安装"
+LangString LCInstall ${LANG_ENGLISH} "Install"
+LangString LCInUse ${LANG_SIMPCHINESE} "程序文件正在使用中。请等当前上传完成，从通知区域退出览库后点「重试」。取消可保留当前版本。"
+LangString LCInUse ${LANG_ENGLISH} "Program files are in use. Finish any uploads, exit LAN-COVE from the notification area, then choose Retry. Cancel keeps the current version."
+LangString LCRetain ${LANG_SIMPCHINESE} "无法保留更新前的程序。请检查可用空间后重试。"
+LangString LCRetain ${LANG_ENGLISH} "Cannot keep the previous application. Check free disk space and retry."
+LangString LCMissingPath ${LANG_SIMPCHINESE} "安装位置为空。请重新选择程序目录。"
+LangString LCMissingPath ${LANG_ENGLISH} "The installation path is empty. Choose an installation folder."
+LangString LCInstalling ${LANG_SIMPCHINESE} "正在由 Windows Installer 安装程序文件，请查看系统安装进度。"
+LangString LCInstalling ${LANG_ENGLISH} "Windows Installer is installing the application. See its progress window."
+LangString LCRestart ${LANG_SIMPCHINESE} "需要重新启动 Windows 才能完成安装。"
+LangString LCRestart ${LANG_ENGLISH} "Restart Windows to complete installation."
+LangString LCFailed ${LANG_SIMPCHINESE} "Windows Installer 未能完成安装（错误码 $0）。"
+LangString LCFailed ${LANG_ENGLISH} "Windows Installer could not finish (error $0)."
+LangString LCUnverified ${LANG_SIMPCHINESE} "新版程序已安装，但原资料库尚未通过核对。请连接原磁盘。旧程序保存在用户目录 AssetTeam\updates 中。"
+LangString LCUnverified ${LANG_ENGLISH} "The application was updated, but the original library has not been verified. Reconnect the original drive. The previous application is stored in AssetTeam\updates in your user profile."
 
 Function .onInit
     SetRegView 64
+    !insertmacro MUI_LANGDLL_DISPLAY
     ${GetParameters} $0
     ClearErrors
     ${GetOptions} $0 "/UPDATE" $1
@@ -94,33 +156,33 @@ Function CheckDirectory
     Delete "$1"
     Return
     path_error:
-        MessageBox MB_ICONEXCLAMATION|MB_OK "无法写入所选位置。请选择当前用户有写入权限的文件夹。"
+        MessageBox MB_ICONEXCLAMATION|MB_OK "$(LCWriteFailure)"
         Abort
 FunctionEnd
 
 Function OptionsPage
-    !insertmacro MUI_HEADER_TEXT "安装选项" "选择以后如何打开览库。"
+    !insertmacro MUI_HEADER_TEXT "$(LCOptions)" "$(LCOptionsBody)"
     nsDialogs::Create 1018
     Pop $0
     ${If} $0 == error
         Abort
     ${EndIf}
     ${If} $InstalledVersion == "${VERSION}"
-        ${NSD_CreateLabel} 0 0 100% 30u "已安装 ${VERSION}。安装向导将核对程序文件并应用所选选项。$\r$\n程序位置：$INSTDIR"
+        ${NSD_CreateLabel} 0 0 100% 30u "$(LCVerify)"
     ${Else}
-        ${NSD_CreateLabel} 0 0 100% 26u "程序将安装到 $INSTDIR"
+        ${NSD_CreateLabel} 0 0 100% 26u "$(LCLocation)"
     ${EndIf}
     Pop $0
-    ${NSD_CreateCheckbox} 0 40u 100% 14u "创建桌面快捷方式"
+    ${NSD_CreateCheckbox} 0 40u 100% 14u "$(LCDesktopShortcut)"
     Pop $DesktopBox
     ${NSD_SetState} $DesktopBox $DesktopChoice
-    ${NSD_CreateCheckbox} 0 64u 100% 14u "开机自启"
+    ${NSD_CreateCheckbox} 0 64u 100% 14u "$(LCStartup)"
     Pop $StartupBox
     ${NSD_SetState} $StartupBox $StartupChoice
-    ${NSD_CreateLabel} 0 94u 100% 18u "开始菜单中会保留 览库 入口。"
+    ${NSD_CreateLabel} 0 94u 100% 18u "$(LCMenu)"
     Pop $0
     GetDlgItem $0 $HWNDPARENT 1
-    SendMessage $0 ${WM_SETTEXT} 0 "STR:安装"
+    SendMessage $0 ${WM_SETTEXT} 0 "STR:$(LCInstall)"
     nsDialogs::OnBack SaveOptions
     nsDialogs::Show
 FunctionEnd
@@ -153,7 +215,7 @@ Function CheckRunningCopy
             Sleep 500
             Goto retry_open
         ${EndIf}
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "程序文件正在使用中。请等当前上传完成，从通知区域退出览库后点「重试」。取消可保留当前版本。" /SD IDCANCEL IDRETRY retry_open
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(LCInUse)" /SD IDCANCEL IDRETRY retry_open
         SetErrorLevel 32
         Abort
     ${EndIf}
@@ -173,7 +235,7 @@ Section
         ClearErrors
         CopyFiles /SILENT "$8\AssetTeam.exe" "$PLUGINSDIR\previous.exe"
         IfErrors 0 legacy_copy_done
-        MessageBox MB_OK|MB_ICONSTOP "无法保留更新前的程序。请检查可用空间后重试。" /SD IDOK
+        MessageBox MB_OK|MB_ICONSTOP "$(LCRetain)" /SD IDOK
         SetErrorLevel 1
         Abort
     ${EndIf}
@@ -199,7 +261,7 @@ Section
     ${EndIf}
     StrCpy $3 "$INSTDIR"
     ${If} $3 == ""
-        MessageBox MB_OK|MB_ICONSTOP "安装位置为空。请重新选择程序目录。" /SD IDOK
+        MessageBox MB_OK|MB_ICONSTOP "$(LCMissingPath)" /SD IDOK
         SetErrorLevel 87
         Abort
     ${EndIf}
@@ -216,7 +278,7 @@ Section
     StrCpy $5 "/passive"
     IfSilent 0 +2
         StrCpy $5 "/qn"
-    DetailPrint "正在由 Windows Installer 安装程序文件，请查看系统安装进度。"
+    DetailPrint "$(LCInstalling)"
     SetDetailsPrint none
     ExecWait '"$SYSDIR\msiexec.exe" /i "$PLUGINSDIR\AssetTeam.msi" $5 /norestart INSTALLDIR="$3" ADDLOCAL=$1 $2' $0
     SetDetailsPrint both
@@ -224,9 +286,9 @@ Section
         StrCpy $0 1603
     ${EndIf}
     ${If} $0 == 3010
-        DetailPrint "需要重新启动 Windows 才能完成安装。"
+        DetailPrint "$(LCRestart)"
     ${ElseIf} $0 != 0
-        MessageBox MB_OK|MB_ICONSTOP "Windows Installer 未能完成安装（错误码 $0）。" /SD IDOK
+        MessageBox MB_OK|MB_ICONSTOP "$(LCFailed)" /SD IDOK
         SetErrorLevel $0
         Abort
     ${EndIf}
@@ -235,7 +297,7 @@ Section
     ${If} $6 != 0
         CreateDirectory "$LOCALAPPDATA\AssetTeam\updates\previous-$InstalledVersion"
         CopyFiles /SILENT "$PLUGINSDIR\previous.exe" "$LOCALAPPDATA\AssetTeam\updates\previous-$InstalledVersion\AssetTeam.exe"
-        MessageBox MB_OK|MB_ICONSTOP "新版程序已安装，但原资料库尚未通过核对。请连接原磁盘。旧程序保存在用户目录 AssetTeam\updates 中。" /SD IDOK
+        MessageBox MB_OK|MB_ICONSTOP "$(LCUnverified)" /SD IDOK
         SetErrorLevel 1
         Abort
     ${EndIf}

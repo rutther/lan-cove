@@ -1,9 +1,8 @@
 """Scope automation to the project and to the exact published member."""
 import json
-import re
-from flask import current_app, g, request, send_file, url_for
+from flask import g, request, send_file, url_for
 
-from . import __version__, catalog, handoff
+from . import catalog, handoff
 from .catalog_routes import object_body, mime
 from .library import Problem, digest_stream, field, lookup
 from .production import ProductionError
@@ -154,16 +153,6 @@ def register(api,lib,shared,write):
 
     @api.get("/openapi.json")
     def spec():
-        paths={}
-        for rule in current_app.url_map.iter_rules():
-            if not rule.rule.startswith("/api/v2/"):continue
-            path=re.sub(r"<(?:[^:>]+:)?(\w+)>",r"{\1}",rule.rule[7:])
-            ops=paths.setdefault("/"+path.lstrip("/"),{})
-            for method in rule.methods-{"HEAD","OPTIONS"}:
-                op={"operationId":rule.endpoint.split(".")[-1],"parameters":[{"name":p,"in":"path","required":True,"schema":{"type":"string"}} for p in sorted(rule.arguments)],
-                    "responses":{"2XX":{"description":"操作成功"},"default":{"description":"含原因和请求编号的错误"}}}
-                if method in ("POST","PUT","PATCH","DELETE"):
-                    op["parameters"].append({"name":"X-Library-Request","in":"header","required":True,"schema":{"type":"string","enum":["1"]}})
-                ops[method.lower()]=op
-        return {"openapi":"3.1.0","info":{"title":"Asset Team Production","version":__version__},"servers":[{"url":"/api/v2"}],"paths":paths}
+        from .production_contract import document
+        return document()
 

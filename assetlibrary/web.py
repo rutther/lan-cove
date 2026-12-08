@@ -7,8 +7,9 @@ from flask import Flask, g, jsonify, request, send_file
 from werkzeug.exceptions import HTTPException
 
 from . import __version__
+from .error_messages import error_message
 from .backup import write_snapshot
-from .library import CATEGORIES, Library, Problem, choice, digest_stream, field, lookup, now
+from .library import CATEGORIES, Library, Problem, choice, digest_stream, field, ident, lookup, now
 from .sample import examples
 from . import team, access_keys
 
@@ -81,6 +82,8 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
 
     @app.before_request
     def local_editor():
+        if request.path.startswith("/api/"):
+            g.request_id = ident()
         if not shared and (request.remote_addr not in ("127.0.0.1","::1") or request.host.split(":")[0] not in ("localhost","127.0.0.1")):
             raise Problem("本机管理入口只接受服务电脑的本地连接。",403)
         if request.method not in {"GET","HEAD","OPTIONS"}:
@@ -89,6 +92,8 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
             origin=request.headers.get("Origin")
             if origin and origin != request.host_url.rstrip("/"):
                 raise Problem("页面来源与当前资料库不一致。",403)
+        if request.endpoint == "catalog.spec" and request.method in ("GET","HEAD"):
+            return  # The API schema contains no records or session information.
         if not request.path.startswith("/api/") or request.endpoint in ("access_login","owner_login","access_logout"):
             return
         with lib.connect() as db:
@@ -147,8 +152,18 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
 
     @app.after_request
     def local_headers(res):
-        if request.path in ("/","/library/") or request.path.startswith("/api/"):
-            res.headers.add("Link",'</llms.txt>; rel="describedby"; type="text/plain"')
+        if request.path in ("/","/library/","/agent.json","/llms.txt") or request.path.startswith("/api/"):
+            res.headers["X-LAN-COVE-Version"] = __version__
+            res.headers.add("Link", '</llms.txt>; rel="describedby"; type="text/plain", '
+                            '</agent.json>; rel="describedby"; type="application/json", '
+                            '</api/v1/openapi.json>; rel="service-desc"; type="application/json"')
+        if getattr(g,"request_id",None):
+            res.headers["X-Request-ID"] = g.request_id
+            if res.status_code >= 400:
+                # Route templates have no filenames, query strings, payloads or credentials.
+                route = request.url_rule.rule if request.url_rule else "(unmatched)"
+                app.logger.warning("request_id=%s method=%s route=%s status=%d",
+                                   g.request_id,request.method,route,res.status_code)
         res.headers["X-Content-Type-Options"]="nosniff"
         res.headers["Referrer-Policy"]="no-referrer"
         res.headers.setdefault("Content-Security-Policy","default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -156,11 +171,14 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
             res.headers["Cache-Control"]="no-store"
         return res
 
+    def error_language():
+        saved = request.cookies.get("lancove_language")
+        return saved if saved in ("zh-CN", "en") else request.accept_languages.best_match(["zh-CN", "en"], default="zh-CN")
+
     @app.errorhandler(Problem)
     def problem(err):
         if request.path.startswith("/api/v2/"):
-            from .library import ident
-            request_id=ident()
+            request_id=g.request_id
             code=getattr(err,"code","REQUEST_REJECTED")
             actor=getattr(g,"actor",None)
             if actor and request.method in ("POST","PUT","PATCH","DELETE"):
@@ -170,25 +188,31 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
                                    (actor["id"],f"{request.method} {request.path} · {code}",request_id,now()))
                 except (Problem,sqlite3.Error,OSError):
                     pass  # A read-only or unavailable library must still return its original error.
-            return jsonify(code=code,message=str(err),
+            return jsonify(code=code,message=error_message(str(err), error_language()),
                            recoverable=True,detail=getattr(err,"detail",{}),request_id=request_id),err.status
-        return jsonify(error=str(err)),err.status
+        return api_error(str(err),err.status)
+
+    def api_error(message,status):
+        message = error_message(message, error_language())
+        if not getattr(g,"request_id",None):
+            return jsonify(error=message),status
+        return jsonify(error=message,request_id=g.request_id),status
 
     @app.errorhandler(HTTPException)
     def http_error(err):
         message={413:"文件过大。资产文件上限为 256 MiB，预览图上限为 12 MiB。",
                  404:"找不到这个页面或文件。",400:"请求格式有误，请刷新后重试。"}.get(err.code,"无法完成该请求。")
-        return jsonify(error=message),err.code
+        return api_error(message,err.code)
 
     @app.errorhandler(sqlite3.OperationalError)
     def db_error(err):
         app.logger.exception("Database operation failed")
-        return jsonify(error="资料库写入或读取失败，请检查磁盘空间和目录权限后重试。"),503
+        return api_error("资料库写入或读取失败，请检查磁盘空间和目录权限后重试。",503)
 
     @app.errorhandler(OSError)
     def io_error(err):
         app.logger.exception("File operation failed")
-        return jsonify(error="读写文件失败，请检查目录、磁盘和备份。"),500
+        return api_error("读写文件失败，请检查目录、磁盘和备份。",500)
 
     @app.get("/")
     def home():
@@ -377,7 +401,7 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
             out.close()
             raise
 
-    access_keys.register(app,lib,shared)
+    access_keys.register(app,lib,shared,host)
     from .team_routes import register
     register(app,lib,shared,save_upload)
     from .catalog_routes import register_catalog

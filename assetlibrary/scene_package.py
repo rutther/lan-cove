@@ -5,7 +5,7 @@ import re
 import tempfile
 import zipfile
 
-from . import access_keys
+from . import access_keys, catalog
 from .handoff import member_allowed
 from .library import Problem, lookup
 
@@ -13,11 +13,12 @@ from .library import Problem, lookup
 def plan(lib, db, version, actor, access):
     source = lookup(db, "versions", version)
     asset = lookup(db, "assets", source["asset"])
-    media = db.execute("SELECT kind,deleted FROM media WHERE asset=?", (asset["id"],)).fetchone()
+    media = db.execute("SELECT kind,deleted,folder FROM media WHERE asset=?", (asset["id"],)).fetchone()
     if media["kind"] != "scene" or (media["deleted"] and actor["role"] != "lead"):
         raise Problem("找不到此场景。", 404)
     member_allowed(db, version, actor)
     files = []
+    source_details = []
     for row in db.execute("SELECT * FROM files WHERE version=? ORDER BY ordinal", (version,)):
         name = row["name"]
         if any(part in ("",".","..") for part in name.split("/")) or "\\" in name or ":" in name:
@@ -26,15 +27,46 @@ def plan(lib, db, version, actor, access):
         if not path.is_file():
             raise Problem("此版本的附件不齐全，无法下载完整场景。", 409)
         files.append((name, path))
+        source_details.append({"name":name,"hash":row["digest"],"size":row["size"]})
     if not files or files[0][0] != "scene.json":
         raise Problem("场景清单不存在。", 409)
     manifest = json.loads(files[0][1].read_bytes())
-    refs, models = {}, {}
+    manifest["sourceFiles"] = source_details
+    manifest["sceneName"] = asset["name"]
+    original_scene = db.execute("SELECT source_asset,source_version FROM scene_origins WHERE version=?",(version,)).fetchone()
+    manifest["sceneIdentity"] = list(original_scene) if original_scene else [asset["id"],version]
+    folders = {row["id"]:row for row in db.execute("""SELECT f.id,f.parent,f.name,f.rowid AS color_order,c.color
+        FROM folders f LEFT JOIN folder_colors c ON c.folder=f.id""")}
+    if access and not access["all_folders"]:
+        visible={row[0] for row in db.execute(access_keys.FOLDERS,(access["id"],))}
+        folders={key:row for key,row in folders.items() if key in visible}
+    def group_details(folder):
+        branch, seen = [], set()
+        while folder in folders and folder not in seen:
+            seen.add(folder)
+            branch.append(folders[folder])
+            folder=folders[folder]["parent"]
+        branch.reverse()
+        palette = []
+        inherited = None
+        for node in branch:
+            color = node["color"]
+            palette.append(color if color or inherited else catalog.automatic_folder_color(node["color_order"]))
+            inherited = color or inherited
+        return [node["name"] for node in branch] or None, palette
+
+    scene_path, scene_colors = group_details(media["folder"])
+    groups = {"scene":scene_path, "assets":{}}
+    colors = {}
+    if any(scene_colors):
+        colors["scene"] = scene_colors
+    refs, models, asset_names = {}, {}, {}
     for item in manifest["instances"]:
         key = (item["asset"], item["version"], item["ordinal"])
         if key not in refs:
-            row = db.execute("""SELECT f.digest,m.deleted FROM files f JOIN versions v ON v.id=f.version
-                              JOIN media m ON m.asset=v.asset WHERE v.asset=? AND v.id=? AND f.ordinal=?""", key).fetchone()
+            row = db.execute("""SELECT f.digest,f.name,m.deleted,m.folder,a.name AS asset_name FROM files f JOIN versions v ON v.id=f.version
+                              JOIN media m ON m.asset=v.asset JOIN assets a ON a.id=v.asset
+                              WHERE v.asset=? AND v.id=? AND f.ordinal=?""", key).fetchone()
             if not row:
                 raise Problem("缺少引用的模型版本，无法下载完整场景。", 409)
             if access:
@@ -48,7 +80,22 @@ def plan(lib, db, version, actor, access):
                 raise Problem("缺少引用的模型文件，无法下载完整场景。", 409)
             models[digest] = path
             refs[key] = "models/"+digest+".glb"
+            ref = json.dumps(key,separators=(",",":"))
+            asset_names[ref] = {"name":row["asset_name"],"filename":row["name"]}
+            origins = [r[0] for r in db.execute("SELECT source_ref FROM imported_scene_models WHERE version=? AND digest=?",
+                                                 (key[1],digest))]
+            origin = next((r for r in origins if json.loads(r)[2]==key[2]),origins[0] if len(origins)==1 else None)
+            if origin and origin!=ref:
+                asset_names[ref]["originKey"] = origin
+            group, palette = group_details(row["folder"])
+            groups["assets"][ref] = group
+            if any(palette):
+                colors.setdefault("assets", {})[ref] = palette
         item["file"] = refs[key]
+    if colors:
+        groups["colors"] = colors
+    manifest["storageGroups"]=groups
+    manifest["modelAssets"]=asset_names
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", asset["name"])[:100].strip(". ") or "场景"
     return dict(name=f"{name} V{source['num']}", files=files, models=models, manifest=manifest)
 

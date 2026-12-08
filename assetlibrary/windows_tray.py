@@ -17,7 +17,7 @@ OPEN, MANAGE, COPY, EXIT, CHECK = range(1, 6)
 
 
 class Tray:
-    def __init__(self, home, icon_file, dispatch):
+    def __init__(self, home, icon_file, dispatch, translate):
         suffix = hashlib.sha256(str(home.resolve()).casefold().encode()).hexdigest()[:20]
         self.name = "AssetTeam.Notification." + suffix
         self.mutex = win32event.CreateMutex(None, False, "Local\\" + self.name)
@@ -26,7 +26,8 @@ class Tray:
         self.visible = False
         self.skip_release = False
         self.dispatch = dispatch
-        self.status = ("正在启动", "")
+        self.text = translate
+        self.status = (translate("正在启动"), "")
         self.thread = None
         self.icon_file = str(icon_file)
         self.instance = win32api.GetModuleHandle(None)
@@ -81,7 +82,7 @@ class Tray:
     def refresh(self):
         status, _ = self.status
         data = (self.hwnd, 1, gui.NIF_ICON | gui.NIF_MESSAGE | gui.NIF_TIP,
-                NOTIFY, self.icon, "览库 · " + status)
+                NOTIFY, self.icon, self.text("览库") + " · " + status)
         gui.Shell_NotifyIcon(gui.NIM_MODIFY if self.visible else gui.NIM_ADD, data)
         self.visible = True
 
@@ -102,8 +103,8 @@ class Tray:
         if self.visible:
             try:
                 gui.Shell_NotifyIcon(gui.NIM_MODIFY, (self.hwnd, 1, gui.NIF_INFO, NOTIFY,
-                    self.icon, "览库", "点击查看更新内容并选择安装时间。", 10000,
-                    "览库 " + version + " 可更新", gui.NIIF_INFO))
+                    self.icon, self.text("览库"), self.text("点击查看更新内容并选择安装时间。"), 10000,
+                    self.text("览库 {version} 可更新", version=version), gui.NIIF_INFO))
             except pywintypes.error:
                 pass
 
@@ -128,13 +129,13 @@ class Tray:
                 if address:
                     gui.AppendMenu(menu, wc.MF_STRING | wc.MF_DISABLED, 0, address)
                 active = wc.MF_STRING if address else wc.MF_GRAYED
-                gui.AppendMenu(menu, active, OPEN, "打开网页")
-                gui.AppendMenu(menu, active, COPY, "复制访问地址")
+                gui.AppendMenu(menu, active, OPEN, self.text("打开网页"))
+                gui.AppendMenu(menu, active, COPY, self.text("复制访问地址"))
                 gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
-                gui.AppendMenu(menu, wc.MF_STRING, MANAGE, "设置")
-                gui.AppendMenu(menu, active, CHECK, "检查更新")
+                gui.AppendMenu(menu, wc.MF_STRING, MANAGE, self.text("设置"))
+                gui.AppendMenu(menu, active, CHECK, self.text("检查更新"))
                 gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
-                gui.AppendMenu(menu, wc.MF_STRING, EXIT, "退出并停止服务")
+                gui.AppendMenu(menu, wc.MF_STRING, EXIT, self.text("退出并停止服务"))
                 gui.SetMenuDefaultItem(menu, OPEN if address else MANAGE, False)
                 try:
                     gui.SetForegroundWindow(hwnd)

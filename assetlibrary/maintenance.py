@@ -57,28 +57,42 @@ def describe(db,key):
     return row
 
 
+def new_target(lib,db,data,kind):
+    raw=data.get("target","")
+    if not isinstance(raw,str) or not Path(raw).is_absolute():raise Problem("请输入这台电脑上的完整保存路径。")
+    target=Path(raw).resolve()
+    if target.exists() or not target.parent.is_dir() or target in lib.root.parents or lib.root in target.parents:
+        raise Problem("请在已有文件夹下填写一个新名称，位置要在当前资料库以外。",409)
+    for row in db.execute("SELECT * FROM storage_roots WHERE location IS NOT NULL"):
+        loc=Path(row["location"]).resolve()
+        if (target==loc or target in loc.parents or loc in target.parents) and not (row["purpose"]=="backup" and kind=="backup" and loc in target.parents):
+            raise Problem("请换一个位置，避免与已经登记的素材文件夹重叠。",409)
+    return target
+
+
+def backup_size(path):
+    try:
+        with zipfile.ZipFile(path) as archive:
+            if not {"library.sqlite3","manifest.json"}.issubset(archive.namelist()):
+                raise Problem("这个 ZIP 不是览库整库备份。场景下载包可解压后打开里面的网页。")
+            return sum(item.file_size for item in archive.infolist())
+    except zipfile.BadZipFile:
+        raise Problem("ZIP 文件损坏或格式无效，请重新选择。") from None
+
+
 def preflight(lib,db,data,actor):
     kind=data.get("type")
     if kind not in ("inventory","verify","migrate","backup","restore","cleanup"):
         raise Problem("未知维护操作。")
     options={}
     if kind in ("migrate","restore","backup"):
-        raw=data.get("target","")
-        if not isinstance(raw,str) or not Path(raw).is_absolute():raise Problem("请选择目标完整路径。")
-        target=Path(raw).resolve()
-        if target.exists() or not target.parent.is_dir() or target in lib.root.parents or lib.root in target.parents:
-            raise Problem("目标须位于现有父目录下，且与源库相互独立、尚未使用。",409)
-        for row in db.execute("SELECT * FROM storage_roots WHERE location IS NOT NULL"):
-            loc=Path(row["location"]).resolve()
-            if (target==loc or target in loc.parents or loc in target.parents) and not (row["purpose"]=="backup" and kind=="backup" and loc in target.parents):
-                raise Problem("目标与资产存储位置重叠。",409)
+        target=new_target(lib,db,data,kind)
         options["target"]=str(target)
         if kind=="restore":
             raw=data.get("archive","")
-            if not isinstance(raw,str) or not Path(raw).is_absolute() or not Path(raw).is_file():raise Problem("请选择已有备份文件。")
+            if not isinstance(raw,str) or not Path(raw).is_absolute() or not Path(raw).is_file():raise Problem("找不到这个 ZIP，请填写本机已有文件的完整路径。")
             options["archive"]=str(Path(raw).resolve())
-            with zipfile.ZipFile(raw) as z:
-                required=sum(i.file_size for i in z.infolist())
+            required=backup_size(raw)
         else:
             required=usage(lib,db)["managed_bytes"]+lib.database.stat().st_size
             if kind=="migrate":required*=2
@@ -124,7 +138,7 @@ def directory_report(lib):
         versions=db.execute("SELECT COUNT(*) FROM work_versions").fetchone()[0]
     for digest in expected:
         with lib.path(digest).open("rb") as f:
-            if digest_stream(f)[0]!=digest:raise Problem("对象摘要不符。",409)
+            if digest_stream(f)[0]!=digest:raise Problem("有文件的内容与入库记录不同。",409)
     return {"objects_verified":len(expected),"snapshots":versions,"external_members":external}
 
 

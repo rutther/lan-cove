@@ -17,18 +17,28 @@ def contract():
     meta=obj({"name":string,"folder":nullable,"description":string,"kind":{"enum":list(catalog.MEDIA)},"tags":array(string),"paths":array(string),"note":string})
     file=obj({"preview_mode":string,"ordinal":integer,"version":string,"name":string,"type":string,"size":integer,"digest":string,"path":string,"source":nullable})
     version=obj({"entry_ordinal":{"type":["integer","null"]},"id":string,"num":integer,"note":string,"created":string,"files":array(ref("File"))})
-    summary=obj({"id":string,"rev":integer,"name":string,"description":string,"folder":nullable,"kind":string,"number":integer,"version":nullable,"preview":nullable,
-                 "tags":array(string),"deleted":nullable,"modified":string})
-    asset={"allOf":[ref("Summary"),obj({"versions":array(ref("Version"))},["versions"])]}
+    fields={"id":string,"rev":integer,"name":string,"description":string,"folder":nullable,"kind":string,"number":integer,"version":nullable,"preview":nullable,
+            "filename":nullable,"version_date":nullable,"tags":array(string),"deleted":nullable,"modified":string}
+    base=obj(fields,fields)
+    summary={"allOf":[ref("AssetFields"),obj({"bytes":{"type":["integer","null"],"description":"列表中当前版本的可见文件大小，按内容去重，含场景引用的模型。旧场景清单离线时为 null。"}},["bytes"])]}
+    asset={"allOf":[ref("AssetFields"),obj({"versions":array(ref("Version"))},["versions"])]}
     revision=obj({"rev":integer},["rev"])
     color={"type":["string","null"],"pattern":"^#[0-9a-fA-F]{6}$"}
     folder=obj({"id":string,"name":string,"parent":nullable,"color":color})
     asset["allOf"][1]["properties"]["ingest_notes"]=array(string)
-    visible_folder=obj({**folder["properties"],"path":array(string)})
+    visible_folder=obj({**folder["properties"],"path":array(string),"color_order":integer,"automatic_color":color})
     info=obj({"version":string,"ingest_guide":string,"ingest_summary":string,"root":nullable,"local":{"type":"boolean"},"folders":array(visible_folder),
               "tags":array(obj({"id":string,"name":string,"count":integer})),"saved":array(obj({"id":string,"name":string,"query":string})),"types":{"type":"object"},"counts":{"type":"object"},"trash":integer,
               "unassigned":integer,"scene_limit":integer,"scene_counts":{"type":"object","additionalProperties":integer},"features":array(string)})
-    schemas={"Summary":summary,"Asset":asset,"File":file,"Version":version,"Folder":folder,"Revision":revision,"Metadata":meta,
+    for name in ("local","development_checkout","desktop_settings","access_key","restricted_folders","can_download","can_create","can_group","can_upload","can_manage","guest"):
+        info["properties"][name]={"type":"boolean"}
+    info["properties"].update(instance_id=string,library_name=nullable,member_name=string,
+        counts={"type":"object","additionalProperties":integer},types={"type":"object","additionalProperties":string})
+    info["required"]=list(info["properties"])
+    version["properties"].update(transfer_origin=string,transfer_files=array(obj({"name":string,"digest":string,"size":integer,"ordinal":integer},["name","digest","size","ordinal"])))
+    file["required"]=["preview_mode","ordinal","version","name","type","size","digest"]
+    version["required"]=["entry_ordinal","id","num","note","created","files"]
+    schemas={"AssetFields":base,"Summary":summary,"Asset":asset,"File":file,"Version":version,"Folder":folder,"Revision":revision,"Metadata":meta,
              "Page":obj({"items":array(ref("Summary")),"total":integer,"offset":integer,"limit":integer}),"Info":info,"Id":obj({"id":string})}
     paths={}
     def endpoint(path,method,desc,out="Id",*,body=None,code=200,query=None,media=None):
@@ -62,14 +72,14 @@ def contract():
     endpoint("/tags/{id}","patch","全库重命名标签",body=json_body(obj({"name":string},["name"])))
     endpoint("/tags/{id}","delete","移除标签及其关联")
     endpoint("/assets","get","查询素材","Page",query={"q":string,"extension":string,"folder":{"type":"string","description":"资产组 ID，或 unassigned 查未分组素材"},
-             "include_children":{"enum":["0","1"],"default":"1","description":"0 只查所选组，1 同时查子组"},"kind":{"enum":list(catalog.MEDIA)},"tag":array(string),"sort":{"enum":["new","name","old"]},"trash":{"enum":["0","1"]},"limit":{"type":"integer","minimum":1,"maximum":100},"offset":integer})
+             "include_children":{"enum":["0","1"],"default":"1","description":"0 只查所选组，1 同时查子组"},"kind":{"enum":list(catalog.MEDIA)},"tag":array(string),"sort":{"enum":["new","name","old","size-desc","size-asc"]},"trash":{"enum":["0","1"]},"limit":{"type":"integer","minimum":1,"maximum":100},"offset":integer})
     schemas["MoveResult"]=obj({"folder":nullable,"moved":integer,"unchanged":integer},["folder","moved","unchanged"])
     move_items=array(obj({"id":string,"rev":integer},["id","rev"]))|{"minItems":1,"maxItems":100}
     endpoint("/assets/move","post","一次移动所选素材，任一修订冲突时全部撤回","MoveResult",
              body=json_body(obj({"folder":nullable,"items":move_items},["folder","items"])))
     endpoint("/assets","post","创建素材，可同时导入首版","Asset",body=upload({"allOf":[ref("Metadata"),{"required":["name"]}]}),code=201)
     endpoint("/assets/{id}","get","素材及全部固定版本","Asset")
-    endpoint("/assets/{id}","patch","编辑素材名称、资产组、类型或标签","Asset",body=json_body({"allOf":[ref("Metadata"),ref("Revision")]}))
+    endpoint("/assets/{id}","patch","编辑素材名称、资产组、类型或标签","Asset",body=json_body(obj({k:v for k,v in (meta["properties"]|revision["properties"]).items() if k not in ("paths","note")},["rev"])))
     endpoint("/assets/{id}","delete","将素材移入回收站","Asset",body=json_body(revision))
     endpoint("/assets/{id}/restore","post","从回收站恢复素材","Asset",body=json_body(revision))
     endpoint("/assets/{id}/versions","post","添加一版完整文件集","Asset",body=upload(obj({"rev":integer,"note":string,"paths":array(string),"scene_base":string,"omit_files":array(integer)},["rev"])),code=201)
@@ -79,4 +89,32 @@ def contract():
     endpoint("/versions/{version}/files/{ordinal}/export","post","生成独立的原名文件副本","Copy",body=json_body(obj({"reveal":{"type":"boolean"}})))
     endpoint("/versions/{version}/cover","get","版本预览图",media="image/*")
     endpoint("/versions/{version}/open/{ordinal}","get","打开隔离的网站预览",code=302)
-    return {"openapi":"3.1.1","info":{"title":"本地素材库 API","version":__version__},"externalDocs":{"description":"素材入库与系列组织指南","url":"/llms.txt"},"servers":[{"url":"/api/v1"}],"paths":paths,"components":{"schemas":schemas}}
+    schemas["Opened"]=obj({"opened":{"type":"boolean"}},["opened"])
+    lang={"enum":["en","zh-CN"]}
+    schemas["Language"]=obj({"language":{"enum":["en","zh-CN",None]}},["language"])
+    endpoint("/desktop/settings","post","打开本机桌面设置","Opened")
+    endpoint("/desktop/language","get","读取桌面语言偏好","Language")
+    endpoint("/desktop/language","post","保存桌面语言偏好","Language",body=json_body(obj({"language":lang},["language"])))
+    checked_file=obj({"name":string,"hash":string,"size":integer},["name","hash","size"])
+    match_file=obj({"key":string,"originKey":string,"hash":string,"size":integer,"files":array(checked_file)},["key"])
+    match_file["anyOf"]=[{"required":["hash","size"]},{"required":["files"]}]
+    schemas["Matches"]=obj({"matches":{"type":"object","additionalProperties":obj({"folder":nullable,"extend":{"type":"boolean"}})}},["matches"])
+    endpoint("/scene-import/matches","post","预览已有场景依赖和独立资产","Matches",body=json_body(obj({"models":array(match_file)},["models"])))
+    dest=obj({"mode":{"enum":["folder","new","original"]},"id":nullable,"parent":nullable,"name":string},["mode"])
+    plan=obj({"sceneIndices":array(integer),"extraModelKeys":array(string),"sceneDestination":dest,"assetDestination":dest},["sceneIndices","extraModelKeys"])
+    schemas["ImportPlan"]=plan
+    location={"id":string,"folder":nullable}
+    places=obj(location,location)
+    scene_place=obj(location|{"sourceIndex":integer},["id","folder","sourceIndex"])
+    schemas["ImportReceipt"]=obj({"assets":array(places),"reused":array(places),"scenes":array(scene_place),"reusedScenes":array(scene_place),
+                                  "completedAssets":array(string),"newFileBytes":integer},["assets","reused","scenes","reusedScenes","newFileBytes"])
+    endpoint("/scene-import","post","将所选场景和资产加入当前资料库","ImportReceipt",code=201,
+             body={"required":True,"content":{"multipart/form-data":{"schema":obj({"file":{"type":"string","format":"binary"},
+                 "plan":{"type":"string","contentMediaType":"application/json","contentSchema":ref("ImportPlan")}},["file","plan"])}}})
+    endpoint("/view/{version}/{ordinal}/{relative}","get","读取隔离预览中的相对资源",media="application/octet-stream")
+    paths["/versions/{version}/files/{ordinal}"]["get"]["parameters"].append({"in":"query","name":"original","schema":{"enum":["0","1"]},"description":"1 reads the verified external original."})
+    schemas["OpenAPI"]={"type":"object","required":["openapi","info","paths"],"properties":{"openapi":string,"info":{"type":"object"},"paths":{"type":"object"}}}
+    endpoint("/openapi.json","get","读取接口定义","OpenAPI")
+    from .catalog_reference import describe_operations, SECURITY_SCHEMES
+    describe_operations(paths,schemas)
+    return {"openapi":"3.1.1","info":{"title":"LAN-COVE API · 览库","version":__version__},"externalDocs":{"description":"LAN-COVE agent guide","url":"/llms.txt"},"servers":[{"url":"/api/v1"}],"paths":paths,"components":{"schemas":schemas,"securitySchemes":SECURITY_SCHEMES}}

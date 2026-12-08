@@ -8,11 +8,3 @@ export function saveBackend(value){
   if(!Object.hasOwn(backends,value))return;
   localStorage.setItem(key,value);
 }
-const form=document.querySelector("#raster-preference");
-if(form){
-  form.elements.backend.value=defaultBackend();
-  form.onchange=()=>{
-    try{saveBackend(form.elements.backend.value);document.querySelector("#pref-status").textContent="已保存，下次打开场景时生效。";}
-    catch{document.querySelector("#pref-status").textContent="浏览器禁止保存偏好。";}
-  };
-}

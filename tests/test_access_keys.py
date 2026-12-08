@@ -3,6 +3,7 @@ import json
 import tempfile
 import time
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from assetlibrary.web import create_app
@@ -42,6 +43,11 @@ class AccessKeyTest(unittest.TestCase):
         self.assertEqual(r.status_code,status,r.json)
         return r.json
 
+    def test_loopback_sharing_reports_actual_bind(self):
+        policy = self.admin.get("/api/access/keys").json
+        self.assertTrue(policy["shared"])
+        self.assertFalse(policy["lan_bound"])
+
     def test_scene_navigation_and_package_respect_model_scope(self):
         def add(meta,files):
             response=self.admin.post("/api/v1/assets",headers=HEAD,data={
@@ -57,6 +63,9 @@ class AccessKeyTest(unittest.TestCase):
         key=self.post(self.admin,"/api/access/keys",self.payload,201)
         self.post(self.visitor,"/api/access/login",{"code":key["code"]})
         self.assertEqual(self.visitor.get("/api/v1/info").json["scene_counts"],{self.child:1})
+        mine=self.visitor.get("/api/v1/assets?kind=scene&sort=size-desc").json
+        self.assertEqual([(s["id"],s["bytes"]) for s in mine["items"]],[(scene["id"],len(files[0][1]))])
+        self.assertEqual(self.admin.get("/api/v1/assets?kind=scene").json["items"][0]["bytes"],len(files[0][1])+5)
         path="/api/v1/versions/"+scene["version"]+"/scene-package"
         for suffix in ("","?check=1"):
             self.assertEqual(self.visitor.get(path+suffix).status_code,403)
@@ -70,6 +79,33 @@ class AccessKeyTest(unittest.TestCase):
             return {f["id"]: f["path"] for f in client.get("/api/v1/info").json["folders"]}
         self.assertEqual(paths(self.visitor),{self.child:["泵"],leaf:["泵","样例"]})
         self.assertEqual(paths(self.admin)[leaf],["设备","泵","样例"])
+
+    def test_scene_package_exports_only_used_visible_group_colors(self):
+        for folder, name, parent, color in [(self.parent,"设备",None,"#111111"),
+                                             (self.child,"泵",self.parent,"#222222"),
+                                             (self.private,"内部",None,"#333333")]:
+            response=self.admin.patch("/api/v1/folders/"+folder,headers=HEAD,json={
+                "color":color,"previous":{"name":name,"parent":parent,"color":None}})
+            self.assertEqual(response.status_code,200,response.json)
+        leaf=self.folder("样例",self.child)
+        def add(name, kind, folder, filename, content):
+            response=self.admin.post("/api/v1/assets",headers=HEAD,data={
+                "meta":json.dumps(dict(name=name,kind=kind,folder=folder)),"files":(io.BytesIO(content),filename)})
+            self.assertEqual(response.status_code,201,response.json)
+            return response.json
+        model=add("模型","model",leaf,"pump.glb",b"model")
+        item=dict(id="one",name="水泵",asset=model["id"],version=model["version"],ordinal=0,
+                  position=[0,0,0],rotation=[0,0,0],scale=[1,1,1])
+        scene=add("场景","scene",self.child,"scene.json",json.dumps(dict(format="asset-team.scene/1",instances=[item])).encode())
+        key=self.post(self.admin,"/api/access/keys",dict(self.payload,folders=[self.child]),201)
+        self.post(self.visitor,"/api/access/login",{"code":key["code"]})
+        with self.visitor.get("/api/v1/versions/"+scene["version"]+"/scene-package") as response:
+            self.assertEqual(response.status_code,200)
+            with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+                groups=json.loads(archive.read("scene-package.json"))["storageGroups"]
+        ref=json.dumps([model["id"],model["version"],0],separators=(",",":"))
+        self.assertEqual(groups,{"scene":["泵"],"assets":{ref:["泵","样例"]},
+            "colors":{"scene":["#222222"],"assets":{ref:["#222222",None]}}})
 
     def test_scoped_lifecycle(self):
         public=self.upload(self.admin,self.child)

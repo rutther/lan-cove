@@ -1,0 +1,34 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><body><div class="storage-body">
+<a class="task-back" href="#storage" id="storage-back" hidden>‹ 返回资料库与存储</a>
+<p id="msg" role="status"></p>
+<section data-page="locations"><h1>资料库与存储</h1>
+<dl class="setting-facts"><dt>当前资料库</dt><dd id="identity" translate="no"></dd><dt>资料库目录</dt><dd id="library-path" translate="no"></dd><dt>库内原文件</dt><dd id="usage"></dd><dt>磁盘可用空间</dt><dd id="disk-free"></dd></dl>
+<details id="usage-details"><summary>查看各类文件占用</summary><dl id="usage-breakdown" class="setting-facts"></dl></details>
+<nav class="storage-tasks" aria-label="存储工具">
+<h2>资产与交接</h2><a href="#storage/import">添加模型或文件</a><a href="#storage/send">打包交给同事</a><a href="#storage/receive">导入场景包</a>
+<h2>整个资料库</h2><a href="#storage/backup">备份当前库</a><a href="#storage/restore">从 ZIP 打开资料库</a><a href="#storage/migrate">把当前库搬到其他位置</a>
+<h2>存放位置与维护</h2><a href="#storage/roots">管理文件夹位置</a><a href="#storage/verify">检查文件是否完整</a><a href="#storage/cleanup">清理临时缓存</a></nav></section>
+<section data-page="roots" hidden><h1>管理文件夹位置</h1><div class="storage-card"><h2>文件夹用途与位置</h2><div id="roots"></div><details id="root-details"><summary>添加文件夹</summary>
+<form id="root"><label>这个文件夹用来做什么<select name="purpose"><option value="external">读取这里已有的资产</option><option value="managed">保存以后复制进库的原文件</option><option value="cache">存放临时缓存</option><option value="backup">存放备份文件</option><option value="workspace">存放工作副本</option></select></label><label>显示名称<input name="name" required placeholder="例如：现场照片"></label><label>本机文件夹</label><div class="path-entry"><input id="root-path" aria-label="本机文件夹" name="path" required><button type="button" data-folder="root-path">选择文件夹…</button></div><p class="hint" id="root-tip"></p><button class="primary">添加文件夹</button></form></details></div></section>
+
+<section data-page="import" hidden><h1>添加模型或文件</h1><p class="intro">把一个或多个相关文件作为一项资产加入当前资料库。</p>
+<form id="ingest" class="storage-card"><fieldset id="ingest-fields">
+<label class="file-choice"><span>选择文件</span><input id="asset-files" type="file" multiple required aria-label="选择文件"></label><ul id="chosen-files" translate="no"></ul>
+<div id="file-options" hidden><label>资产名称<input name="name" maxlength="140" required></label><label>资产组<select name="folder" id="asset-folder"></select></label>
+<label>原文件如何保存<select name="source_mode"><option value="managed">复制一份到资料库</option><option value="referenced">保留在原处，只记录位置</option></select></label><p id="mode-tip" class="hint"></p>
+<div id="ref-fields" hidden><label>原文件所在的文件夹<select name="root_id" id="sources"></select></label><a href="#storage/roots" id="add-source">添加来源文件夹</a>
+<label>文件夹内的子目录<input name="relative" placeholder="如果文件直接放在上面的文件夹中，请留空"></label><p class="hint">浏览器只提供文件名。请选择同名原件所在的位置，保存时将核对每份文件的内容。</p></div>
+<button class="primary" id="commit">添加资产</button></div></fieldset></form><p id="estimate" role="status"></p><a id="saved-asset" hidden>查看已保存的资产</a>
+<details id="notes-card"><summary>还没有文件，先保存出处</summary><p>收到网址或交付线索时可建立一条记录。取得原件后，从资产详情上传新版本。</p>
+<form id="source-note"><label>资产名称<input name="name" required maxlength="140"></label><label>网址或文件位置<input name="source" required maxlength="1500"></label><button>保存出处</button></form></details></section>
+<section data-page="send" hidden><h1>打包交给同事</h1><p>打开资产库，点击「选择」，勾选场景或独立资产，再点「下载 ZIP」。包内包含所选场景引用的模型版本。</p><a class="primary" href="/library/#/?kind=scene">前往选择场景</a> <a href="/library/">前往选择资产</a></section>
+<section data-page="receive" hidden><h1>导入场景包</h1><p>预览同事下载的 ZIP，选择场景、资产和分组。保存后可在当前资料库查找，新项目会与原有内容共存。</p><button type="button" class="primary" id="receive-zip">选择场景包</button></section>
+<section data-page="operation" hidden><h1 id="op-title"></h1><p class="intro" id="op-desc"></p>
+<div class="storage-card"><form id="operation"><fieldset id="op-fields">
+<div id="archive" hidden><label for="zip-file">要打开的整库 ZIP</label><div id="drop-zone"><input type="file" accept=".zip,application/zip" id="zip-file"><label for="zip-file"><strong id="file-label">选择 ZIP 文件</strong><span>也可以把文件拖到这里</span></label></div>
+<details id="manual"><summary>使用电脑上的 ZIP 文件路径</summary><input aria-label="要打开的 ZIP 文件路径" name="archive" placeholder="例如 D:\下载\生产线备份.zip"></details>
+<p class="hint">请选择通过「备份当前库」生成的文件。要把同事交来的场景或资产加入当前库，请使用「导入场景包」。</p></div>
+<div id="destination"><label for="target" id="target-label"></label><div class="path-entry"><input id="target" name="target"><button data-folder="target" type="button">选择保存位置…</button></div><p class="hint" id="target-tip"></p></div>
+<button id="prepare" class="primary"></button></fieldset></form>
+<p id="plan" role="status"></p><button class="primary" id="execute" hidden></button><button id="resume" hidden>继续</button><p id="progress" role="status"></p></div></section>
+</div><dialog id="folder-dialog"><form method="dialog"><header><h2>选择电脑上的文件夹</h2><button aria-label="关闭">×</button></header></form><div class="picker-tools"><select id="drive" aria-label="磁盘"></select><button id="up">上一级</button></div><p id="folder-path" dir="auto"></p><div id="folders"></div><p id="folder-error" role="status"></p><footer><button class="primary" id="use-folder">选择这个文件夹</button></footer></dialog></body></html>

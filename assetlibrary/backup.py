@@ -30,7 +30,8 @@ def read_snapshot(path):
             expected.update(dict.fromkeys(TABLES,"table"))
             expected.update(dict.fromkeys(INDEXES,"index"))
             # Opening older catalog backups adds these optional tables.
-            for name in ("quick_filters","folder_colors"):
+            for name in ("quick_filters","folder_colors","imported_scene_models","imported_scene_versions","scene_model_files",
+                         "imported_selection_assets","scene_origins","imported_selection_version","imported_model_version","scene_source_identity"):
                 if name not in actual:
                     expected.pop(name)
         if version >= 3:
@@ -169,6 +170,8 @@ def restore(archive_path, target):
                     raise Problem("资产文件摘要不符，恢复已中止。")
             from .library import ident
             with lib.connect(write=True) as db:
+                from .scenes import backfill_model_files
+                backfill_model_files(lib, db)
                 db.execute("DELETE FROM sessions")
                 db.execute("DELETE FROM invitations")
                 if db.execute("SELECT 1 FROM sqlite_master WHERE name='access_issuer'").fetchone():

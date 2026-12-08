@@ -1,6 +1,6 @@
 import {$,api,escape as h,enc,fmt,date,notify,folderPath,folderTrail,folderOptions,copy,versionLabel} from "./common.js";
 import {assetForm,groupForm,versionForm,decision,locationForm,manageTags,saveFilter,moveForm} from "./forms.js";
-import {groupTree,toggleBranch} from "./groups.js";
+import {groupTree,groupColors,toggleBranch} from "./groups.js";
 import {mountOverview,overviewMarkup} from "./overview.js";
 
 let info, current=null, version=null, selected=null, generation=0, lastList="#/", debounce;
@@ -26,6 +26,19 @@ let selectionItems = [];
 let picking=false, downloading=false;
 const picked=new Map();
 const main=$("#workspace"), input=$("#search");
+for(const type of ["dragover","drop"])window.addEventListener(type,async event=>{
+  if(event.defaultPrevented || !info?.can_manage || !main.querySelector(".catalog-page-header") ||
+      document.querySelector("dialog[open]") || !event.dataTransfer?.types.includes("Files"))return;
+  event.preventDefault();
+  if(type==="dragover"){event.dataTransfer.dropEffect="copy";return;}
+  const files=event.dataTransfer.files;
+  if(files.length!==1 || !/\.zip$/i.test(files[0].name)){notify("请拖入一个览库 ZIP。");return;}
+  const file=files[0],opener=main.querySelector('[data-act="scene-import"]');
+  try{
+    const {openSceneImport}=await import("/library-ui/scene-import.js");
+    openSceneImport(info,opener,()=>render(true),file);
+  }catch(e){notify(e.message);}
+});
 const icon='<span class="folder-icon" aria-hidden="true"></span>';
 const readOnlyActions=new Set(["new","edit","version","delete","untrash","restore-version","edit-group","delete-group","tags","save-filter"]);
 const btn=(name,act,cls="secondary")=>info?.can_manage===false && readOnlyActions.has(act) && !(act==="new" && info.can_create || act==="version" && info.can_upload)?"":'<button type="button" class="'+cls+'" data-act="'+act+'">'+h(name)+'</button>';
@@ -83,7 +96,8 @@ function sceneCollection(params){
 function scopeHref(params, folder) {
   return listHash(editedParams(sceneCollection(params)?new URLSearchParams():params,{folder,trash:null}));
 }
-const sceneOpen = new Set();
+const sceneOpen = new Map();
+let previousSceneFolder;
 function sceneNavigation(selected, inScenes) {
   if(!info.types.scene)return "";
   const direct=info.scene_counts||{}, groups=new Map(info.folders.map(g=>[g.id,g]));
@@ -98,31 +112,47 @@ function sceneNavigation(selected, inScenes) {
     if(!children.has(g.parent))children.set(g.parent,[]);
     children.get(g.parent).push(g);
   }
-  const ancestry=new Set(inScenes?folderTrail(info,selected).map(g=>g.id):[]);
-  const row=(id,name,n)=>'<a class="scene-scope" href="'+h(sceneList+(id?'&folder='+enc(id):''))+'"'+
-    (!id?' id="scope-scenes"':'')+active(inScenes && (selected||null)===(id||null))+'><span>'+h(name)+'</span><small>'+n+'</small></a>';
-  function branch(g){
-    const kids=children.get(g.id)?.filter(child=>!(child.name==="场景" && !children.has(child.id)
-      && totals.get(child.id)===totals.get(g.id) && selected!==child.id));
-    const link=row(g.id,g.name,totals.get(g.id));
-    if(!kids?.length)return '<li>'+link+'</li>';
-    const expanded=sceneOpen.has(g.id)||ancestry.has(g.id);
-    return '<li><div class="scene-branch"><button type="button" class="tree-toggle" data-scene-branch="'+h(g.id)+'" aria-label="展开或收起 '+h(g.name)+'" aria-expanded="'+expanded+'"><i aria-hidden="true"></i></button>'+link+'</div><ul'+(expanded?'':' hidden')+'>'+kids.map(branch).join('')+'</ul></li>';
+  const ancestry=new Set(inScenes?folderTrail(info,selected).slice(0,-1).map(g=>g.id):[]);
+  if(inScenes && selected!==previousSceneFolder){
+    for(const id of ancestry)sceneOpen.set(id,true);
+    previousSceneFolder=selected;
   }
-  return '<section class="scene-nav" aria-label="场景"><div class="nav-heading">场景 · 按存放目录</div>'+row(null,'全部场景',info.counts.scene||0)+'<ul>'+
-    (children.get(null)||[]).map(branch).join('')+(direct.unassigned?'<li>'+row('unassigned','未分组场景',direct.unassigned)+'</li>':'')+'</ul></section>';
+  const colors=groupColors(info);
+  const groupLink=id=>sceneList+(id?'&folder='+enc(id):'');
+  function branch(g,level){
+    const kids=children.get(g.id)||[];
+    const expanded=sceneOpen.get(g.id)??ancestry.has(g.id);
+    const subtree="scene-children-"+g.id;
+    const toggle=kids.length
+      ? '<button type="button" class="tree-toggle" data-scene-branch="'+h(g.id)+'" aria-label="展开或收起 '+h(g.name)+'" aria-controls="'+h(subtree)+'" aria-expanded="'+expanded+'"><i aria-hidden="true"></i></button>'
+      : '<span class="tree-end" aria-hidden="true"></span>';
+    const link='<a class="tree-link scene-scope" href="'+h(groupLink(g.id))+'" title="'+h(folderPath(info,g.id))+'"'+active(inScenes&&selected===g.id)+'><span>'+h(g.name)+'</span><small>'+totals.get(g.id)+'</small></a>';
+    const nested=kids.length?'<ul id="'+h(subtree)+'"'+(expanded?'':' hidden')+'>'+kids.map(k=>branch(k,level+1)).join('')+'</ul>':'';
+    return '<li style="--level:'+level+';--group-color:'+colors.get(g.id)+'"><div class="tree-row'+(inScenes&&selected===g.id?' selected':'')+'">'+toggle+link+'</div>'+nested+'</li>';
+  }
+  const create=info.can_manage?'<a class="rail-create" href="'+sceneEditorHref(inScenes&&groups.has(selected)?selected:null)+'" aria-label="在场景组中新建场景">＋ 新建场景</a>':'';
+  return '<section class="nav-section scene-section" aria-labelledby="scene-section-title"><div class="nav-heading"><h2 id="scene-section-title">场景组</h2>'+create+'</div>'+
+    scopeRow("scope-scenes","全部",info.counts.scene||0,groupLink(null),inScenes&&!selected)+
+    scopeRow("scope-scenes-unassigned","未分组",direct.unassigned||0,groupLink("unassigned"),inScenes&&selected==="unassigned")+
+    '<ul class="group-tree scene-tree" aria-label="场景目录">'+(children.get(null)||[]).map(g=>branch(g,0)).join('')+'</ul></section>';
+}
+function sceneEditorHref(folder) {
+  return "/library-ui/scene.html"+(folder?"?folder="+enc(folder):"");
+}
+function scopeRow(id,label,count,href,selected,folder){
+  return '<a class="nav-item" id="'+id+'"'+(folder===undefined?'':' data-scope="'+h(folder)+'"')+' href="'+h(href)+'"'+active(selected)+'><span>'+h(label)+'</span><small>'+count+'</small></a>';
 }
 function sidebar(p, query=p) {
   const group=p.get("folder"),trash=p.get("trash")==="1";
   const nav=$("#nav"),focus=nav.contains(document.activeElement)?document.activeElement.id:"";
   const href=id=>scopeHref(query,id);
   const scenes=sceneCollection(p);
-  nav.innerHTML='<a class="nav-item" id="scope-all" data-scope="" href="'+h(href(null))+'"'+active(!trash&&!group&&!scenes)+'><span class="shelf-icon" aria-hidden="true">▦</span><span>全部素材</span><small>'+
-    Object.values(info.counts).reduce((a,b)=>a+b,0)+'</small></a>'+
-    (!info.restricted_folders && info.features?.includes("folder_scopes")?'<a class="nav-item" id="scope-unassigned" data-scope="unassigned" href="'+h(href("unassigned"))+'"'+active(!trash&&!scenes&&group==="unassigned")+'><span class="inbox-icon" aria-hidden="true"></span><span>未分组</span><small>'+info.unassigned+'</small></a>':"")+
-    '<div class="nav-heading">资产组'+(info.can_group?'<button type="button" class="quiet rail-create" data-act="group"><span aria-hidden="true">＋</span> 新建资产组</button>':'')+'</div>'+
+  nav.innerHTML='<section class="nav-section asset-section" aria-labelledby="asset-section-title"><div class="nav-heading"><h2 id="asset-section-title">资产组</h2>'+
+    (info.can_group?'<button type="button" class="quiet rail-create" data-act="group"><span aria-hidden="true">＋</span> 新建资产组</button>':'')+'</div>'+
+    scopeRow("scope-all","全部",Object.values(info.counts).reduce((a,b)=>a+b,0),href(null),!trash&&!group&&!scenes,"")+
+    (info.features?.includes("folder_scopes")?scopeRow("scope-unassigned","未分组",info.unassigned||0,href("unassigned"),!trash&&!scenes&&group==="unassigned","unassigned"):"")+
     (info.folders.length>1?'<input type="search" id="group-find" aria-label="查找资产组" placeholder="按组名或路径查找"><div id="group-hits" hidden></div>':'')+
-    groupTree(info,trash||scenes?null:group,href)+sceneNavigation(group,scenes)+(info.saved?.length?'<div class="nav-heading">常用筛选</div>'+info.saved.map(s=>'<div class="saved"><a class="nav-item" href="#/?'+h(s.query)+'">'+h(s.name)+'</a><button type="button" class="quiet" data-unpin="'+h(s.id)+'" aria-label="移除常用筛选 '+h(s.name)+'">×</button></div>').join(""):"")+'<div class="rule"></div>'+
+    groupTree(info,trash||scenes?null:group,href)+'</section>'+sceneNavigation(group,scenes)+(info.saved?.length?'<div class="nav-heading">常用筛选</div>'+info.saved.map(s=>'<div class="saved"><a class="nav-item" href="#/?'+h(s.query)+'">'+h(s.name)+'</a><button type="button" class="quiet" data-unpin="'+h(s.id)+'" aria-label="移除常用筛选 '+h(s.name)+'">×</button></div>').join(""):"")+'<div class="rule"></div>'+
     '<a class="nav-item" href="#/?trash=1"'+active(trash)+'><span aria-hidden="true">↶</span><span>回收站</span><small>'+info.trash+'</small></a>';
   const finder=nav.querySelector("#group-find");
   if(finder){
@@ -161,13 +191,13 @@ function card(a,index) {
   const group=folderPath(info,a.folder);
   const kind='<span class="format">'+h(info.types[a.kind])+'</span>';
   return resultItem(a,"asset-card",'<div class="card-art">'+art(a,index)+kind+'</div>'+
-    '<div class="card-info"><div class="card-name"><h2>'+h(a.name)+'</h2><b class="card-version">'+(a.number?"V"+a.number:"空素材")+'</b></div>'+
-    '<p title="'+h(group)+'">'+h(group||"未分组")+'</p></div>');
+    '<div class="card-info"><div class="card-name"><h2>'+h(a.name)+'</h2><b class="card-version">'+(a.number?"V"+a.number:"空资产")+'</b></div>'+
+    '<p class="card-meta"><span '+(group?'translate="no" ':'')+'title="'+h(group)+'">'+h(group||"未分组")+'</span><span class="asset-bytes" title="当前版本可见文件大小">'+fmt(a.bytes)+'</span></p></div>');
 
 }
 function listRow(a,index) {
-  return resultItem(a,"list-row",'<div class="list-name"><div class="mini-art">'+art(a,index)+'</div><strong>'+h(a.name)+'</strong></div><span>'+
-    h(folderPath(info,a.folder)||"未分组")+'</span><span>'+h(info.types[a.kind])+'</span><span>'+(a.number?"V"+a.number:"空素材")+'</span><b>'+(picking?"":"查看")+'</b>');
+  return resultItem(a,"list-row",'<div class="list-name"><div class="mini-art">'+art(a,index)+'</div><strong>'+h(a.name)+'</strong></div><span'+(a.folder?' translate="no"':'')+'>'+
+    h(folderPath(info,a.folder)||"未分组")+'</span><span>'+h(info.types[a.kind])+'</span><span>'+(a.number?"V"+a.number:"空资产")+'</span><span class="asset-bytes">'+fmt(a.bytes)+'</span><b>'+(picking?"":"查看")+'</b>');
 }
 function endSelection() {
   picking=false;
@@ -190,11 +220,12 @@ function showPickCount() {
   all.indeterminate=count>0 && count<total;
 }
 const narrowScreen=matchMedia("(max-width:700px)");
-const navSwitch=$("#nav-switch");
+const navSwitch=$("#nav-switch"), navReopen=$("#nav-reopen");
 function setNavigation(open, remember=false) {
   $("#library-sidebar").hidden=!open;
   $(".layout").classList.toggle("nav-expanded",open);
   navSwitch.setAttribute("aria-expanded",String(open));
+  navReopen.hidden=open;
   navSwitch.title=open?"收起分组导航":"展开分组导航";
   if(remember)try{sessionStorage.setItem("studio.nav."+narrowScreen.matches,String(open));}catch{}
 }
@@ -203,7 +234,8 @@ function restoreNavigation(){
   try{saved=sessionStorage.getItem("studio.nav."+narrowScreen.matches);}catch{}
   setNavigation(saved===null?!narrowScreen.matches:saved==="true");
 }
-navSwitch.onclick=()=>setNavigation(navSwitch.getAttribute("aria-expanded")!=="true",true);
+navSwitch.onclick=()=>{setNavigation(false,true);navReopen.focus();};
+navReopen.onclick=()=>{setNavigation(true,true);navSwitch.focus();};
 narrowScreen.addEventListener("change",restoreNavigation);
 restoreNavigation();
 const header=$(".studio-header");
@@ -248,8 +280,8 @@ async function list(p,token) {
   const unassigned=scopeTools && folder==="unassigned";
   const group=info.folders.find(x=>x.id===folder);
   const missingGroup=!!folder&&!group&&!unassigned;
-  const title=trash?"回收站":unassigned?"未分组":missingGroup?"找不到这个资产组":group?.name||(scenes?"三维场景":"全部素材");
-  document.title=title+" · 览库";
+  const title=trash?"回收站":unassigned?(scenes?"未分组场景":"未分组"):missingGroup?"找不到这个资产组":group?.name||(scenes?"三维场景":"全部资产");
+  document.querySelector("title").toggleAttribute("data-user-title",!!group);document.title=title+" · 览库";
   const typeOptions=Object.entries(info.types).map(([k,n])=>'<option '+(p.get("kind")===k?"selected":"")+' value="'+k+'">'+h(n)+'</option>').join("");
   const tags=p.getAll("tag");
   const hasChildren=group && info.folders.some(f=>f.parent===group.id);
@@ -261,45 +293,51 @@ async function list(p,token) {
     emptyGroup=deleted.total===0;
   }
   const emptySearch=(scenes?filtered:narrowed)||missingGroup||(trash&&!!folder);
-  let emptyTitle="素材库里还没有素材";
+  let emptyTitle="资料库里还没有资产";
   if(missingGroup)emptyTitle="请选择其他资产组";
   else if(scenes)emptyTitle=emptySearch?"没有匹配的场景":"还没有三维场景";
-  else if(emptySearch)emptyTitle="没有匹配的素材";
+  else if(emptySearch)emptyTitle="没有匹配的资产";
   else if(trash)emptyTitle="回收站是空的";
-  else if(unassigned)emptyTitle="暂无未分组素材";
-  else if(direct)emptyTitle=scenes?"本目录没有直接存放的场景":"本组没有直接归入的素材";
-  else if(group)emptyTitle=scenes?"这个目录里没有场景":"这个资产组里没有素材";
+  else if(unassigned)emptyTitle="暂无未分组资产";
+  else if(direct)emptyTitle=scenes?"本目录没有直接存放的场景":"本组没有直接归入的资产";
+  else if(group)emptyTitle=scenes?"这个目录里没有场景":"这个资产组里没有资产";
   selectionItems=result.items;
-  const back=folder&&!trash?'<a class="scope-back secondary" '+(scenes?'':'data-scope=""')+' href="'+h(scenes?sceneList:scopeHref(p,null))+'" aria-label="返回全部'+(scenes?"场景":"素材")+'"><i aria-hidden="true"></i>全部</a>':"";
   const focus=main.contains(document.activeElement)?document.activeElement.id:"";
   const filtersOpen=Boolean(main.querySelector(".filter-disclosure[open]"));
   const tree=graphMode && result.items.length>0;
   const parents=group?folderTrail(info,group.id).slice(0,-1):[];
-  const trail=parents.length?'<nav class="group-ancestors" aria-label="上级项目">'+parents.map(f=>'<a '+(scenes?'':'data-scope="'+h(f.id)+'"')+' href="'+h(scenes?sceneList+'&folder='+enc(f.id):scopeHref(p,f.id))+'">'+h(f.name)+'</a>').join('<span aria-hidden="true">›</span>')+'</nav>':"";
-  const createScene=info.can_manage?'<a class="'+(scenes?"primary":"secondary")+'" href="/library-ui/scene.html'+(group?'?folder='+enc(group.id):'')+'">新建场景</a>':"";
-  main.innerHTML=trail+'<div class="page-head"><div class="scope-heading">'+back+'<h1>'+(scenes && group?'<small class="scene-directory-label">场景目录</small>':'')+h(title)+'</h1></div><div class="actions">'+
+  const crumbs=folder&&!trash?[{id:null,name:scenes?"全部场景":"全部资产"},...parents]:[];
+  const trail=crumbs.length?'<nav class="group-ancestors" aria-label="上级目录">'+crumbs.map((f,index)=>{
+    const parent=index===crumbs.length-1;
+    const href=scenes?sceneList+(f.id?'&folder='+enc(f.id):''):scopeHref(p,f.id);
+    const scope=scenes?'':' data-scope="'+h(f.id||'')+'"';
+    const back=parent?'<span class="back-to-parent">返回 </span>':'';
+    return '<a'+scope+' href="'+h(href)+'">'+back+'<span'+(f.id?' translate="no"':'')+'>'+h(f.name)+'</span></a>';
+  }).join('<span aria-hidden="true">›</span>')+'</nav>':"";
+  const sceneActions=scenes&&info.can_manage?btn("导入场景","scene-import","secondary")+'<a class="primary" href="'+sceneEditorHref(group?.id)+'">新建场景</a>':"";
+  main.innerHTML='<header class="catalog-page-header">'+trail+'<div class="page-head"><div class="scope-heading"><h1'+(group?' translate="no"':'')+'>'+h(title)+'</h1></div><div class="actions">'+
     (group && !trash && !scenes && info.can_group?btn("新建子组","child-group","secondary small"):"")+
-    (trash||missingGroup?"":(group && !scenes?btn("编辑资产组","edit-group","quiet"):"")+createScene+(scenes?"":btn("＋ 新建素材","new","primary")))+'</div></div>'+
-    '<div class="catalog-controls"><details class="filter-disclosure"><summary>筛选'+(filtered?' · 已启用':'')+'</summary><section class="catalog-filters" aria-label="素材筛选"><div class="facet-fields">'+
+    (trash||missingGroup?"":(group && !scenes?btn("编辑资产组","edit-group","quiet"):"")+sceneActions+(scenes?"":btn("＋ 新建资产","new","primary")))+'</div></div></header>'+
+    '<div class="catalog-controls"><details class="filter-disclosure"><summary>筛选'+(filtered?' · 已启用':'')+'</summary><section class="catalog-filters" aria-label="资产筛选"><div class="facet-fields">'+
     '<label class="facet facet-group"><span>资产组</span><select id="folder" class="filter">'+folderOptions(info,folder,"全部资产组",scopeTools)+
     (missingGroup?'<option selected disabled value="'+h(folder)+'">原资产组已不可用</option>':"")+'</select></label>'+
-    '<label class="facet"><span>类型</span><select id="kind" class="filter" aria-label="素材类型"><option value="">全部类型</option>'+typeOptions+'</select></label>'+
+    '<label class="facet"><span>类型</span><select id="kind" class="filter" aria-label="资产类型"><option value="">全部类型</option>'+typeOptions+'</select></label>'+
     '<label class="facet"><span>文件扩展名</span><input class="filter" id="extension" maxlength="17" placeholder="如 PSD" value="'+h(p.get("extension")||"")+'"></label>'+
     '<label class="facet"><span>标签</span><select id="add-tag" class="filter" aria-label="按标签筛选"><option value="">'+(tags.length?"添加标签":"全部标签")+'</option>'+info.tags.filter(t=>!tags.includes(t.name)).map(t=>'<option>'+h(t.name)+'</option>').join("")+'</select></label></div>'+
     '<div class="facet-actions">'+btn("管理标签","tags","quiet")+(filtered?btn("清除筛选","clear","quiet")+(!trash?btn("保存筛选","save-filter","quiet"):""):"")+'</div>'+
     (tags.length?'<div class="selected-tags"><span>已选标签</span>'+tags.map(t=>'<button type="button" class="tagchip" data-unfilter="'+h(t)+'">'+h(t)+' ×</button>').join("")+'</div>':"")+'</section></details>'+
-    '<div class="toolbar result-bar"><div class="result-summary"><strong id="result-count" role="status">'+result.total+(scenes?' 个场景':' 件素材')+'</strong>'+
+    '<div class="toolbar result-bar"><div class="result-summary"><strong id="result-count" role="status">'+result.total+(scenes?' 个场景':' 项资产')+'</strong>'+
     (hasChildren?(scopeTools?'<label class="include-subgroups"><input id="include-children" type="checkbox" '+(direct?"":"checked")+'>'+(scenes?'显示下级目录的场景':'包含子组')+'</label>':'<span>含子组</span>'):"")+'</div><div class="controls">'+
-    (!trash && result.items.length>0?'<button class="secondary small pick-toggle" type="button" data-act="pick" aria-pressed="'+picking+'">'+(picking?"取消选择":scenes?"选择场景":"选择素材")+'</button>':"")+
-    '<select id="sort" class="filter" aria-label="排序"><option value="new">最近更新</option><option value="name">按名称</option><option value="old">最早更新</option></select>'+
+    (!trash && result.items.length>0?'<button class="secondary small pick-toggle" type="button" data-act="pick" aria-pressed="'+picking+'">'+(picking?"取消选择":scenes?"选择场景":"选择资产")+'</button>':"")+
+    '<select id="sort" class="filter" aria-label="排序"><option value="new">最近更新</option><option value="name">按名称</option><option value="old">最早更新</option><option value="size-desc">文件大小：从大到小</option><option value="size-asc">文件大小：从小到大</option></select>'+
     '<div class="view-switch"><button type="button" class="tree-view-switch" data-act="tree" aria-label="树状全览" title="树状全览" aria-pressed="'+(modality==="tree")+'"><i class="tree-glyph" aria-hidden="true"></i><span>树状全览</span></button><button type="button" data-act="grid" aria-label="网格视图" aria-pressed="'+(modality==="grid")+'"><i class="grid-glyph"></i></button><button type="button" data-act="list" aria-label="列表视图" aria-pressed="'+(modality==="list")+'"><i class="list-glyph"></i></button></div></div></div></div>'+
-    (tree||picking?'<div class="selection-bar"'+(picking?"":" hidden")+'><button type="button" class="secondary small" id="download-picked" data-act="download-picked" title="打包下载所选素材的当前版本文件" disabled>下载 ZIP</button><label><input type="checkbox" id="pick-all">'+(tree?"选中全部结果":"选中本页")+'</label><span id="pick-count" role="status"></span>'+(info.can_manage!==false && info.features?.includes("batch_move")?'<button type="button" class="primary small" id="move-picked" data-act="move" disabled>移动到资产组</button>':"")+'</div>':"")+
+    (tree||picking?'<div class="selection-bar"'+(picking?"":" hidden")+'><button type="button" class="secondary small" id="download-picked" data-act="download-picked" title="打包下载所选资产的当前版本文件" disabled>下载 ZIP</button><label><input type="checkbox" id="pick-all">'+(tree?"选中全部结果":"选中本页")+'</label><span id="pick-count" role="status"></span>'+(info.can_manage!==false && info.features?.includes("batch_move")?'<button type="button" class="primary small" id="move-picked" data-act="move" disabled>移动到资产组</button>':"")+'</div>':"")+
     (tree?overviewMarkup(result.items.length,result.total):
-    result.items.length?(modality!=="list"?'<div class="gallery">'+result.items.map(card).join("")+'</div>':'<div class="list-head"><b>素材名称</b><span>资产组</span><span>类型</span><span>版本</span><span></span></div>'+result.items.map(listRow).join("")):
+    result.items.length?(modality!=="list"?'<div class="gallery">'+result.items.map(card).join("")+'</div>':'<div class="list-head"><b>资产名称</b><span>资产组</span><span>类型</span><span>版本</span><span title="当前版本可见文件大小">文件大小</span><span></span></div>'+result.items.map(listRow).join("")):
       '<div class="empty">'+icon+'<h2>'+emptyTitle+'</h2>'+
       (scenes && !emptySearch && !folder && info.library_name
         ? '<p class="help">当前资料库：'+h(info.library_name)+'</p>'+(info.desktop_settings?btn("选择其他资料库","desktop-settings"):"") : "")+
-      (emptySearch?btn("重置筛选条件","clear"):direct?btn("查看子组素材","show-children"):trash||scenes?"":btn("新建资产","new","primary"))+'</div>')+
+      (emptySearch?btn("重置筛选条件","clear"):direct?btn("查看子组资产","show-children"):trash||scenes?"":btn("新建资产","new","primary"))+'</div>')+
     (result.total>result.limit?'<div class="pagination">'+(result.offset?btn("上一页","prev"):"")+'第 '+(1+Math.floor(result.offset/result.limit))+' 页 / '+Math.ceil(result.total/result.limit)+' 页'+(result.offset+result.limit<result.total?btn("下一页","next"):"")+'</div>':"")+
     (emptyGroup?'<div class="ranges">'+btn("删除空组","delete-group","quiet danger")+'</div>':"");
   $("#sort").value=p.get("sort")||"new";
@@ -307,7 +345,7 @@ async function list(p,token) {
   if(filtersOpen)main.querySelector(".filter-disclosure").open=true;
   if(focus)document.getElementById(focus)?.focus({preventScroll:true});
   if(tree){
-    const rootLabel=group||unassigned||trash||scenes?title:"素材库";
+    const rootLabel=group||unassigned||trash||scenes?title:"资料库";
     overview=mountOverview($(".asset-graph-shell"),info,result.items,folder,rootLabel,!narrowed&&!trash&&!direct&&result.total<=result.limit,{
       active:()=>picking,
       has:id=>picked.has(id),
@@ -328,14 +366,14 @@ function pathBox(f) {
     (f.source?'<div class="pathline"><span>导入时的源文件</span><code>'+h(f.source)+'</code>'+btn("复制来源路径","source","quiet")+'</div>':"");
 }
 function viewer(a,v,f) {
-  if(info.can_download===false)return v && v.id===a.version && a.preview?'<img alt="素材封面" src="/api/v1/versions/'+enc(v.id)+'/cover">':'<p class="unsupported">此密钥可查看素材信息。完整预览需要读取原文件。</p>';
+  if(info.can_download===false)return v && v.id===a.version && a.preview?'<img alt="资产封面" src="/api/v1/versions/'+enc(v.id)+'/cover">':'<p class="unsupported">此密钥可查看资产信息。完整预览需要读取原文件。</p>';
   if(!f) return '<p class="unsupported">上传首个版本后即可查看文件。</p>';
   if(a.kind==="scene" && f.ordinal===0){
     const link="/library-ui/scene.html?asset="+enc(a.id)+"&version="+enc(v.id);
     return '<a class="scene-cover" href="'+link+'">'+(v.files.some(x=>x.name==="cover.png")?'<img alt="场景预览" src="/api/v1/versions/'+enc(v.id)+'/cover">':"")+'<b>打开三维场景 ↗</b></a>';
   }
   const src=url(v.id,f.ordinal,true),name=h(f.name),ext=f.name.split(".").pop().toLowerCase();
-  if(f.preview_mode==="model" || ext==="glb") return '<model-viewer aria-label="'+name+'" src="'+src+'" camera-controls touch-action="pan-y" interaction-prompt="none" shadow-intensity="0.75" exposure="1.1"></model-viewer>';
+  if(f.preview_mode==="model" || ext==="glb") return '<model-viewer data-user-aria-label aria-label="'+name+'" src="'+src+'" camera-controls touch-action="pan-y" interaction-prompt="none" shadow-intensity="0.75" exposure="1.1"></model-viewer>';
   if((f.preview_mode || f.type)==="image"||ext==="svg") return '<img alt="'+name+'" src="'+src+'">';
   if((f.preview_mode || f.type)==="video") return '<video controls preload="metadata" playsinline src="'+src+'"></video>';
   if((f.preview_mode || f.type)==="audio") return '<audio controls preload="metadata" src="'+src+'"></audio>';
@@ -389,20 +427,20 @@ async function detail(r,token) {
   const origin=new URLSearchParams(lastList.split("?")[1]||"");
   current=a;sidebar(!a.deleted&&a.kind==="scene"&&sceneCollection(origin)?origin:new URLSearchParams(a.deleted?{trash:"1"}:{folder:a.folder||(info.features?.includes("folder_scopes")?"unassigned":"")}),origin);
   const v=a.versions.find(x=>x.id===r.params.get("v"))||a.versions[0], f=v?.files.find(x=>x.ordinal===Number(r.params.get("f")??v.entry_ordinal??0))||v?.files[0];
-  version=v;selected=f;document.title=a.name+" · 览库";
+  version=v;selected=f;document.querySelector("title").setAttribute("data-user-title","");document.title=a.name+" · 览库";
   const disabled=!!a.deleted;
   const slug=v?"V"+v.num:"尚无版本";
-  main.innerHTML='<div class="detail-top"><a class="back" href="'+h(lastList)+'">← '+(sceneCollection(origin)?"返回场景列表":"返回素材列表")+'</a><div class="actions">'+
+  main.innerHTML='<div class="detail-top"><a class="back" href="'+h(lastList)+'">← '+(sceneCollection(origin)?"返回场景列表":"返回资产列表")+'</a><div class="actions">'+
     (a.kind==="scene" && v && info.can_download?btn("下载完整场景","scene-package","secondary"):"")+(disabled?btn("从回收站恢复","untrash","primary"):btn("编辑","edit")+(a.kind==="scene" && v ? (info.can_manage?'<a class="primary" href="/library-ui/scene.html?asset='+enc(a.id)+'&version='+enc(v.id)+'">编排场景</a>':""):btn("上传新版本","version","primary"))+btn("删除","delete","secondary danger"))+
     '</div></div><div class="detail-title"><h1>'+h(a.name)+'</h1></div>'+
-    '<div class="detail-facts"><span class="group-tag">'+icon+h(folderPath(info,a.folder)||"未分组")+'</span>'+
-    '<span>'+h([info.types[a.kind],...a.tags].join(" · "))+'</span></div>'+
+    '<div class="detail-facts"><span class="group-tag"'+(a.folder?' translate="no"':'')+'>'+icon+h(folderPath(info,a.folder)||"未分组")+'</span>'+
+    '<span><span>'+h(info.types[a.kind])+'</span>'+a.tags.map(tag=>' · <span translate="no">'+h(tag)+'</span>').join('')+'</span></div>'+
     (a.description?'<p class="detail-blurb">'+h(a.description)+'</p>':"")+
     '<div class="detail-preview-tools"></div>'+
     '<div class="detail-grid"><section class="preview-panel"><div class="stage">'+viewer(a,v,f)+'</div>'+
     '<div class="preview-bottom"><span>'+h(f?.name||"暂无文件")+'　'+slug+'</span>'+
     '</div></section><section id="asset-files" class="asset-files"><div class="files-head history-head"><h2>版本记录</h2><small>'+a.versions.length+' 版</small><button type="button" class="secondary panel-toggle" id="files-toggle" aria-controls="asset-files"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M16 4v16m-8-12 4 4-4 4"/></svg></button></div>'+
-    '<div class="versions">'+a.versions.map(x=>'<button class="version" type="button" data-ver="'+h(x.id)+'" aria-pressed="'+(x===v)+'"><b>V'+x.num+'</b><small>'+(x.num===a.number&&a.versions.length>1?"最新版 · ":"")+date(x.created)+'</small><span>'+h(x.note||(x.num===1?"首个版本":"版本更新"))+'</span></button>').join("")+'</div>'+
+    '<div class="versions">'+a.versions.map(x=>'<button class="version" type="button" data-ver="'+h(x.id)+'" aria-pressed="'+(x===v)+'"><b>V'+x.num+'</b><small>'+(x.num===a.number&&a.versions.length>1?'<span>最新版</span> · ':"")+'<time data-date-only datetime="'+h(x.created)+'">'+date(x.created)+'</time>'+'</small><span'+(x.note?' translate="no"':'')+'>'+h(x.note||(x.num===1?"首个版本":"版本更新"))+'</span></button>').join("")+'</div>'+
     (v && v.num!==a.number && !disabled?'<div class="file-ops">'+btn("将此版恢复为新版本","restore-version","secondary small")+'</div>':"")+
     '<div class="files-head"><h2>'+slug+' 的文件</h2><small id="file-count" aria-live="polite"></small></div>'+
     '<div class="file-controls"'+(v?.files.length>1?'':' hidden')+'><select id="file-type" aria-label="按文件类型筛选"><option value="">全部类型</option></select><select id="file-order" aria-label="文件排序"><option value="original">原始顺序</option><option value="type">按类型</option><option value="name">按名称</option><option value="size">从大到小</option></select></div><div id="version-file-list"></div>'+
@@ -566,12 +604,11 @@ async function render(refresh=false) {
         indicator.setAttribute("aria-haspopup","dialog");
         indicator.textContent="本机资料库";
       }else{
-        indicator.textContent="团队资料库 · "+data.member_name;
-        indicator.removeAttribute("data-act");
         indicator.removeAttribute("aria-haspopup");
         indicator.disabled=false;
         indicator.dataset.act=data.can_manage?"manage-keys":"enter-key";
-        indicator.textContent=data.can_manage?"访问密钥":data.access_key?"密钥 · "+data.member_name:"输入访问密钥";
+        indicator.textContent=data.can_manage?"访问密钥":data.access_key?"密钥 · "+data.member_name:
+          data.member_name && !data.guest?"团队资料库 · "+data.member_name:"输入访问密钥";
         if(/^#\/(desk|members|projects|job|assets|asset|uses)(\/|$)/.test(location.hash)){
           location.replace("/team/"+location.hash);
           return;
@@ -619,7 +656,7 @@ document.addEventListener("click",async e=>{
   const link=e.target.closest("a");
   if(link?.closest("#library-sidebar") && narrowScreen.matches)setNavigation(false,true);
   if(link && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button===0){
-    if(link.id==="scope-scenes"){
+    if(link.closest(".scene-section,.group-ancestors") && !link.hasAttribute("data-scope")){
       clearTimeout(debounce);debounce=null;
     }
     if(link.hasAttribute("data-scope")){
@@ -641,7 +678,7 @@ document.addEventListener("click",async e=>{
     if(b.dataset.sceneBranch){
       const open=b.getAttribute("aria-expanded")!=="true";
       b.setAttribute("aria-expanded",String(open));b.parentElement.nextElementSibling.hidden=!open;
-      if(open)sceneOpen.add(b.dataset.sceneBranch);else sceneOpen.delete(b.dataset.sceneBranch);
+      sceneOpen.set(b.dataset.sceneBranch,open);
       return;
     }
     if(b.dataset.branch){toggleBranch(b);return;}
@@ -654,6 +691,10 @@ document.addEventListener("click",async e=>{
     if(!info)return;
     switch(act){
       case "manage-keys":case "enter-key":location.assign("/library-ui/access.html");break;
+      case "scene-import":{
+        if(info.can_manage && sceneCollection(r.params))await import("/library-ui/scene-import.js").then(({openSceneImport})=>openSceneImport(info,b,()=>render(true)));
+        break;
+      }
       case "new":assetForm(info,r.params.get("folder"),null,afterAsset);break;
       case "edit":assetForm(info,null,current,afterAsset);break;
       case "version":versionForm(info,current,afterAsset);break;
@@ -675,7 +716,7 @@ document.addEventListener("click",async e=>{
       case "pick":
         if(picking)endSelection();else picking=true;
         if(overview){
-          b.textContent=picking?"取消选择":sceneCollection(r.params)?"选择场景":"选择素材";
+          b.textContent=picking?"取消选择":sceneCollection(r.params)?"选择场景":"选择资产";
           b.setAttribute("aria-pressed",String(picking));
           $(".selection-bar").hidden=!picking;
           overview.refreshSelection();
@@ -696,7 +737,7 @@ document.addEventListener("click",async e=>{
         try {
           const {downloadSelection}=await import("./downloads.js");
           const empty=await downloadSelection(items,msg=>{b.textContent=msg;});
-          notify(empty?"已打包，跳过 "+empty+" 件空素材。":"已开始下载 ZIP");
+          notify(empty?"已打包，跳过 "+empty+" 件空资产。":"已开始下载 ZIP");
         } finally {
           downloading=false;b.textContent="下载 ZIP";showPickCount();
         }
@@ -730,9 +771,9 @@ document.addEventListener("click",async e=>{
         if(current?.id!==a.id)break;
         const affected=usage.items.map(s=>s.name+" V"+s.version+"（"+s.count+" 处）");
         const message=["将「"+a.name+"」移入回收站？",affected.length?"以下场景使用了它，访客可能看不到这些部件。"+affected.join("、"):"",usage.unreadable?"有 "+usage.unreadable+" 个场景版本未能核对。":""].filter(Boolean).join(" ");
-        decision("删除素材",message,"移入回收站",async()=>{
-          await api("/assets/"+a.id,"DELETE",{rev:a.rev});info=await api("/info");location.hash=lastList;notify("素材已移入回收站");});break;}
-      case "untrash":await afterAsset(await api("/assets/"+current.id+"/restore","POST",{rev:current.rev}));notify("素材已恢复");break;
+        decision("删除资产",message,"移入回收站",async()=>{
+          await api("/assets/"+a.id,"DELETE",{rev:a.rev});info=await api("/info");location.hash=lastList;notify("资产已移入回收站");});break;}
+      case "untrash":await afterAsset(await api("/assets/"+current.id+"/restore","POST",{rev:current.rev}));notify("资产已恢复");break;
       case "restore-version":{
         const a=current,v=version;
         decision("恢复旧版本","以 V"+v.num+" 的全部文件创建 V"+(a.number+1)+"。","恢复为新版本",async()=>{
@@ -782,4 +823,10 @@ document.addEventListener("keydown",e=>{
   }else if(e.key==="Escape" && route().id){location.hash=lastList;}
 });
 window.addEventListener("hashchange",()=>render());
-render();
+render().then(()=>{
+  const url=new URL(location.href);
+  if(url.searchParams.get("new")!=="asset")return;
+  url.searchParams.delete("new");
+  history.replaceState(null,"",url);
+  if(info && (info.can_manage || info.can_create))assetForm(info,route().params.get("folder"),null,afterAsset);
+});

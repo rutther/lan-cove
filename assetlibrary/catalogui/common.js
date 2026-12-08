@@ -4,8 +4,14 @@ export function versionLabel(info){
 }
 export const escape = v => String(v ?? "").replace(/[&<>"']/g, x => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[x]);
 export const enc = encodeURIComponent;
-export const fmt = n => n < 1024 ? n+" B" : n < 1048576 ? (n/1024).toFixed(1)+" KB" : (n/1048576).toFixed(1)+" MB";
-export const date = s => s ? new Date(s).toLocaleDateString("zh-CN") : "";
+export function fmt(n) {
+  if(n==null)return "—";
+  const units=["B","KB","MB","GB","TB"];
+  let value=n,index=0;
+  while(value>=1000 && index<units.length-1){value/=1000;index++;}
+  return (index?value.toFixed(1):value)+" "+units[index];
+}
+export const date = s => s ? new Date(s).toLocaleDateString(window.LanCoveI18n?.language||"zh-CN") : "";
 let instanceId;
 export async function api(path, method="GET", payload, key) {
   const headers = {"X-Library-Request":"1"};
@@ -49,7 +55,7 @@ export function folderOptions(info,selected,rootLabel="未分组",showUnassigned
   options.sort((a,b)=>a.path.localeCompare(b.path,"zh-CN"));
   const unassigned=showUnassigned?'<option value="unassigned"'+(selected==="unassigned"?" selected":"")+'>未分组</option>':"";
   return '<option value="">'+escape(rootLabel)+'</option>'+unassigned+options.map(f=>
-    '<option value="'+escape(f.id)+'" '+(selected===f.id?"selected":"")+'>'+escape(f.path)+'</option>').join("");
+    '<option translate="no" value="'+escape(f.id)+'" '+(selected===f.id?"selected":"")+'>'+escape(f.path)+'</option>').join("");
 }
 export async function copy(value) {
   try {await navigator.clipboard.writeText(value);notify("已复制文件路径");}
