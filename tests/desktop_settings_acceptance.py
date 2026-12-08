@@ -86,8 +86,9 @@ def accept(profile, images):
             if images:
                 screenshot(win, images / (name + ".bmp"))
         try:
-            win.deiconify()
             win.update()
+            assert win.winfo_ismapped()
+            desktop.webbrowser.open.assert_not_called()
             assert service.running and service.lib.root == original.root
             assert "工厂资料库" in texts() and "网络设置草稿" not in texts()
             capture("settings-library-zh")
@@ -97,20 +98,36 @@ def accept(profile, images):
                 click("复制访问地址")
                 clear.assert_called_once()
                 append.assert_called_once_with(service.url)
-            with patch.object(desktop.filedialog, "askdirectory", return_value=str(other.root)):
-                click("选择已有库…")
-            assert service.lib.root == original.root
+            for label, fragment in (("管理主账号","account"),("文件存储","storage"),("访问密钥","keys")):
+                click(label)
+                desktop.webbrowser.open.assert_called_with(service.server.admin_url+"library-ui/access.html#"+fragment)
+            click("切换资料库")
+            with patch.object(desktop.dialogs.filedialog,"askdirectory",return_value=str(other.root)):
+                click("选择其他目录…")
+            click("取消")
+            assert service.lib.root==original.root
             click("网络访问")
             click("允许可信局域网设备访问")
             assert not service.shared
             capture("settings-network-draft-zh")
             click("撤销草稿")
-            assert not service.shared
-            click("当前资料库")
-            assert "切换到此库" in texts()
-            click("撤销草稿")
-            assert service.lib.root == original.root
-
+            port_entry=next(w for w in descendants(win) if isinstance(w,ttk.Entry) and not isinstance(w,ttk.Combobox) and w.winfo_ismapped())
+            port_entry.delete(0,"end")
+            port_entry.insert(0,"99999")
+            assert widget("应用并重新连接").instate(["disabled"])
+            with socket.socket() as probe:
+                probe.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+                probe.bind(("127.0.0.1",0))
+                next_port=probe.getsockname()[1]
+                port_entry.delete(0,"end");port_entry.insert(0,str(next_port))
+                old_url=service.url
+                with patch.object(desktop.messagebox,"showerror") as error:
+                    click("应用并重新连接")
+                    error.assert_called_once()
+                assert service.url==old_url and service.updater.launch["port"]==port
+            port_entry.delete(0,"end");port_entry.insert(0,str(next_port))
+            click("应用并重新连接")
+            assert int(service.server.effective_port)==next_port
             click("网络访问")
             click("允许可信局域网设备访问")
             with closing(sqlite3.connect(original.database)) as db:
@@ -132,28 +149,37 @@ def accept(profile, images):
             assert "Active settings" in texts()
             capture("settings-network-en")
             click("Current library")
-            with patch.object(desktop.filedialog, "askdirectory", return_value=str(other.root)):
-                click("Open existing…")
+            click("Switch library")
+            with patch.object(desktop.dialogs.filedialog,"askdirectory",return_value=str(other.root)):
+                click("Choose another folder…")
             click("Switch to this library")
-            assert service.lib.root == other.root and service.shared
-            with patch.object(desktop.filedialog, "askopenfilename", return_value=str(backup)), patch.object(
-                    desktop.filedialog, "askdirectory", return_value=str(profile)):
-                click("Restore a copy…")
-                deadline = time.monotonic() + 15
-                while "Open restored copy" not in texts() and time.monotonic() < deadline:
+            assert service.lib.root==other.root and service.shared
+            def complete(stay,restoring,name):
+                click("Restore a backup" if restoring else "New library")
+                if restoring:
+                    with patch.object(desktop.dialogs.filedialog,"askopenfilename",return_value=str(backup)):
+                        click("Choose backup…")
+                from tkinter import Toplevel
+                modal=next(w for w in win.winfo_children() if isinstance(w,Toplevel))
+                entries=[w for w in descendants(modal) if isinstance(w,ttk.Entry)]
+                field=entries[1 if restoring else 0]
+                field.delete(0,"end");field.insert(0,name)
+                previous=service.lib.root
+                click("Restore as a copy" if restoring else "Create library")
+                deadline=time.monotonic()+10
+                while "Stay in current library" not in texts() and time.monotonic()<deadline:
                     win.update()
-                    time.sleep(.025)
-            assert service.lib.root == other.root and "Open restored copy" in texts()
-            capture("settings-restore-en")
-            click("Open restored copy")
-            assert service.lib.root not in (original.root, other.root)
-            assert other.root.is_dir() and original.root.is_dir()
-            with patch.object(desktop.filedialog, "askdirectory", return_value=str(profile)), patch.object(
-                    desktop.simpledialog, "askstring", return_value="新库"):
-                click("New library…")
-            assert not (profile / "新库").exists()
-            click("Create and open")
-            assert service.lib.root == profile / "新库"
+                    time.sleep(.02)
+                assert "Stay in current library" in texts() and service.lib.root==previous
+                assert (profile/name/"library.sqlite3").is_file()
+                if restoring: capture("settings-restore-en")
+                click("Stay in current library" if stay else ("Open restored copy" if restoring else "Open new library"))
+                assert service.lib.root==(previous if stay else profile/name)
+            complete(True,False,"新库一")
+            complete(False,True,"恢复一")
+            complete(True,True,"恢复二")
+            complete(False,False,"新库二")
+            assert original.root.is_dir() and other.root.is_dir()
         finally:
             service.close()
             end_window(win)
@@ -162,7 +188,56 @@ def accept(profile, images):
             desktop, "DesktopService", service_factory), patch.object(desktop, "lan_ips", return_value=["127.0.0.2"]), patch.object(
             desktop.webbrowser, "open", return_value=True), patch.object(desktop.messagebox, "showerror",
             side_effect=lambda *args, **kw: (_ for _ in ()).throw(AssertionError(args))):
-        desktop.run(background=True)
+        from assetlibrary.cli import main
+        assert main([])==0
+
+
+def accept_background(profile):
+    from assetlibrary.cli import main
+    from assetlibrary.windows_tray import Tray, MANAGE
+    import win32con
+
+    library=Library(profile/"Startup library")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1",0))
+        port=sock.getsockname()[1]
+    (profile/"desktop.json").write_text(json.dumps({"root":str(library.root),"port":port}),encoding="utf8")
+    (profile/"disable-update-check").touch()
+    trays=[]
+    services=[]
+    def tray_factory(*args):
+        tray=Tray(*args)
+        trays.append(tray)
+        return tray
+    def service_factory(*args):
+        service=DesktopService(*args)
+        services.append(service)
+        return service
+    def drive(win):
+        try:
+            win.update()
+            assert services[0].running and not win.winfo_ismapped()
+            desktop.webbrowser.open.assert_not_called()
+            trays[0].on_icon(None,0,0,win32con.WM_LBUTTONUP)
+            deadline=time.monotonic()+2
+            while not desktop.webbrowser.open.called and time.monotonic()<deadline:
+                win.update();time.sleep(.01)
+            desktop.webbrowser.open.assert_called_once_with(services[0].server.admin_url)
+            assert not win.winfo_ismapped()
+            trays[0].dispatch(MANAGE)
+            deadline=time.monotonic()+2
+            while not win.winfo_ismapped() and time.monotonic()<deadline:
+                win.update();time.sleep(.01)
+            assert win.winfo_ismapped()
+        finally:
+            services[0].close()
+            end_window(win)
+    # An isolated Windows desktop has no Explorer notification area. Supply only
+    # its successful icon registration and exercise the real tray event handler.
+    with patch.object(desktop,"app_home",return_value=profile), patch.object(Tk,"mainloop",drive), patch.object(
+            desktop,"DesktopService",service_factory),patch("assetlibrary.windows_tray.Tray",tray_factory),patch.object(
+            Tray,"install",lambda self:setattr(self,"visible",True)),patch.object(desktop.webbrowser,"open",return_value=True):
+        assert main(["desktop","--background"])==0
 
 
 def accept_offline_retry(profile):
@@ -232,7 +307,7 @@ def accept_offline_retry(profile):
                 assert label.value == "软件更新"
                 return CHECK
             with patch.object(assistant, "show_update_window") as show:
-                with patch.object(win32gui, "TrackPopupMenu", side_effect=select_update):
+                with patch.object(win32gui, "GetCursorPos", return_value=(20,20)), patch.object(win32gui, "TrackPopupMenu", side_effect=select_update):
                     tray.on_icon(tray.hwnd, 0, 0, win32con.WM_CONTEXTMENU)
                 wait_for(lambda: show.call_count == 1)
                 service.updater.open_update_window()
@@ -274,6 +349,8 @@ if __name__ == "__main__":
         args.screenshots.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="lan-cove-settings-") as directory:
         accept(Path(directory).resolve(), args.screenshots)
+    with tempfile.TemporaryDirectory(prefix="lancove-background-") as directory:
+        accept_background(Path(directory).resolve())
     with tempfile.TemporaryDirectory(prefix="lan-cove-update-retry-") as directory:
         accept_offline_retry(Path(directory).resolve())
     print("Native settings, offline tray and original-library retry checks passed.")

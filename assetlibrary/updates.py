@@ -48,11 +48,16 @@ def release_info(platform):
 
 
 def download(release, directory, progress=None):
+    with fetch(release["url"]) as response:
+        return write_package(response, release, directory, progress)
+
+
+def write_package(source, release, directory, progress=None):
     target = directory / release["name"]
     digest = hashlib.sha256()
     count = 0
-    with fetch(release["url"]) as response, target.open("xb") as out:
-        while chunk := response.read(1024**2):
+    with target.open("xb") as out:
+        while chunk := source.read(1024**2):
             count += len(chunk)
             if count > release["size"]:
                 raise ValueError("下载长度超过发布记录。")
@@ -152,6 +157,8 @@ class Updater:
         self.downloaded_bytes = 0
         self.total_bytes = 0
         self.last_preflight = None
+        self.package_folder = None
+        self.package_digest = None
 
     def profile_receipt(self, root, host, port):
         key = "desktop" if self.desktop else str(root)+"|"+host+"|"+str(port)
@@ -320,6 +327,7 @@ class Updater:
             r = self.release or {}
             return dict(current=self.current, development_checkout=DEVELOPMENT_CHECKOUT, latest=r.get("version"), notes=r.get("notes",""),
                         task_id=self.task_id, phase=self.phase, preflight=self.last_preflight,
+                        package_ready=bool(self.package_folder and self.package_digest == r.get("digest")),
                         downloaded_bytes=self.downloaded_bytes, total_bytes=self.total_bytes,
                         desktop_window=callable(getattr(self, "open_update_window", None)),
                         state=self.state, message=self.message, checked=self.checked,
@@ -328,9 +336,9 @@ class Updater:
 
     def check(self):
         with self.lock:
-            if self.recovery_error or self.state in ("checking", "installing", "restarting"):
+            if self.recovery_error or self.state in ("checking", "downloading", "installing", "restarting"):
                 return
-            self.state, self.message = "checking", ""
+            self.state, self.message, self.phase = "checking", "", ""
         def worker():
             try:
                 r = release_info(sys.platform)
@@ -393,6 +401,47 @@ class Updater:
             names = [f"{owner['name']} (PID {owner['pid']})" for owner in result["owners"] if not owner["managed"]]
             raise ValueError("、".join(names) or result["detail"] or "无法确认安装文件可替换，请重新检查。")
 
+    def prepare_package(self, version):
+        """Download on demand while the library stays online; installation needs a separate action."""
+        with self.lock:
+            if self.recovery_error or not self.base or not self.finish:
+                raise ValueError("请使用正式安装版，或由管理安装目录的管理员更新。")
+            retry_download = self.state == "error" and self.phase == "downloading"
+            if (self.state not in ("available", "downloading") and not retry_download
+                    or not self.release or self.release["version"] != version):
+                raise ValueError("版本状态已变化，请重新检查更新。")
+            release = self.release.copy()
+            if self.state == "downloading" or (self.package_folder and self.package_digest == release["digest"]):
+                return
+            if self.package_folder:
+                self.package_folder.cleanup()
+                self.package_folder = self.package_digest = None
+            self.state = self.phase = "downloading"
+            self.message = self.task_id = ""
+            self.last_preflight = None
+            self.downloaded_bytes, self.total_bytes = 0, release["size"]
+
+        def worker():
+            folder = None
+            try:
+                parent = self.home / "updates"
+                parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                if shutil.disk_usage(parent).free < release["size"]:
+                    raise ValueError("更新磁盘空间不足，无法保存安装包。")
+                folder = tempfile.TemporaryDirectory(prefix="download-", dir=parent, ignore_cleanup_errors=True)
+                def progress(count):
+                    self.downloaded_bytes = count
+                download(release, Path(folder.name), progress)
+                with self.lock:
+                    self.package_folder, self.package_digest = folder, release["digest"]
+                    self.phase, self.state = "downloaded", "available"
+            except Exception as exc:
+                if folder:
+                    folder.cleanup()
+                with self.lock:
+                    self.state, self.message = "error", f"下载更新未完成：{exc}"
+        threading.Thread(target=worker, name="Download release package", daemon=True).start()
+
     def install(self, version, root, task_id=None):
         if task_id is not None and (not isinstance(task_id, str) or not re.fullmatch(r"[0-9a-f]{32}", task_id)):
             raise ValueError("更新任务编号无效。")
@@ -402,6 +451,7 @@ class Updater:
             if self.state != "available" or version != self.release["version"]:
                 raise ValueError("版本状态已变化，请重新检查更新。")
             release = self.release.copy()
+            cached = self.package_folder if self.package_digest == release["digest"] else None
             self.state, self.message = "installing", "正在下载并校验安装包"
             self.task_id = task_id or uuid.uuid4().hex
             self.phase, self.downloaded_bytes, self.total_bytes = "preflight", 0, release["size"]
@@ -416,10 +466,22 @@ class Updater:
                 if shutil.disk_usage(work).free < needed:
                     raise ValueError("更新磁盘空间不足，无法保存安装包和原资料库恢复点。")
                 directory = Path(tempfile.mkdtemp(prefix=f"{version}-", dir=work))
-                self.phase = "downloading"
-                def progress(count):
-                    self.downloaded_bytes = count
-                target = download(release, directory, progress)
+                if cached:
+                    self.phase = "preflight"
+                    try:
+                        with (Path(cached.name) / release["name"]).open("rb") as package:
+                            target = write_package(package, release, directory)
+                    except (OSError, ValueError):
+                        cached.cleanup()
+                        with self.lock:
+                            self.package_folder = self.package_digest = None
+                        raise
+                    self.downloaded_bytes = release["size"]
+                else:
+                    self.phase = "downloading"
+                    def progress(count):
+                        self.downloaded_bytes = count
+                    target = download(release, directory, progress)
                 staged = stage_linux(target,self.base,version) if sys.platform.startswith("linux") else None
                 self.phase = "waiting"
                 self.message = "正在等待进行中的传输完成"
@@ -458,6 +520,10 @@ class Updater:
                     subprocess.Popen([str(target), "/S", "/UPDATE"], close_fds=True,
                                      env=env)
                 self.phase, self.state = "installing", "restarting"
+                if cached:
+                    cached.cleanup()
+                    with self.lock:
+                        self.package_folder = self.package_digest = None
                 try:
                     self.finish()
                 except OSError:

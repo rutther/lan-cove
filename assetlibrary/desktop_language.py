@@ -10,6 +10,20 @@ from .error_messages import error_message
 LANGUAGES = ("zh-CN", "en")
 
 ENGLISH = {
+    "在指定位置创建空库":"Create an empty library in a folder", "将 ZIP 恢复为独立副本":"Restore a ZIP as a separate copy",
+    "本机资料库": "Libraries on this computer", "端口": "Port", "请输入 1 至 65535 之间的端口。": "Enter a port from 1 to 65535.",
+    "桌面设置":"Desktop settings", "切换资料库":"Switch library", "新建资料库":"New library",
+    "管理资料库":"Manage libraries", "从备份恢复":"Restore a backup", "曾打开的资料库":"Previously opened",
+    "暂无其他资料库":"No other libraries yet", "存放目录":"Folder", "访问密钥":"Access keys",
+    "管理主账号":"Owner account", "文件存储":"File storage", "资料库名称":"Library name",
+    "选择其他目录…":"Choose another folder…", "副本名称":"Copy name", "恢复副本":"Restored copy",
+    "选择备份…":"Choose backup…", "整库 ZIP 备份":"Full-library ZIP backup", "浏览…":"Browse…",
+    "请选择已存在的存放目录。":"Choose an existing destination folder.", "创建资料库":"Create library",
+    "已创建空资料库":"Empty library created", "已恢复独立副本":"Separate copy restored", "资料库已创建":"Library created",
+    "留在当前库":"Stay in current library", "打开新资料库":"Open new library", "创建失败":"Creation failed",
+    "当前仍在使用 {name}":"Still using {name}", "正在创建资料库…":"Creating library…", "取消":"Cancel",
+    "完成":"Done", "恢复为独立副本":"Restore as a copy",
+    "未能保存资料库书签，可从上方路径打开。":"Could not save the bookmark. You can open the folder shown above.",
     "软件更新": "Software updates",
     "切换资料库将丢弃当前库的网络草稿。": "Switching libraries discards network changes drafted for this library.",
     "打开资料库": "Open library",

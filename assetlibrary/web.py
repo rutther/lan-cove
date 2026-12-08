@@ -71,6 +71,11 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
                 updater.check()
             elif data.get("action") == "preflight":
                 updater.preflight()
+            elif data.get("action") == "download":
+                try:
+                    updater.prepare_package(data.get("version"))
+                except ValueError as exc:
+                    raise Problem(str(exc), 409) from exc
             elif data.get("action") == "open_window" and callable(getattr(updater, "open_update_window", None)):
                 updater.open_update_window()
             elif data.get("action") == "auto" and type(data.get("enabled")) is bool:

@@ -1,7 +1,7 @@
 name: Registered Windows upgrade
 on:
   push:
-    branches: ['qa/registered-upgrade-184-20261208']
+    branches: ['release/1.8.4-workbench']
   workflow_dispatch:
     inputs:
       candidate_run:
@@ -126,3 +126,61 @@ jobs:
           name: upgrade-${{ matrix.old }}-${{ matrix.primary }}
           path: result.json
           if-no-files-found: warn
+
+  uninstall-reinstall:
+    name: Uninstall 1.8.1, reinstall 1.8.4 and reopen the library
+    needs: candidate
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-1.8.4-setup
+          path: candidate
+      - name: Exercise the installed uninstaller and the same candidate Setup
+        shell: pwsh
+        env:
+          CANDIDATE_DIGEST: ${{ needs.candidate.outputs.sha256 }}
+        run: |
+          $old = 'LanCove-1.8.1-Windows-x64-Setup.exe'
+          Invoke-WebRequest "https://github.com/rutther/lan-cove/releases/download/v1.8.1/$old" -OutFile $old
+          python -m pip install --only-binary=:all: psutil
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I .github/workflows/test_retained_library.py --old-setup $old --candidate candidate/LanCove-1.8.4-Windows-x64-Setup.exe --sha256 $env:CANDIDATE_DIGEST --evidence result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reinstall-1.8.1-to-1.8.4
+          path: result.json
+          if-no-files-found: warn
+
+  verified-release:
+    name: Verify seven release files against the tested Setup
+    needs: [candidate, installed-upgrade, uninstall-reinstall]
+    if: inputs.candidate_run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-1.8.4-distribution
+          path: candidate
+      - name: Verify all checksums and tie the release to the tested executable
+        env:
+          TESTED_SETUP_SHA256: ${{ needs.candidate.outputs.sha256 }}
+        run: python .github/workflows/verify_release_files.py candidate "$TESTED_SETUP_SHA256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lancove-1.8.4-verified-release
+          path: candidate/*
+          if-no-files-found: error
+          retention-days: 30

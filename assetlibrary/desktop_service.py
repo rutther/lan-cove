@@ -101,29 +101,42 @@ class DesktopService:
             if tmp:
                 tmp.unlink(missing_ok=True)
 
-    def activate(self, path, shared, host, *, remember=True, preferred_port=8786, lan_browse=True):
+    def activate(self, path, shared, host, *, remember=True, preferred_port=8786, lan_browse=True, strict_port=False):
         path = Path(path).resolve()
-        if self.running and self.lib.root == path and (self.shared, self.host) == (shared, host):
+        if (self.running and self.lib.root == path and (self.shared, self.host) == (shared, host)
+                and (not strict_port or preferred_port == int(self.server.effective_port))):
             if self.lan_browse != lan_browse:
                 if remember:
                     self.save_preferences(self.identity, path, shared, host, self.server.effective_port, lan_browse)
                 self.server.library_config["LAN_BROWSE"] = lan_browse
                 self.lan_browse = lan_browse
+                if self.updater and self.updater.launch:
+                    self.updater.launch["lan_browse"] = lan_browse
             return
+        # Construct the replacement before retiring the current library. make_server updates
+        # the updater binding, so restore its old listener as well if the handover fails.
+        old_busy = self.updater.network_busy if self.running and self.updater else None
         try:
-            server, lib, url = make_server(path, host, preferred_port, shared, lan_browse=lan_browse, updater=self.updater)
-        except OSError as exc:
-            if exc.errno not in (errno.EADDRINUSE, 10048, 10013) and getattr(exc, "winerror", 0) not in (10048, 10013):
+            try:
+                server, lib, url = make_server(path, host, preferred_port, shared, lan_browse=lan_browse, updater=self.updater)
+            except OSError as exc:
+                occupied = exc.errno in (errno.EADDRINUSE, 10048, 10013) or getattr(exc, "winerror", 0) in (10048, 10013)
+                if strict_port or not occupied:
+                    raise
+                server, lib, url = make_server(path, host, 0, shared, lan_browse=lan_browse, updater=self.updater)
+            thread = threading.Thread(target=server.run, name="Asset Team HTTP", daemon=True)
+            try:
+                identity = read_identity(path)
+                thread.start()
+                if remember:
+                    self.save_preferences(identity, path, shared, host, server.effective_port, lan_browse)
+            except Exception:
+                retire(server, thread)
                 raise
-            server, lib, url = make_server(path, host, 0, shared, lan_browse=lan_browse, updater=self.updater)
-        thread = threading.Thread(target=server.run, name="Asset Team HTTP", daemon=True)
-        try:
-            identity = read_identity(path)
-            thread.start()
-            if remember:
-                self.save_preferences(identity, path, shared, host, server.effective_port, lan_browse)
         except Exception:
-            retire(server, thread)
+            if self.running and self.updater:
+                self.updater.bind_library(self.lib.root, self.host, int(self.server.effective_port), self.shared, self.lan_browse)
+                self.updater.network_busy = old_busy
             raise
         previous = self.server, self.thread
         self.server, self.thread, self.lib = server, thread, lib

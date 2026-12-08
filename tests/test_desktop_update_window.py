@@ -81,6 +81,12 @@ class AssistantTests(unittest.TestCase):
         self.task["started"] -= 601
         self.assertEqual(ui._view({"state": "restarting"}, {}, self.task, {}, None, False), "unconfirmed")
 
+    def test_only_a_verified_download_enters_preflight(self):
+        found = {"state": "available", "installable": True}
+        self.assertEqual(ui._view(found, {"state": "ready"}, {}, {}, None, True), "download")
+        self.assertEqual(ui._view(dict(found, package_ready=True), {}, {}, {}, None, True), "precheck")
+        self.assertEqual(ui._view({"state": "error", "phase": "downloading"}, {}, {}, {}, None, True), "download_error")
+
     def test_verification_wait_starts_at_successful_installer_exit(self):
         self.task["started"] = 500
         folder = self.receipt()
@@ -216,7 +222,7 @@ class AssistantTests(unittest.TestCase):
         for scheduled in win.tk.call("after", "info"):
             win.after_cancel(scheduled)
         # Deterministic rendering with the real Tk geometry, widgets and keyboard focus.
-        window.status = {"current": "1.8.3", "state": "available", "latest": "1.8.4", "installable": True}
+        window.status = {"current": "1.8.3", "state": "available", "latest": "1.8.4", "installable": True, "package_ready": True}
         window.preflight = {
             "state": "blocked",
             "owners": [
@@ -240,6 +246,20 @@ class AssistantTests(unittest.TestCase):
         with patch.object(window, "submit") as submit:
             window.primary.invoke()
             submit.assert_called_once_with("preflight")
+        # A response captured from the previous library cannot arm the install button.
+        window.status = dict(window.status, package_ready=False)
+        window.config["instance"] = "new-library"
+        window.config["name"] = "New library"
+        window.inbox.put(("preflight", dict(window.status, package_ready=True, preflight={"state": "ready"}),
+                          {}, None, {"instance": "previous-library"}))
+        window.next_config = time.monotonic() + 100
+        with patch.object(window, "submit"):
+            window.tick()
+        for cb in win.tk.splitlist(win.tk.call("after", "info")):
+            win.after_cancel(cb)
+        self.assertEqual(window.view, "download")
+        self.assertIn("New library", window.copy.get("1.0", "end"))
+
         window.task = self.task
         window.online = False
         window.code = 0
@@ -254,7 +274,7 @@ class AssistantTests(unittest.TestCase):
         self.assertNotEqual(window.later.winfo_manager(), "pack")
 
     @unittest.skipIf(tk is None, "Tk is unavailable")
-    def test_action_roundtrip_from_blocker_to_verified_receipt(self):
+    def test_download_then_install_through_blocker_to_verified_receipt(self):
         try:
             win = tk.Tk()
         except tk.TclError as exc:
@@ -269,15 +289,21 @@ class AssistantTests(unittest.TestCase):
             "status": {"current": "1.8.3", "state": "available", "installable": True, "latest": "1.8.4"},
         }
         ui.atomic_json(self.path, config)
+        staged = False
         ready = False
         offline = False
         calls = []
 
         def serve(config_used, action=None, **fields):
+            nonlocal staged
             calls.append(action)
             if offline:
                 raise ConnectionError("Service offline")
-            result = config["status"].copy()
+            if action == "download":
+                self.assertEqual(fields, {"version": "1.8.4"})
+                staged = True
+                return dict(config["status"], state="downloading", phase="downloading", downloaded_bytes=1024, total_bytes=2048)
+            result = dict(config["status"], package_ready=staged)
             if action == "preflight":
                 result["preflight"] = {"state": "ready" if ready else "blocked", "owners": []}
             if action == "install":
@@ -291,24 +317,34 @@ class AssistantTests(unittest.TestCase):
                 time.sleep(0.02)
             self.assertTrue(condition())
 
-        with (
-            patch.object(ui, "_request", side_effect=serve),
-            patch("tkinter.messagebox.askokcancel", return_value=True),
-        ):
+        with patch.object(ui, "_request", side_effect=serve):
             window = ui.Assistant(win, self.path)
+            wait(lambda: window.view == "download" and not window.busy)
+            self.assertNotIn("preflight", calls)
+            self.assertEqual(window.primary["text"], "Download update")
+            window.primary.invoke()
+            wait(lambda: window.view == "downloading")
+            self.assertIn("50%", window.copy.get("1.0", "end"))
+            self.assertEqual(str(window.track[0][0]["bg"]), "#214fd2")
+            self.assertFalse(self.path.with_name("task.json").exists())
             wait(lambda: window.view == "blocked" and not window.busy)
+            self.assertNotIn("install", calls)
             ready = True
             window.primary.invoke()
             wait(lambda: window.view == "ready" and not window.busy)
+            self.assertEqual(window.primary["text"], "Install and reopen library")
+            self.assertEqual(str(window.track[1][0]["bg"]), "#214fd2")
             window.primary.invoke()
             wait(lambda: window.view == "progress" and bool(window.task))
             self.assertEqual(calls.count("install"), 1)
+            self.assertEqual(calls.count("download"), 1)
             self.task = ui._read(self.path.with_name("task.json"))
             folder = self.receipt()
             (folder / "installer-result.txt").write_bytes(b"0")
             window.task["started"] -= 1800
             offline = True
             wait(lambda: window.view == "verifying" and not window.online)
+            self.assertEqual(str(window.track[3][0]["bg"]), "#214fd2")
             installed_at = time.time() - ui.VERIFY_WAIT_SECONDS - 1
             os.utime(folder / "installer-result.txt", (installed_at, installed_at))
             wait(lambda: window.view == "partial" and not window.online)

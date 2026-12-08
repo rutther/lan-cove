@@ -59,6 +59,47 @@ class UpdatesTest(unittest.TestCase):
         self.assertEqual((result["state"], result["notes"]), ("available","impact"))
         self.assertEqual(post({"action":"auto","enabled":True}).status_code,200)
 
+    def test_prepare_without_install_and_recheck_cached_bytes_before_handoff(self):
+        data = b"test update package"
+        release = dict(version="1.7.0", name="setup.exe", url="https://example.invalid/package",
+                       size=len(data), digest=hashlib.sha256(data).hexdigest())
+        self.updater.base = self.home
+        (self.home / "AssetTeam.exe").write_bytes(b"previous program")
+        self.updater.finish = self.fail
+        self.updater.release = release
+        self.updater.state = "available"
+        def wait_until_idle():
+            for _ in range(300):
+                if self.updater.state not in ("downloading", "installing"):
+                    return
+                time.sleep(.01)
+            self.fail("Updater thread did not finish")
+        request = dict(action="download", version=release["version"])
+        with patch.object(updates, "fetch", side_effect=OSError("offline")):
+            self.assertEqual(self.client.post("/api/updates", headers=self.headers, json=request).status_code, 200)
+            wait_until_idle()
+            self.assertEqual(self.updater.state, "error")
+            self.assertFalse(self.updater.status()["package_ready"])
+        with patch.object(updates, "fetch", return_value=io.BytesIO(data)) as fetch:
+            self.assertEqual(self.client.post("/api/updates", headers=self.headers, json=request).status_code, 200)
+            wait_until_idle()
+            self.assertTrue(self.updater.status()["package_ready"])
+            self.assertEqual(self.updater.phase, "downloaded")
+            self.assertFalse(self.updater.draining)
+            self.assertFalse(self.updater.receipt_path.exists())
+            self.assertEqual(self.client.get("/api/v1/info",headers=self.headers).status_code,200)
+            self.updater.prepare_package(release["version"])
+            cache = Path(self.updater.package_folder.name) / release["name"]
+            cache.write_bytes(b"x" * len(data))
+            with patch.object(self.updater, "require_ready"):
+                self.updater.install(release["version"], self.root)
+                wait_until_idle()
+            self.assertIn("校验失败", self.updater.message)
+            self.assertFalse(self.updater.status()["package_ready"])
+            self.assertFalse(self.updater.draining)
+            self.assertFalse(self.updater.receipt_path.exists())
+            fetch.assert_called_once_with(release["url"])
+
     def test_open_desktop_settings_is_only_a_local_owner_action(self):
         opened = []
         self.updater.open_settings = lambda: opened.append(True)

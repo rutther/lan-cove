@@ -33,9 +33,9 @@ export async function mountUpdates(root){
     disconnectedSince = 0;
     byId("preferences").hidden=false;byId("action").hidden=false;
     const available = next.state === "available";
-    const busy = ["checking","installing","restarting"].includes(next.state);
+    const busy = ["checking","downloading","installing","restarting"].includes(next.state);
     if (next.state === "installing" || next.state === "restarting") awaitingRestart = true;
-    const titles = {idle:"当前版本", checking:"正在检查更新", current:"已是最新正式版",
+    const titles = {idle:"当前版本", checking:"正在检查更新", current:"已是最新正式版", downloading:"正在下载更新",
       available:"发现新版 " + next.latest, installing:"正在更新", restarting:"服务正在重启",error:"更新未完成"};
     byId("headline").textContent = titles[next.state];
     if(next.state==="current" && next.latest && next.latest!==next.current)

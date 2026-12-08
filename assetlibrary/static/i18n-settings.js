@@ -1,4 +1,5 @@
 window.LanCoveI18n.register({
+  "正在下载更新": "Downloading update",
   "首页可打开当前资料库和复制地址。网络访问单独显示生效值和待应用的更改。": "Open the current library or copy its address on the home tab. Network access shows active settings and pending changes.",
   "从托盘打开独立更新窗口。遇到占用时可以查看具体程序，释放占用后重新检查。": "Open the updater from the tray. If a program is using the installation, you can see which program to close and check again.",
   "原库恢复": "Original library recovery",

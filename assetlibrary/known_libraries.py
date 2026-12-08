@@ -7,12 +7,12 @@ from pathlib import Path
 from .update_recovery import atomic_json
 
 
-def remember(home, root, identity):
+def remember(home, root, identity, *, opened=True):
     root = Path(root).resolve()
     key = hashlib.sha256(os.fsencode(os.path.normcase(str(root)))).hexdigest()
     folder = Path(home) / "known-libraries"
     folder.mkdir(parents=True, exist_ok=True)
-    atomic_json(folder / (key + ".json"), dict(identity, root=str(root)))
+    atomic_json(folder / (key + ".json"), dict(identity, root=str(root), opened=opened))
 
 
 def entries(home):

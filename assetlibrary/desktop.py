@@ -4,18 +4,17 @@ import json
 import logging
 import os
 import queue
-import shutil
 import socket
 import sqlite3
 import threading
 import time
 import webbrowser
 from contextlib import closing
-from datetime import datetime
-from pathlib import Path, PureWindowsPath
-from tkinter import BooleanVar, Entry, Menu, PhotoImage, StringVar, Tk, filedialog, messagebox, simpledialog, ttk
+from pathlib import Path
+from tkinter import BooleanVar, Entry, Menu, PhotoImage, StringVar, Tk, messagebox, ttk
 
 from . import __version__, DEVELOPMENT_CHECKOUT, known_libraries
+from . import desktop_library_dialogs as dialogs
 from .backup import restore
 from .cli import app_home
 from .desktop_language import LanguagePreference
@@ -26,13 +25,14 @@ update_log = logging.getLogger(__name__)
 
 
 def settings_style(win):
-    page, white, ink, muted = "#F7F8FA", "#FFFFFF", "#192435", "#536275"
+    page, white, ink, muted = "#F2F5F9", "#FFFFFF", "#223349", "#53647A"
     border = "#B7C1CC"
-    blue, blue_hover, tint = "#1859BB", "#174B9A", "#DEEBFC"
+    blue, blue_hover, tint = "#214FD2", "#193DA7", "#E2EAFF"
     win.configure(background=page)
     style = ttk.Style(win)
     style.theme_use("clam")
-    font = ("Microsoft YaHei UI", 10)
+    density = float(win.tk.call("tk", "scaling")) / (96 / 72)
+    font = ("Microsoft YaHei UI", -min(17, round(14 * density)))
     style.configure(".", font=font, foreground=ink, background=white)
     style.configure("Shell.TFrame", background=page)
     style.configure("Rule.TFrame", background=border)
@@ -45,7 +45,7 @@ def settings_style(win):
     style.configure("AddressLabel.TLabel", background=tint, foreground=muted)
     style.configure("Status.TLabel", background=page, foreground=muted)
     style.configure("Running.TLabel", background=page, foreground=blue)
-    style.configure("TButton", padding=(11, 6), bordercolor=border, lightcolor=white, darkcolor=white,
+    style.configure("TButton", width=0, padding=(11, 6), bordercolor=border, lightcolor=white, darkcolor=white,
                     background=white, focusthickness=2, focuscolor=blue)
     style.map("TButton", background=[("disabled", page), ("pressed", tint), ("active", tint)],
               foreground=[("disabled", muted)])
@@ -72,15 +72,27 @@ def settings_style(win):
     win.option_add("*TCombobox*Listbox.background", white)
     win.option_add("*TCombobox*Listbox.foreground", ink)
     style.configure("Page.TFrame", background=white)
-    style.configure("Panel.TFrame", background=white, borderwidth=1, relief="solid", bordercolor="#D4DEEB")
-    style.configure("PanelTitle.TLabel", background=white, font=(font[0], 11, "bold"))
-    style.configure("Title.TLabel", background=white, font=(font[0], 19, "bold"))
-    style.configure("Mono.TLabel", background=white, font=("Consolas", 11), foreground=ink)
-    style.configure("Pending.TLabel", background="#EBF2FF", foreground=blue, padding=(8, 6))
-    style.configure("Tab.TButton", background=page, borderwidth=0, padding=(9, 6), relief="flat")
-    style.configure("CurrentTab.TButton", background=tint, foreground=blue, padding=(9, 6), relief="flat", borderwidth=0)
-    style.configure("Running.TLabel", foreground="#14734D", background="#E8F4ED", padding=(6, 3))
+    style.configure("Panel.TFrame", background=white)
+    style.configure("PanelTitle.TLabel", background=white, font=(font[0], -15))
+    style.configure("Title.TLabel", background=white, font=(font[0], -22))
+    style.configure("Hero.TFrame", background="#F2F6FF")
+    style.configure("Hero.TLabel", background="#F2F6FF")
+    style.configure("HeroName.TLabel", background="#F2F6FF", foreground=ink, font=(font[0], -24))
+    style.configure("Status.TLabel", background="#F2F6FF", foreground=muted)
+    style.configure("Running.TLabel", background="#F2F6FF", foreground="#276E59")
+    style.configure("Mono.TLabel", background=white, font=("Segoe UI", -14), foreground=ink)
+    style.configure("Tab.TButton", anchor="w", background=page, borderwidth=0, padding=(10,8), relief="flat")
+    style.configure("CurrentTab.TButton", anchor="w", background=tint, foreground=blue, padding=(10,8), relief="flat", borderwidth=0)
+    style.configure("Link.TButton", anchor="w", background=white, borderwidth=0, padding=(5,5), foreground=muted)
+    style.configure("Task.TButton", anchor="w", padding=(10,8), background=white)
     style.configure("TCheckbutton", background=white)
+    style.configure("Quiet.TLabel", background=white, foreground=muted,font=(font[0],-12))
+    style.configure("HeroMeta.TLabel",background="#F2F6FF",foreground=muted)
+    style.configure("HeroLink.TButton",background="#F2F6FF",foreground=blue,borderwidth=0,padding=(5,3))
+    style.configure("Version.TLabel",background=page,foreground=muted,font=(font[0],-12))
+    style.configure("Task.TFrame",background=white,relief="solid",borderwidth=1,bordercolor="#D2DAE6")
+    style.configure("Task.TButton",background=white,borderwidth=0,padding=(5,3))
+    style.configure("TaskHint.TLabel",background=white,foreground=muted,font=(font[0],-12))
     return tint, ink, blue
 
 
@@ -163,21 +175,31 @@ def run(background=False):
     current_path = StringVar(value="—")
     address = StringVar(value="—")
     address_label = StringVar(value=tr("访问地址"))
-    disk = StringVar()
-    selection = StringVar()
     feedback = StringVar()
     active_page = "library"
     network_effect = StringVar()
     guest_summary = StringVar()
-    port_summary = StringVar()
+    port_draft = StringVar(value="8786")
     window = ttk.Frame(win, style="Page.TFrame")
     window.pack(fill="both", expand=True)
-    window.columnconfigure(0, weight=1)
+    window.columnconfigure(1, weight=1)
     window.rowconfigure(1, weight=1)
-    brand = ttk.Frame(window, style="Shell.TFrame", padding=(18, 8))
-    brand.grid(row=0, column=0, sticky="ew")
-    mark = PhotoImage(master=win, file=str(artwork / "desktop-wordmark.png"))
-    ttk.Label(brand, image=mark, style="Brand.TLabel").pack(side="left", padx=(0, 16))
+    brand = ttk.Frame(window, style="Page.TFrame", padding=(16, 7))
+    brand.grid(row=0, column=0, columnspan=2, sticky="ew")
+    mark = PhotoImage(master=win, file=str(artwork / "desktop-wordmark.png")).subsample(2)
+    ttk.Label(brand, image=mark).pack(side="left", padx=(0, 15))
+    ttk.Label(brand, text="桌面设置", style="Muted.TLabel").pack(side="left")
+    compact = float(win.tk.call("tk", "scaling")) > 1.8
+    rail = ttk.Frame(window, style="Shell.TFrame", padding=(7, 16))
+    rail.grid(row=1, column=0, rowspan=2, sticky="nswe")
+    rail.columnconfigure(0, weight=1)
+    rail.rowconfigure(3, weight=1)
+    atlas=PhotoImage(master=win,file=str(artwork/"desktop-workspace-icons.png"))
+    icons={}
+    for index,name in enumerate(("library","network","update","folder","new","restore","key","account","storage")):
+        icon=PhotoImage(master=win,width=18,height=18)
+        win.tk.call(str(icon),"copy",str(atlas),"-from",index*18,0,index*18+18,18)
+        icons[name]=icon
     def open_updates():
         from .desktop_update_window import show_update_window
         show_update_window(win, updater, service, preference)
@@ -191,79 +213,96 @@ def run(background=False):
             button.configure(style="CurrentTab.TButton" if page == name else "Tab.TButton")
         changed()
 
-    library_tab = ttk.Button(brand, text="当前资料库", command=lambda: switch_page("library"))
-    network_tab = ttk.Button(brand, text="网络访问", command=lambda: switch_page("network"))
-    for nav in (library_tab, network_tab, ttk.Button(brand, text="软件更新", style="Tab.TButton", command=open_updates)):
-        nav.pack(side="left", padx=(0, 3))
+    library_tab = ttk.Button(rail, text="当前资料库", image=icons["library"], compound="left", command=lambda: switch_page("library"))
+    network_tab = ttk.Button(rail, text="网络访问", image=icons["network"],compound="left", command=lambda: switch_page("network"))
+    update_tab = ttk.Button(rail,text="软件更新",image=icons["update"],compound="left",style="Tab.TButton",command=open_updates)
+    for idx,nav in enumerate((library_tab,network_tab,update_tab)):
+        nav.grid(row=idx,column=0,sticky="ew",pady=2)
     selected_language = StringVar(value=preference.language)
-    language_menu = ttk.Menubutton(brand, text="中文 / EN")
+    language_menu = ttk.Menubutton(brand, text="中文 / EN", width=7)
     choices = Menu(language_menu, tearoff=False)
     for label, value in (("简体中文", "zh-CN"), ("English", "en")):
         choices.add_radiobutton(label=label, value=value, variable=selected_language, command=lambda: choose_language())
     language_menu.configure(menu=choices)
     language_menu.pack(side="right")
 
-    library = ttk.Frame(window, style="Page.TFrame", padding=(24, 15))
-    network = ttk.Frame(window, style="Page.TFrame", padding=(24, 15))
+    page_padding = (15, 8) if compact else (21, 12)
+    library = ttk.Frame(window, style="Page.TFrame", padding=page_padding)
+    network = ttk.Frame(window, style="Page.TFrame", padding=page_padding)
     for page in (library, network):
-        page.grid(row=1, column=0, sticky="nsew")
+        page.grid(row=1, column=1, sticky="nsew")
         page.columnconfigure(0, weight=1)
 
     def panel(parent, row):
-        frame = ttk.Frame(parent, style="Panel.TFrame", padding=(14, 10))
+        frame = ttk.Frame(parent, style="Panel.TFrame", padding=(14, 6 if compact else 10))
         frame.grid(row=row, column=0, sticky="ew", pady=(0, 10))
         frame.columnconfigure(0, weight=1)
         return frame
 
-    ttk.Label(library, text="当前资料库", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
-    ttk.Label(library, textvariable=current_name, style="Title.TLabel").grid(row=1, column=0, sticky="w", pady=(2, 6))
-    hero = ttk.Frame(library, style="Page.TFrame")
-    hero.grid(row=2, column=0, sticky="ew", pady=(0, 14))
-    badge = ttk.Label(hero, textvariable=status, style="Status.TLabel")
-    badge.pack(side="left")
-    ttk.Label(hero, textvariable=port_summary, style="Muted.TLabel").pack(side="left", padx=8)
-    open_button = ttk.Button(hero, text="打开资料库", style="Primary.TButton", command=lambda: browse())
-    open_button.pack(side="right")
-    access = panel(library, 3)
-    ttk.Label(access, textvariable=address_label, style="PanelTitle.TLabel").grid(row=0, column=0, sticky="w")
-    url_entry = Entry(access, textvariable=address, width=28, state="readonly", font=("Consolas", 11),
-                      readonlybackground="white", foreground=ink, borderwidth=0,
-                      highlightthickness=0, relief="flat")
-    url_entry.grid(row=1, column=0, sticky="ew", pady=(3, 1))
-    copy_button = ttk.Button(access, text="复制访问地址", command=lambda: copy_address())
-    copy_button.grid(row=0, column=1, rowspan=2, sticky="e")
-    ttk.Label(access, textvariable=guest_summary, style="Muted.TLabel").grid(row=2, column=0, columnspan=2, sticky="w")
-
-    lib_box = panel(library, 4)
-    ttk.Label(lib_box, text="资料库位置", style="PanelTitle.TLabel").grid(row=0, column=0, sticky="w")
-    ttk.Label(lib_box, textvariable=current_path, style="Muted.TLabel", wraplength=625).grid(row=1, column=0, sticky="w")
-    ttk.Label(lib_box, textvariable=disk, style="Muted.TLabel").grid(row=2, column=0, sticky="w")
-    actions = ttk.Frame(lib_box, style="Page.TFrame")
-    actions.grid(row=3, column=0, sticky="w", pady=(8, 4))
-    buttons = []
-    for name, action in (("选择已有库…", lambda: choose()), ("新建空库…", lambda: new()),
-                         ("从备份恢复副本…", lambda: recover())):
-        btn = ttk.Button(actions, text=name, command=action)
-        btn.pack(side="left", padx=(0, 6))
-        buttons.append(btn)
-    known = []
-    recent = ttk.Combobox(lib_box, state="readonly", postcommand=lambda: load_known())
-    recent.grid(row=4, column=0, sticky="ew", pady=(4, 0))
-    recent.set(tr("切换到曾打开的资料库…"))
-    recent.bind("<<ComboboxSelected>>", lambda _: select_known())
-    pending_library = ttk.Label(lib_box, textvariable=selection, style="Pending.TLabel", wraplength=630)
-    pending_library.grid(row=5, column=0, sticky="ew", pady=(6, 0))
-    pending_library.grid_remove()
-    tools_row = ttk.Frame(library, style="Page.TFrame")
-    tools_row.grid(row=5, column=0, sticky="w")
-    def open_access():
+    heading=ttk.Frame(library)
+    heading.grid(row=0,column=0,sticky="ew",pady=(0,9))
+    ttk.Label(heading,text="当前资料库",style="Title.TLabel").pack(side="left")
+    switch_button=ttk.Button(heading,text="切换资料库",command=lambda: choose())
+    switch_button.pack(side="right")
+    hero=ttk.Frame(library,style="Hero.TFrame",padding=(14,10))
+    hero.grid(row=1,column=0,sticky="ew",pady=(0,8))
+    hero.columnconfigure(0,weight=1)
+    name_label=ttk.Label(hero,textvariable=current_name,style="HeroName.TLabel",anchor="w",wraplength=360)
+    name_label.grid(row=0,column=0,sticky="ew")
+    badge=ttk.Label(hero,textvariable=status,style="Status.TLabel")
+    badge.grid(row=1,column=0,sticky="w")
+    open_button=ttk.Button(hero,text="打开资料库",style="Primary.TButton",command=lambda: browse())
+    open_button.grid(row=0,column=1,rowspan=2,sticky="e",padx=(8,0))
+    info=ttk.Frame(hero,style="Hero.TFrame")
+    info.grid(row=2,column=0,columnspan=2,sticky="ew",pady=(9,0))
+    info.columnconfigure(1,weight=1)
+    ttk.Label(info,text="存放目录",style="HeroMeta.TLabel").grid(row=0,column=0,sticky="w",padx=(0,8))
+    path_label=ttk.Label(info,textvariable=current_path,style="Hero.TLabel",wraplength=370)
+    path_label.grid(row=0,column=1,columnspan=2,sticky="ew",pady=3)
+    path_label.bind("<Configure>",lambda event:path_label.configure(wraplength=max(170,event.width-4)))
+    ttk.Label(info,textvariable=address_label,style="HeroMeta.TLabel").grid(row=1,column=0,sticky="w",padx=(0,8))
+    url_entry=Entry(info,textvariable=address,width=16,state="readonly",font=("Segoe UI",-14),
+                    foreground=ink,readonlybackground="#F2F6FF",borderwidth=0,highlightthickness=0)
+    url_entry.grid(row=1,column=1,sticky="ew")
+    copy_button=ttk.Button(info,text="复制访问地址",style="HeroLink.TButton",command=lambda: copy_address())
+    copy_button.grid(row=1,column=2,sticky="e")
+    ttk.Label(library,text="管理资料库",style="PanelTitle.TLabel").grid(row=3,column=0,sticky="w",pady=(10,5))
+    actions=ttk.Frame(library)
+    actions.grid(row=4,column=0,sticky="ew")
+    for col in (0,1): actions.columnconfigure(col,weight=1,uniform="actions")
+    buttons=[]
+    for col,(label,icon,callback) in enumerate((("新建资料库","new",lambda: create_task(False)),
+                                              ("从备份恢复","restore",lambda: create_task(True)))):
+        card=ttk.Frame(actions,style="Task.TFrame",padding=(7,4))
+        card.grid(row=0,column=col,sticky="ew",padx=(0,5) if col==0 else (5,0))
+        item=ttk.Button(card,text=label,image=icons[icon],compound="left",style="Task.TButton",command=callback)
+        item.pack(fill="x")
+        hint=ttk.Label(card,text="在指定位置创建空库" if col==0 else "将 ZIP 恢复为独立副本",style="TaskHint.TLabel")
+        hint.pack(fill="x",padx=(25,1),pady=(0,2))
+        hint.bind("<Configure>",lambda event,w=hint:w.configure(wraplength=max(60,event.width-3)))
+        for surface in (hint,card):
+            surface.bind("<Button-1>",lambda _event,b=item: b.invoke())
+        buttons.append(item)
+    history=ttk.Frame(library)
+    history.grid(row=5,column=0,sticky="ew",pady=(10,0))
+    ttk.Label(history,text="曾打开的资料库",style="PanelTitle.TLabel").pack(anchor="w")
+    history_items=ttk.Frame(history)
+    history_items.pack(fill="x",pady=(2,0))
+    history_buttons=[]
+    tools_row=ttk.Frame(library)
+    tools_row.grid(row=6,column=0,sticky="w",pady=(8,0))
+    def open_setting(fragment):
         if service.running:
-            webbrowser.open(service.server.admin_url + "library-ui/access.html")
-    access_button = ttk.Button(tools_row, text="密钥与主账号", command=open_access)
-    access_button.pack(side="left", padx=(0, 6))
-    storage_button = ttk.Button(tools_row, text="资产存储位置", command=lambda: open_storage())
-    storage_button.pack(side="left")
-
+            try:
+                if not webbrowser.open(service.server.admin_url+"library-ui/access.html#"+fragment):
+                    raise OSError("无法打开系统默认浏览器。")
+            except OSError as exc:
+                changed(str(exc))
+    admin_buttons=[]
+    for label,icon,fragment in (("访问密钥","key","keys"),("管理主账号","account","account"),("文件存储","storage","storage")):
+        btn=ttk.Button(tools_row,text=label,image=icons[icon],compound="left",style="Link.TButton",command=lambda f=fragment:open_setting(f))
+        btn.pack(side="left",padx=(0,4))
+        admin_buttons.append(btn)
     def recover_previous_library():
         if not messagebox.askyesno(tr("更新未完成"), tr("使用更新前的程序打开资料库副本？"), parent=win):
             return
@@ -284,9 +323,9 @@ def run(background=False):
     edit = panel(network, 2)
     ttk.Label(edit, text="网络设置草稿", style="PanelTitle.TLabel").grid(row=0, column=0, sticky="w")
     shared_box = ttk.Checkbutton(edit, text="允许可信局域网设备访问", variable=mode, command=lambda: changed())
-    shared_box.grid(row=1, column=0, sticky="w")
+    shared_box.grid(row=1, column=0, columnspan=2, sticky="w")
     guest_box = ttk.Checkbutton(edit, text="允许局域网免密浏览（只读）", variable=browse_lan, command=lambda: changed())
-    guest_box.grid(row=2, column=0, sticky="w")
+    guest_box.grid(row=2, column=0, columnspan=2, sticky="w")
     ttk.Label(edit, text="监听地址", style="PanelTitle.TLabel").grid(row=3, column=0, sticky="w", pady=(10, 0))
     combo = ttk.Combobox(edit, textvariable=adapter, values=ips, width=16, state="readonly")
     combo.grid(row=3, column=1, sticky="e", pady=(10, 0))
@@ -295,22 +334,25 @@ def run(background=False):
         combo.configure(values=ips)
         changed()
 
+    ttk.Label(edit, text="端口").grid(row=4, column=0, sticky="w", pady=(7,0))
+    port_entry=ttk.Entry(edit, textvariable=port_draft, width=9)
+    port_entry.grid(row=4,column=1,sticky="e",pady=(7,0))
     combo.configure(postcommand=refresh_adapters)
     combo.bind("<<ComboboxSelected>>", lambda _: changed())
-    ttk.Label(edit, textvariable=network_effect, style="Muted.TLabel", wraplength=590).grid(row=4, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    ttk.Label(edit, textvariable=network_effect, style="Muted.TLabel", wraplength=460).grid(row=5, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
     footer = ttk.Frame(window, style="Shell.TFrame", padding=(22, 9))
-    footer.grid(row=2, column=0, sticky="ew")
+    footer.grid(row=2, column=1, sticky="ew")
     footer.columnconfigure(0, weight=1)
-    version_label = ttk.Label(footer, style="Footer.TLabel")
-    version_label.grid(row=0, column=3, padx=(12, 0))
+    version_label = ttk.Label(rail, style="Version.TLabel",wraplength=145)
+    version_label.grid(row=4,column=0,sticky="sw",padx=4)
     ttk.Label(footer, textvariable=feedback, style="Footer.TLabel", wraplength=390).grid(row=0, column=0, sticky="w")
     cancel = ttk.Button(footer, text="撤销草稿", command=lambda: discard())
     cancel.grid(row=0, column=1, padx=6)
     apply = ttk.Button(footer, style="Primary.TButton", command=lambda: commit())
     apply.grid(row=0, column=2)
     win.resizable(True, True)
-    win.geometry("820x620")
+    win.geometry("820x612")
     # Only capture literal widget labels. Library identities, paths, and editable
     # values are assigned through variables and retain their original text.
     static_labels = []
@@ -326,7 +368,7 @@ def run(background=False):
 
     def fit_content():
         win.update_idletasks()
-        win.minsize(max(650, win.winfo_reqwidth()), max(510, win.winfo_reqheight()))
+        win.minsize(700, max(465, min(610, win.winfo_reqheight())))
 
     def repaint_language():
         nonlocal displayed_language
@@ -335,9 +377,8 @@ def run(background=False):
         win.title(tr("览库 · 设置"))
         for widget, source in static_labels:
             widget.configure(text=tr(source))
-        version_label.configure(text=tr("版本 {version}", version=__version__) + (" · " + tr("开发版") if DEVELOPMENT_CHECKOUT else ""))
-        if recent.current() < 0:
-            recent.set(tr("切换到曾打开的资料库…"))
+        version_label.configure(text=tr("版本 {version}", version=__version__) + ("\n" + tr("开发版") if DEVELOPMENT_CHECKOUT else ""))
+        refresh_history()
         sync_status()
         changed(feedback_source or None)
         fit_content()
@@ -375,13 +416,9 @@ def run(background=False):
         except Exception as exc:
             changed(str(exc)); show()
 
-    def open_storage():
-        if service.running and not service.shared:
-            if not webbrowser.open(service.url + "library-ui/storage.html"):
-                changed("无法打开系统默认浏览器。")
-
     def listener_changed():
-        return mode.get() != service.shared or (mode.get() and adapter.get() != service.host)
+        return (mode.get() != service.shared or (mode.get() and adapter.get() != service.host)
+                or port_draft.get() != str(service.server.effective_port if service.running else 8786))
 
     def guest_changed():
         return mode.get() and browse_lan.get() != service.lan_browse
@@ -396,23 +433,13 @@ def run(background=False):
     def changed(message=None):
         nonlocal feedback_source
         pending = dirty()
-        if draft_kind == "current":
-            pending_library.grid_remove()
-        else:
-            kind_label = {"new": "待新建空库", "existing": "待切换", "restored": "待切换到恢复副本"}[draft_kind]
-            details = [tr(kind_label) + "  " + str(draft_root)]
-            if service.shared and service.lan_browse:
-                details.append(tr("应用后，此库将允许局域网免密浏览。"))
-            if listener_changed() or guest_changed():
-                details.append(tr("切换资料库将丢弃当前库的网络草稿。"))
-            selection.set("\n".join(details))
-            pending_library.grid()
         combo.configure(state="readonly" if mode.get() and not busy else "disabled")
         shared_box.state(["disabled"] if busy else ["!disabled"])
         guest_box.state(["!disabled"] if mode.get() and not busy else ["disabled"])
         for btn in buttons:
             btn.state(["disabled"] if busy else ["!disabled"])
-        recent.configure(state="disabled" if busy else "readonly")
+        for btn in [switch_button,*history_buttons]:
+            btn.state(["disabled"] if busy else ["!disabled"])
         if listener_changed():
             effect = "应用后重新连接当前资料库，访问地址可能改变。"
         elif guest_changed():
@@ -420,11 +447,15 @@ def run(background=False):
         else:
             effect = "修改后可在这里查看对访问的影响。"
         network_effect.set(tr(effect))
-        network_possible = service.running and (not mode.get() or adapter.get() in ips)
+        port_value = port_draft.get()
+        valid_port = port_value.isascii() and port_value.isdecimal() and len(port_value)<=5 and 1<=int(port_value)<=65535
+        network_possible = valid_port and service.running and (not mode.get() or adapter.get() in ips)
         if active_page == "network" and not service.running:
             network_effect.set(tr("打开资料库后可应用网络设置。"))
         elif active_page == "network" and mode.get() and adapter.get() not in ips:
             network_effect.set(tr("尚无可用的局域网地址，请连接网络后重新选择。"))
+        elif active_page == "network" and not valid_port:
+            network_effect.set(tr("请输入 1 至 65535 之间的端口。"))
         if active_page == "network":
             label = "应用并重新连接" if listener_changed() else "应用访客权限"
         else:
@@ -438,14 +469,10 @@ def run(background=False):
                 btn.grid_remove()
         if active_page == "network" and not network_possible:
             apply.state(["disabled"])
-        access_button.state(["!disabled"] if service.running else ["disabled"])
+        for btn in admin_buttons:
+            btn.state(["!disabled"] if service.running else ["disabled"])
         for btn in (open_button, copy_button):
             btn.state(["!disabled"] if service.running else ["disabled"])
-        storage_button.state(["!disabled"] if service.running and not service.shared else ["disabled"])
-        if service.shared:
-            storage_button.pack_forget()
-        else:
-            storage_button.pack(side="left")
         if updater.recovery_error and updater.checkpoint:
             recovery_button.pack(side="left", padx=(6, 0))
             recovery_button.state(["disabled"] if updater.recovering else ["!disabled"])
@@ -460,10 +487,6 @@ def run(background=False):
         else:
             feedback_source = "尚未打开资料库"
         feedback.set(tr(feedback_source))
-        if pending:
-            version_label.grid_remove()
-        else:
-            version_label.grid()
         fit_content()
 
     def sync_status():
@@ -483,22 +506,16 @@ def run(background=False):
             address_label.set(tr("局域网访问地址" if service.shared else "本机访问地址"))
             current_name.set(service.identity["name"])
             current_path.set(str(service.lib.root))
-            port_summary.set(tr("端口 {port}", port=service.server.effective_port))
             guest_text = "此地址仅供这台电脑访问。"
             if service.shared:
                 guest_text = "同一局域网内可免密浏览。" if service.lan_browse else "局域网访客需要访问密钥。"
             guest_summary.set(tr(guest_text))
-            try:
-                disk.set(tr("磁盘可用 {space} GiB", space=f"{shutil.disk_usage(service.lib.root).free / 1024**3:.1f}"))
-            except OSError:
-                disk.set(tr("资料库磁盘不可用"))
         else:
             current_name.set(tr("尚未打开资料库"))
-            status.set(tr("服务未运行")); address.set("—"); disk.set("")
+            status.set(tr("服务未运行")); address.set("—")
             address_label.set(tr("访问地址"))
             current_path.set("—")
             guest_summary.set("")
-            port_summary.set("")
         badge.configure(style="Running.TLabel" if service.running else "Status.TLabel")
         if tray:
             tray.set_status(status.get(), service.url if service.running else "", address_label.get())
@@ -508,8 +525,9 @@ def run(background=False):
         if scope in ("all", "library"):
             draft_root = service.lib.root if service.lib else initial
             draft_kind, draft_identity = "current", {}
-            recent.set(tr("切换到曾打开的资料库…"))
+            refresh_history()
         if scope in ("all", "network"):
+            port_draft.set(str(service.server.effective_port if service.running else 8786))
             mode.set(service.shared)
             browse_lan.set(service.lan_browse)
             adapter.set(service.host if service.shared else next(iter(ips), ""))
@@ -517,66 +535,78 @@ def run(background=False):
 
     def discard():
         reset(scope=active_page)
+        (shared_box if active_page == "network" else switch_button).focus_set()
 
-    def load_known():
-        known[:] = known_libraries.entries(home)
-        recent.configure(values=[r["name"]+"　·　"+r["root"] for r in known])
+    def refresh_history():
+        records=known_libraries.entries(home)
+        for child in history_items.winfo_children(): child.destroy()
+        history_buttons.clear()
+        others=[r for r in records if r.get("opened",True) and (not service.running or Path(r["root"])!=service.lib.root)]
+        if not others:
+            ttk.Label(history_items,text=tr("暂无其他资料库"),style="Quiet.TLabel").pack(anchor="w")
+        for entry in others[:2]:
+            row=ttk.Frame(history_items)
+            row.pack(fill="x")
+            row.columnconfigure(1,weight=1)
+            button=ttk.Button(row,text=entry["name"],image=icons["folder"],compound="left",
+                              style="Link.TButton",command=lambda r=entry:choose(r))
+            button.grid(row=0,column=0,sticky="w")
+            location=ttk.Label(row,text=entry["root"],width=1,anchor="w",style="Quiet.TLabel")
+            location.grid(row=0,column=1,sticky="ew",padx=(6,0))
+            location.bind("<Button-1>",lambda _event,b=button:b.invoke())
+            history_buttons.append(button)
 
-    def select_known():
-        index = recent.current()
-        if 0 <= index < len(known):
-            entry = known[index]
-            select_path(entry["root"], entry)
-
-    def select_path(selected, expected):
-        nonlocal draft_root, draft_kind, draft_identity
+    def activate_selected(path,expected):
+        nonlocal draft_root,draft_kind,draft_identity
         try:
-            path = Path(selected).resolve()
-            identity = check_remembered(path,expected)
-            draft_root, draft_identity = path, identity
-            draft_kind = "current" if service.running and path == service.lib.root and identity == service.identity else "existing"
-            changed()
+            selected=Path(path).resolve()
+            identity=check_remembered(selected,expected)
+            draft_root,draft_identity,draft_kind=selected,identity,"existing"
+            switch_page("library")
+            commit()
+            if draft_kind!="current":
+                reset(feedback_source, "library")
         except (OSError,ValueError,sqlite3.Error) as exc:
-            messagebox.showerror(tr("无法选择资料库"),str(selected)+"\n"+tr(str(exc)),parent=win)
+            messagebox.showerror(tr("无法选择资料库"),str(path)+"\n"+tr(str(exc)),parent=win)
 
-    def choose():
-        selected = filedialog.askdirectory(title=tr("选择已有资料库（含 library.sqlite3）"), mustexist=True, parent=win)
-        if selected:
-            select_path(selected,{})
+    def choose(entry=None):
+        if busy:return
+        dialogs.choose_library(win,tr,known_libraries.entries(home),service.lib.root if service.running else None,
+                               entry,activate_selected)
 
-    def new():
-        nonlocal draft_root, draft_kind, draft_identity
-        parent = filedialog.askdirectory(title=tr("新库将建在哪个目录下？"), mustexist=True, parent=win)
-        if not parent:return
-        name = simpledialog.askstring(tr("新建空库"), tr("资料库名称（同时作为新文件夹名称）"), parent=win)
-        if not name:return
-        if (name in (".","..") or name != name.strip(" .") or
-            any(c in '<>:"/\\|?*' or ord(c)<32 for c in name) or PureWindowsPath(name).is_reserved()):
-            messagebox.showinfo(tr("新建空库"), tr("请使用有效的文件夹名称。"), parent=win); return
-        path = Path(parent) / name
-        if path.exists():
-            messagebox.showinfo(tr("新建空库"), tr("同名文件或目录已存在，请换一个名称。"), parent=win); return
-        draft_root, draft_kind, draft_identity = path, "new", {}
-        changed()
+    def create_task(restoring):
+        if busy:return
+        dialogs.library_form(win,tr,restoring,service.lib.root.parent if service.running else home,prepare_library)
 
-    def recover():
+    def prepare_library(restoring,archive,dest):
         nonlocal busy
-        archive = filedialog.askopenfilename(title=tr("选择要打开的整库 ZIP"), filetypes=[(tr("ZIP 备份"),"*.zip")], parent=win)
-        if not archive:return
-        parent = filedialog.askdirectory(title=tr("选择放置新资料库的文件夹"), mustexist=True, parent=win)
-        if not parent:return
-        dest = Path(parent) / (tr("资产库-恢复-") + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
-        if updater.state in ("installing", "restarting"):
-            messagebox.showinfo(tr("正在更新"), tr("更新完成后即可恢复资料库。"), parent=win)
+        if updater.state in ("installing","restarting"):
+            changed("更新完成后可应用设置。")
             return
-        busy = True; changed("正在还原独立副本，当前服务继续运行…")
+        busy=True
+        changed("正在还原独立副本，当前服务继续运行…" if restoring else "正在创建资料库…")
         def worker():
             try:
-                restore(archive, dest)
-                restore_result.put((dest, read_identity(dest), None))
+                if restoring:
+                    restore(archive,dest)
+                else:
+                    from .library import Library
+                    dest.mkdir()
+                    Library(dest)
+                identity=read_identity(dest)
+                if restoring and identity["name"]!=dest.name:
+                    with closing(sqlite3.connect(dest/"library.sqlite3")) as db:
+                        db.execute("UPDATE library_identity SET name=?",(dest.name,))
+                        db.commit()
+                    identity=read_identity(dest)
+                # A completed copy remains available even when the current library stays open.
+                warning=None
+                try: known_libraries.remember(home,dest,identity,opened=False)
+                except OSError as exc: warning=str(exc)
+                restore_result.put((dest,identity,restoring,None,warning))
             except Exception as exc:
-                restore_result.put((None, {}, str(exc)))
-        threading.Thread(target=worker, daemon=True).start()
+                restore_result.put((dest,{},restoring,str(exc),None))
+        threading.Thread(target=worker,daemon=True).start()
 
     def commit():
         nonlocal draft_kind, draft_identity
@@ -590,7 +620,6 @@ def run(background=False):
         host = (adapter.get() if shared else "127.0.0.1") if network_page else service.host
         lan_browse = browse_lan.get() if network_page else service.lan_browse
         path = service.lib.root if network_page and service.lib else draft_root
-        created_here = False
         try:
             if service.running and (not network_page or listener_changed()):
                 if updater.network_busy() or updater.active:
@@ -604,26 +633,16 @@ def run(background=False):
                 ips[:] = refreshed
                 combo.configure(values=refreshed)
                 raise ValueError("当前网卡没有这个 IPv4 地址。请重新选择监听地址。")
-            if not network_page and draft_kind == "new":
-                path.mkdir()
-                created_here = True
-            else:
-                check_remembered(path, service.identity if network_page else draft_identity)
+            check_remembered(path, service.identity if network_page else draft_identity)
             current_port = int(service.server.effective_port) if service.running else 8786
-            service.activate(path, shared, host, lan_browse=lan_browse, preferred_port=current_port)
+            requested_port = int(port_draft.get()) if network_page else current_port
+            service.activate(path, shared, host, lan_browse=lan_browse, preferred_port=requested_port,
+                             strict_port=network_page and requested_port!=current_port)
             sync_status()
             # A network draft belongs to the library on which it was prepared.
             reset("更改已应用", "network" if network_page else "all")
+            (shared_box if network_page else open_button).focus_set()
         except Exception as exc:
-            if created_here:
-                try:
-                    draft_root.rmdir()  # Retry can create it again if initialization never wrote any files.
-                except OSError:
-                    try:
-                        draft_identity = read_identity(draft_root)
-                        draft_kind = "existing"
-                    except (ValueError, OSError, sqlite3.Error):
-                        pass
             sync_status(); changed("应用失败，当前设置见上方运行状态。")
             messagebox.showerror(tr("设置未应用"), tr(str(exc)), parent=win)
 
@@ -652,14 +671,15 @@ def run(background=False):
         if displayed_language != preference.language:
             repaint_language()
         if busy and not restore_result.empty():
-            dest, identity, error = restore_result.get()
+            dest, identity, restoring, error, warning = restore_result.get()
             busy = False
             if error:
-                changed("恢复失败"); show(); messagebox.showerror(tr("无法恢复备份"), tr(error), parent=win)
+                changed("恢复失败" if restoring else "创建失败"); show(); messagebox.showerror(tr("无法恢复备份" if restoring else "创建失败"), tr(error), parent=win)
             else:
-                draft_root, draft_identity, draft_kind = dest, identity, "restored"
-                switch_page("library")
-                changed("恢复副本已准备好，可以打开。")
+                reset("恢复副本已准备好，可以打开。" if restoring else "已创建空资料库","library")
+                show()
+                dialogs.show_result(win,tr,restoring,dest,identity["name"],service.identity.get("name","") if service.running else "",
+                                    lambda:activate_selected(dest,identity),warning)
         while not commands.empty() and not exiting:
             action = commands.get()
             if action == OPEN:browse()
@@ -702,11 +722,12 @@ def run(background=False):
         updater.open_update_window = lambda: commands.put(CHECK)
         updater.finish = lambda: commands.put(EXIT)
         updater.schedule()
+    port_draft.trace_add("write", lambda *_: changed())
     switch_page("library")
     repaint_language()
     win.protocol("WM_DELETE_WINDOW", dismiss)
     win.after(80, pump)
-    if not tray or not tray.visible:show()
+    if not background or not tray or not tray.visible:show()
 
     def startup(retry=False):
         nonlocal initial, startup_attempted
@@ -736,8 +757,6 @@ def run(background=False):
                              remember=not offline, preferred_port=port, lan_browse=settings.get("lan_browse", True) is True)
             sync_status()
             reset()
-            if not background and not retry:
-                browse()
             if offline:
                 changed("原共享地址已离线；本次仅供本机访问。")
                 show()
