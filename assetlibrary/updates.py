@@ -201,7 +201,8 @@ class Updater:
         self.checkpoint = folder
         try:
             actual=update_recovery.identity(root)
-            if root!=Path(record["root"]) or any(actual[k]!=record["identity"][k] for k in ("library_id","instance_id")):
+            # Old installers may record a Windows 8.3 alias for this same directory.
+            if not root.samefile(record["root"]) or any(actual[k]!=record["identity"][k] for k in ("library_id","instance_id")):
                 raise ValueError("请选择更新前的资料库："+record["root"])
         except (OSError, ValueError, sqlite3.Error) as e:
             self.recovery_error = str(e)

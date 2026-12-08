@@ -101,6 +101,47 @@ def ready(port, root, version):
             time.sleep(.4)
 
 
+def control_text(handle):
+    # GetWindowText cannot reliably read a control owned by another process.
+    text = ctypes.create_unicode_buffer(8192)
+    length = ctypes.c_size_t()
+    sent = ctypes.windll.user32.SendMessageTimeoutW(ctypes.c_void_p(handle), 0x000D, len(text),
+        ctypes.c_void_p(ctypes.addressof(text)), 2, 1000, ctypes.byref(length))
+    return text.value if sent else ""
+
+
+def capture_failure():
+    """Collect evidence only from this disposable guest's application."""
+    import psutil
+    import win32gui
+    import win32process
+    report = {"processes": [], "dialogs": [], "receipts": []}
+    installed = registration()
+    report["registered_version"] = installed[1] if installed else None
+    report["target_msi_state"] = product_state(TARGET)
+    for path in HOME.glob("update-*.json"):
+        record = json.loads(path.read_text(encoding="utf8"))
+        report["receipts"].append({k: record.get(k) for k in (
+            "from", "to", "status", "launch", "identity", "checkpoint", "error")})
+    for proc in psutil.process_iter(["pid", "ppid", "name", "cmdline"]):
+        name = (proc.info["name"] or "").casefold()
+        if name == "assetteam.exe" or name.startswith("lancove-"):
+            report["processes"].append(proc.info)
+    pids = {p["pid"] for p in report["processes"]}
+    def window(handle, _):
+        if win32process.GetWindowThreadProcessId(handle)[1] in pids:
+            texts = [win32gui.GetWindowText(handle)]
+            def child(h, _):
+                if win32gui.GetClassName(h) == "Static":
+                    texts.append(control_text(h))
+                return True
+            win32gui.EnumChildWindows(handle, child, None)
+            report["dialogs"].append([s for s in texts if s])
+        return True
+    win32gui.EnumWindows(window, None)
+    return report
+
+
 def inventory(root):
     with closing(sqlite3.connect((root / "library.sqlite3").as_uri() + "?mode=ro", uri=True)) as db:
         require(db.execute("PRAGMA quick_check").fetchone()[0] == "ok", "Invalid database")
@@ -136,13 +177,14 @@ def native_lock_dialog(process):
     import win32process
     result = []
     def window(handle, _):
-        if win32process.GetWindowThreadProcessId(handle)[1] != process.pid or win32gui.GetClassName(handle) != "#32770":
+        if (win32process.GetWindowThreadProcessId(handle)[1] != process.pid or
+                win32gui.GetClassName(handle) != "#32770" or not win32gui.IsWindowVisible(handle)):
             return True
         if all(ctypes.windll.user32.GetDlgItem(ctypes.c_void_p(handle), item) for item in (2, 4)):
             texts = []
             def child(h, _):
                 if win32gui.GetClassName(h) == "Static":
-                    texts.append(win32gui.GetWindowText(h))
+                    texts.append(control_text(h))
                 return True
             win32gui.EnumChildWindows(handle, child, None)
             result.append((handle, " ".join(texts)))
@@ -166,11 +208,18 @@ def interact(process, external, action):
     """On GUI stations exercise the native button. Service sessions return the silent exit code."""
     import win32gui
     until = time.monotonic() + 120
+    dialog_deadline = None
     while time.monotonic() < until:
         dialog = native_lock_dialog(process) if process.poll() is None else None
         if dialog:
             handle, text = dialog
-            require("assetteam.exe" in text.lower() and "pid" in text.lower(), "Lock dialog missing executable or owner PID: " + text)
+            if not ("assetteam.exe" in text.lower() and "pid" in text.lower()):
+                if dialog_deadline is None:
+                    dialog_deadline = time.monotonic() + 5
+                require(time.monotonic() < dialog_deadline,
+                        "Lock dialog missing executable or owner PID: " + text)
+                time.sleep(.1)
+                continue
             if action == "retry":
                 external()
             win32gui.PostMessage(handle, 0x111, 4 if action == "retry" else 2, 0)
@@ -310,6 +359,9 @@ def run(args, evidence):
     require(registration() == (INSTALL, TARGET) and product_state(TARGET) == 5 and product_state(old) == -1,
             "MSI upgrade registration incorrect")
     require(sha(exe) != old_hash, "Old binary remained in place")
+    evidence["installed_before_resume"] = {
+        "exit": code, "new_exe_sha256": sha(exe), "old_state": product_state(old),
+        "new_state": product_state(TARGET), "interaction": retry}
     ready(mainport, primary, TARGET)
     record = json.loads(receipt.read_text(encoding="utf8"))
     require(record.get("status") == "verified" and record.get("to") == TARGET and record.get("from") == old,
@@ -361,6 +413,11 @@ def main():
     except BaseException as exc:
         evidence["passed"] = False
         evidence["error"] = str(exc)
+        if args.disposable_guest and "old_msi" in evidence:
+            try:
+                evidence["failure_diagnostic"] = capture_failure()
+            except Exception as diagnostic_error:
+                evidence["diagnostic_error"] = str(diagnostic_error)
         raise
     finally:
         report = json.dumps(evidence, indent=2, ensure_ascii=False)

@@ -1,6 +1,7 @@
 """Regression coverage for the desktop update assistant and per-installation handoff."""
 
 import json
+import os
 import tempfile
 import threading
 import time
@@ -58,26 +59,55 @@ class AssistantTests(unittest.TestCase):
         for encoding in ("ascii", "utf-16", "utf-16-le"):
             with self.subTest(encoding=encoding):
                 (folder / "installer-result.txt").write_bytes("32\r\n".encode(encoding))
-                record, code = ui._evidence(self.task)
+                record, code, result_at = ui._evidence(self.task)
+                self.assertIsInstance(result_at, float)
                 self.assertEqual(code, 32)
                 self.assertEqual(ui._view({}, {}, self.task, record, code, False), "failed")
         self.receipt(task_id="b" * 32)
-        self.assertEqual(ui._evidence(self.task), ({}, None))
+        self.assertEqual(ui._evidence(self.task), ({}, None, None))
         self.receipt(checkpoint=str(self.home / "other-project"))
-        self.assertEqual(ui._evidence(self.task), ({}, None))
+        self.assertEqual(ui._evidence(self.task), ({}, None, None))
         self.receipt(root="different library")
-        self.assertEqual(ui._evidence(self.task), ({}, None))
+        self.assertEqual(ui._evidence(self.task), ({}, None, None))
 
     def test_outcomes_without_service(self):
         for data, code, expected in (
             ({}, None, "progress"),
-            ({"status": "pending"}, 0, "partial"),
+            ({"status": "pending"}, 0, "verifying"),
             ({"status": "verified"}, 0, "verified"),
             ({}, 3010, "reboot"),
         ):
             self.assertEqual(ui._view({}, {}, self.task, data, code, False), expected)
         self.task["started"] -= 601
         self.assertEqual(ui._view({"state": "restarting"}, {}, self.task, {}, None, False), "unconfirmed")
+
+    def test_verification_wait_starts_at_successful_installer_exit(self):
+        self.task["started"] = 500
+        folder = self.receipt()
+        result = folder / "installer-result.txt"
+        result.write_text("0", encoding="ascii")
+        os.utime(result, (6000, 6000))
+        record, code, result_at = ui._evidence(self.task)
+        self.assertEqual(result_at, 6000)
+
+        def view(seconds, status=None):
+            return ui._view(
+                status or {},
+                {},
+                self.task,
+                record,
+                code,
+                bool(status),
+                now=6000 + seconds,
+                result_at=result_at,
+            )
+
+        self.assertEqual(view(0), "verifying")
+        self.assertEqual(view(ui.VERIFY_WAIT_SECONDS - 1), "verifying")
+        self.assertEqual(view(ui.VERIFY_WAIT_SECONDS), "partial")
+        self.assertEqual(view(1, {"recovery": True, "current": self.task["version"]}), "partial")
+        record["status"] = "verified"
+        self.assertEqual(view(2), "verified")
 
     def test_retry_only_matching_pending_target_once(self):
         ui.atomic_json(self.path.with_name("task.json"), self.task)
@@ -130,9 +160,9 @@ class AssistantTests(unittest.TestCase):
             def log_message(self, *args):
                 pass
 
-            def send_json(self, value):
+            def send_json(self, value, status=200):
                 raw = json.dumps(value).encode()
-                self.send_response(200)
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(raw)))
                 self.end_headers()
@@ -140,17 +170,16 @@ class AssistantTests(unittest.TestCase):
 
             def do_GET(self):
                 events.append(self.path)
-                self.send_json({"instance_id": "correct"})
+                self.send_json({"error": "Recovery is required"}, 503)
 
             def do_POST(self):
-                events.append(
-                    (
-                        self.path,
-                        self.headers["X-Library-Request"],
-                        json.loads(self.rfile.read(int(self.headers["Content-Length"]))),
-                    )
-                )
-                self.send_json({"state": "checking"})
+                data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                identity = self.headers.get("X-Library-Instance")
+                events.append((self.path, self.headers["X-Library-Request"], identity, data["action"]))
+                if identity != "correct":
+                    self.send_json({"error": "Library identity changed"}, 409)
+                    return
+                self.send_json({"state": data["action"]})
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), Endpoint)
         self.addCleanup(server.server_close)
@@ -159,10 +188,12 @@ class AssistantTests(unittest.TestCase):
         config = {"url": f"http://127.0.0.1:{server.server_port}/", "instance": "other"}
         with self.assertRaisesRegex(ValueError, "identity"):
             ui._request(config, "install", version="1.8.4")
-        self.assertEqual(events, ["/api/v1/info"])
+        self.assertEqual(events, [("/api/updates", "1", "other", "install")])
         config["instance"] = "correct"
-        self.assertEqual(ui._request(config, "check"), {"state": "checking"})
-        self.assertEqual(events[-1], ("/api/updates", "1", {"action": "check"}))
+        for action in ("check", "verify", "recover"):
+            self.assertEqual(ui._request(config, action), {"state": action})
+            self.assertEqual(events[-1], ("/api/updates", "1", "correct", action))
+        self.assertNotIn("/api/v1/info", events)
 
     @unittest.skipIf(tk is None, "Tk is unavailable")
     def test_native_window_transitions_and_offline_result(self):
@@ -212,6 +243,7 @@ class AssistantTests(unittest.TestCase):
         window.task = self.task
         window.online = False
         window.code = 0
+        window.result_at = time.time() - ui.VERIFY_WAIT_SECONDS - 1
         window.lang = "en"
         window.draw()
         self.assertEqual(window.primary["text"], "Retry opening library")
@@ -274,8 +306,11 @@ class AssistantTests(unittest.TestCase):
             self.task = ui._read(self.path.with_name("task.json"))
             folder = self.receipt()
             (folder / "installer-result.txt").write_bytes(b"0")
-            window.task["started"] -= 20
+            window.task["started"] -= 1800
             offline = True
+            wait(lambda: window.view == "verifying" and not window.online)
+            installed_at = time.time() - ui.VERIFY_WAIT_SECONDS - 1
+            os.utime(folder / "installer-result.txt", (installed_at, installed_at))
             wait(lambda: window.view == "partial" and not window.online)
             window.primary.invoke()
             wait(lambda: ui._read(self.path.with_name("retry.json")).get("id") == self.task["id"])

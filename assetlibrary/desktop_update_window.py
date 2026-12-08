@@ -21,6 +21,7 @@ from .update_recovery import atomic_json
 
 TASK_ID = re.compile(r"[0-9a-f]{32}")
 VERSION = re.compile(r"\d{1,5}\.\d{1,5}\.\d{1,5}")
+VERIFY_WAIT_SECONDS = 90
 _launch_lock = threading.Lock()
 
 
@@ -185,12 +186,18 @@ def _request(config, action=None, **fields):
         raise ConnectionError("No local management address")
     conn = http.client.HTTPConnection("127.0.0.1", url.port, timeout=8 if action == "preflight" else 3)
 
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "X-Library-Request": "1"}
+    if config.get("instance"):
+        headers["X-Library-Instance"] = config["instance"]
+    elif action:
+        raise ValueError("Library identity is unavailable")
+
     def exchange(method, route, data=None):
         conn.request(
             method,
             route,
             json.dumps(data) if data else None,
-            {"Content-Type": "application/json", "Accept": "application/json", "X-Library-Request": "1"},
+            headers,
         )
         response = conn.getresponse()
         raw = response.read(2 * 1024**2 + 1)
@@ -204,12 +211,6 @@ def _request(config, action=None, **fields):
         return result
 
     try:
-        if (
-            action
-            and config.get("instance")
-            and exchange("GET", "/api/v1/info").get("instance_id") != config["instance"]
-        ):
-            raise ValueError("Library identity changed")
         return (
             exchange("POST", "/api/updates", {"action": action, **fields})
             if action
@@ -221,7 +222,7 @@ def _request(config, action=None, **fields):
 
 def _evidence(task):
     if not TASK_ID.fullmatch(str(task.get("id", ""))) or not task.get("receipt"):
-        return {}, None
+        return {}, None, None
     receipt = Path(task["receipt"])
     record = _read(receipt)
     if (
@@ -229,13 +230,14 @@ def _evidence(task):
         or record.get("to") != task.get("version")
         or record.get("root") != task.get("root")
     ):
-        return {}, None
+        return {}, None, None
     folder = Path(record.get("checkpoint", ""))
     if folder.parent.resolve() != (receipt.parent / "updates").resolve():
-        return {}, None
+        return {}, None, None
     try:
         with (folder / "installer-result.txt").open("rb") as stream:
             raw = stream.read(65)
+            result_at = os.fstat(stream.fileno()).st_mtime
         if len(raw) > 64:
             raise ValueError
         encoding = (
@@ -245,11 +247,11 @@ def _evidence(task):
         )
         code = int(raw.decode(encoding).strip())
     except (OSError, UnicodeError, ValueError):
-        code = None
-    return record, code
+        code, result_at = None, None
+    return record, code, result_at
 
 
-def _view(status, preflight, task, record, code, online, now=None):
+def _view(status, preflight, task, record, code, online, now=None, *, result_at=None):
     state = status.get("state", "idle")
     if task:
         if record.get("status") == "verified":
@@ -258,10 +260,13 @@ def _view(status, preflight, task, record, code, online, now=None):
             return "reboot"
         if code is not None and code != 0:
             return "failed"
-        if (status.get("recovery") and status.get("current") == task["version"]) or (
-            code == 0 and (now or time.time()) - task.get("started", 0) >= 15
-        ):
+        if online and status.get("recovery") and status.get("current") == task["version"]:
             return "partial"
+        if code == 0:
+            current_time = time.time() if now is None else now
+            if result_at is not None and current_time - result_at >= VERIFY_WAIT_SECONDS:
+                return "partial"
+            return "verifying"
         if online and status.get("task_id") == task["id"] and state == "error":
             return "failed"
         if (now or time.time()) - task.get("started", 0) > 600 and (
@@ -302,6 +307,7 @@ VIEWS = {
         "重新检查",
         "Check again",
     ),
+    "verifying": ("已安装，正在核对原资料库", "Installed. Verifying your original library.", "", ""),
     "progress": ("正在更新览库", "Updating LanCove", "", ""),
     "verified": ("更新完成，原资料库已就绪", "Update complete. Your library is ready.", "完成", "Done"),
     "partial": (
@@ -343,7 +349,7 @@ class Assistant:
         if not TASK_ID.fullmatch(str(self.task.get("id", ""))):
             self.task = {}
         self.preflight = {}
-        self.record, self.code = {}, None
+        self.record, self.code, self.result_at = {}, None, None
         self.online = bool(self.config.get("url"))
         self.busy = False
         self.pending_action = None
@@ -511,6 +517,11 @@ class Assistant:
         self.pending_action = action
         config = dict(self.config)
         pending_task = dict(self.task)
+        original_instance = pending_task.get("instance") or (self.record.get("identity") or {}).get(
+            "instance_id"
+        )
+        if original_instance:
+            config["instance"] = original_instance
         self.error = ""
         target = self.status.get("latest")
         self.draw()
@@ -539,6 +550,7 @@ class Assistant:
                             "root": config["root"],
                             "name": config.get("name", ""),
                             "receipt": config["receipt"],
+                            "instance": config.get("instance", ""),
                             "started": time.time(),
                         }
                         atomic_json(self.task_path, task)
@@ -605,7 +617,7 @@ class Assistant:
             if signal != self.show_id:
                 self.show_id = signal
                 self.wake()
-            self.record, self.code = _evidence(self.task)
+            self.record, self.code, self.result_at = _evidence(self.task)
             self.next_config = now + 1
         if not self.inbox.empty():
             action, result, task, exc = self.inbox.get()
@@ -661,7 +673,15 @@ class Assistant:
         self.win.after(160, self.tick)
 
     def draw(self):
-        view = _view(self.status, self.preflight, self.task, self.record, self.code, self.online)
+        view = _view(
+            self.status,
+            self.preflight,
+            self.task,
+            self.record,
+            self.code,
+            self.online,
+            result_at=self.result_at,
+        )
         lang = 1 if self.lang == "en" else 0
         title = VIEWS[view][lang]
         button = VIEWS[view][2 + lang]
@@ -760,6 +780,14 @@ class Assistant:
             )
             if self.offline_version:
                 line(self.t("最新正式版本  ", "Latest release  ") + self.offline_version, "strong")
+        elif view == "verifying":
+            line(name, "strong")
+            line(
+                self.t(
+                    "安装程序已成功退出。正在等待原资料库服务启动并核对库身份、场景和文件。",
+                    "Installation succeeded. Waiting for the original library service to start and verify its identity, scenes and files.",
+                )
+            )
         elif view == "partial":
             if self.last_retry is not None:
                 if time.monotonic() - self.last_retry < 12:
