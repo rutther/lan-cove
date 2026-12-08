@@ -68,7 +68,7 @@ class Tray:
         cls.lpszClassName = self.name
         cls.lpfnWndProc = {
             NOTIFY: self.on_icon,
-            REOPEN: lambda *_: self.dispatch(OPEN) or 0,
+            REOPEN: lambda *_: self.dispatch(MANAGE) or 0,
             UPDATE: lambda *_: self.try_refresh(),
             wc.WM_CLOSE: lambda *_: gui.PostQuitMessage(0) or 0,
             gui.RegisterWindowMessage("TaskbarCreated"): self.on_restart,
@@ -129,11 +129,11 @@ class Tray:
                 if address:
                     gui.AppendMenu(menu, wc.MF_STRING | wc.MF_DISABLED, 0, address)
                 active = wc.MF_STRING if address else wc.MF_GRAYED
-                gui.AppendMenu(menu, active, OPEN, self.text("打开网页"))
+                gui.AppendMenu(menu, active, OPEN, self.text("打开资料库"))
                 gui.AppendMenu(menu, active, COPY, self.text("复制访问地址"))
                 gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
                 gui.AppendMenu(menu, wc.MF_STRING, MANAGE, self.text("设置"))
-                gui.AppendMenu(menu, active, CHECK, self.text("检查更新"))
+                gui.AppendMenu(menu, wc.MF_STRING, CHECK, self.text("软件更新"))
                 gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
                 gui.AppendMenu(menu, wc.MF_STRING, EXIT, self.text("退出并停止服务"))
                 gui.SetMenuDefaultItem(menu, OPEN if address else MANAGE, False)

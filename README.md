@@ -8,12 +8,12 @@
 <p align="center">把模型、图纸、视频和网页组件收进自己的素材库，在浏览器里预览、查版本，或共享给局域网里的同事。</p>
 
 <p align="center">
-  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.3/LanCove-1.8.3-Windows-x64-Setup.exe"><img src="./docs/images/download-windows.svg" alt="下载 Windows x64 安装包（.exe）" width="204"></a>
+  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.4/LanCove-1.8.4-Windows-x64-Setup.exe"><img src="./docs/images/download-windows.svg" alt="下载 Windows x64 安装包（.exe）" width="204"></a>
   &nbsp;
-  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.3/lancove-1.8.3-linux.tar.gz"><img src="./docs/images/download-linux.svg" alt="下载 Linux 服务端（.tar.gz）" width="164"></a>
+  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.4/lancove-1.8.4-linux.tar.gz"><img src="./docs/images/download-linux.svg" alt="下载 Linux 服务端（.tar.gz）" width="164"></a>
 </p>
 
-<p align="center"><a href="https://github.com/rutther/lan-cove/releases/tag/v1.8.3">1.8.3 发行说明</a> · <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.3/SHA256SUMS.txt">SHA-256 校验文件</a></p>
+<p align="center"><a href="https://github.com/rutther/lan-cove/releases/tag/v1.8.4">1.8.4 发行说明</a> · <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.4/SHA256SUMS.txt">SHA-256 校验文件</a></p>
 
 ## 看一版作品用了哪些文件
 
@@ -27,7 +27,7 @@
 
 ## 开始使用
 
-- **Windows**　双击安装包，完成后从开始菜单打开「览库」。右下角托盘图标可以打开网页、复制访问地址或调整局域网设置。
+- **Windows**　双击安装包，完成后从开始菜单打开「览库」。在「当前资料库」确认库名后点「打开资料库」。从设置或托盘选「软件更新」可打开独立更新窗口。
 - **Linux**　解压后进入目录，运行 `./asset-team`，在浏览器打开终端显示的地址。需要 Python 3.10 或以上版本及 sqlite3 模块。[Linux 部署说明](docs/release/linux.md)
 
 新建一个资产组，点「新建素材」添加文件。之后用「上传新版本」更新同一件素材，就能在详情页查看新旧版本。

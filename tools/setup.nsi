@@ -10,6 +10,7 @@ Unicode True
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
 !include "FileFunc.nsh"
+!include "update_locks.nsh"
 InstallDir "$LOCALAPPDATA\Programs\AssetTeam"
 Var DesktopChoice
 Var StartupChoice
@@ -93,8 +94,12 @@ LangString LCMenu ${LANG_SIMPCHINESE} "开始菜单中会保留 览库 入口。
 LangString LCMenu ${LANG_ENGLISH} "LAN-COVE will be available in the Start menu."
 LangString LCInstall ${LANG_SIMPCHINESE} "安装"
 LangString LCInstall ${LANG_ENGLISH} "Install"
-LangString LCInUse ${LANG_SIMPCHINESE} "程序文件正在使用中。请等当前上传完成，从通知区域退出览库后点「重试」。取消可保留当前版本。"
-LangString LCInUse ${LANG_ENGLISH} "Program files are in use. Finish any uploads, exit LAN-COVE from the notification area, then choose Retry. Cancel keeps the current version."
+LangString LCInUse ${LANG_SIMPCHINESE} "以下程序文件仍被使用：$\r$\n$InstallExe$LockOwners$\r$\n$\r$\n请在占用它的程序中保存工作并退出，再点「重试」。点「取消」可稍后更新。"
+LangString LCInUse ${LANG_ENGLISH} "This program file is still in use:$\r$\n$InstallExe$LockOwners$\r$\n$\r$\nSave your work and exit the program using it, then choose Retry. Choose Cancel to update later."
+LangString LCResumeOld ${LANG_SIMPCHINESE} "取消后，安装助手将使用原版本重新打开更新前的资料库。"
+LangString LCResumeOld ${LANG_ENGLISH} "If you cancel, Setup will reopen your library with the previous version."
+LangString LCProbeFailed ${LANG_SIMPCHINESE} "无法检查程序文件能否替换（Windows 错误 $ProbeError）。程序文件保留在 $InstallExe。"
+LangString LCProbeFailed ${LANG_ENGLISH} "Setup could not verify write access (Windows error $ProbeError). Your program remains at $InstallExe."
 LangString LCRetain ${LANG_SIMPCHINESE} "无法保留更新前的程序。请检查可用空间后重试。"
 LangString LCRetain ${LANG_ENGLISH} "Cannot keep the previous application. Check free disk space and retry."
 LangString LCMissingPath ${LANG_SIMPCHINESE} "安装位置为空。请重新选择程序目录。"
@@ -199,27 +204,45 @@ Function CheckRunningCopy
     ${If} $8 == ""
         Return
     ${EndIf}
+    StrCpy $InstallExe "$8\AssetTeam.exe"
     retry_open:
-    IfFileExists "$8\AssetTeam.exe" 0 ready
-    System::Call 'kernel32::CreateFileW(w "$8\AssetTeam.exe", i 0x40000000, i 7, p 0, i 3, i 0, p 0) p.r9 ?e'
+    StrCpy $8 "$InstallExe"
+    System::Call 'kernel32::CreateFileW(w r8, i 0x40000000, i 7, p 0, i 3, i 0, p 0) p.r9 ?e'
     Pop $7
     ${If} $9 P<> -1
         System::Call 'kernel32::CloseHandle(p r9)'
         Return
     ${EndIf}
-    ${If} $7 == 32
+    StrCpy $ProbeError $7
+    ${If} $7 == 2
+    ${OrIf} $7 == 3
+        Return
+    ${ElseIf} $7 == 32
     ${OrIf} $7 == 33
         ${If} $UpdateMode == 1
-        ${AndIf} $WaitCount < 180
+        ${AndIf} $WaitCount < 12
             IntOp $WaitCount $WaitCount + 1
             Sleep 500
             Goto retry_open
         ${EndIf}
+        Call DescribeFileOwners
+        ${If} $UpdateMode == 1
+            Call LegacyInteractive
+            ${If} $0 == 1
+                ; /S from the old app normally suppresses all installer UI.
+                ; This native choice is limited to its interactive handoff.
+                MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION|MB_SETFOREGROUND "$(LCInUse)$\r$\n$(LCResumeOld)" IDRETRY retry_open
+                Goto preflight_aborted
+            ${EndIf}
+        ${EndIf}
         MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(LCInUse)" /SD IDCANCEL IDRETRY retry_open
-        SetErrorLevel 32
-        Abort
+    ${Else}
+        MessageBox MB_OK|MB_ICONSTOP "$(LCProbeFailed)" /SD IDOK
     ${EndIf}
-    ready:
+    preflight_aborted:
+    SetErrorLevel $ProbeError
+    Call ResumeAfterFailedUpdate
+    Abort
 FunctionEnd
 
 Section
@@ -303,6 +326,7 @@ Section
     ${EndIf}
     legacy_ready:
     SetErrorLevel $0
+    Call WriteTaskResult
     ${If} $UpdateMode == 1
         WriteRegStr HKCU "${SETTINGS}" "UpdateResult" "$0"
         ReadEnvStr $6 "LAN_COVE_RESUME"
@@ -315,8 +339,15 @@ Section
 SectionEnd
 
 Function .onInstFailed
+    Call ResumeAfterFailedUpdate
+FunctionEnd
+
+Function ResumeAfterFailedUpdate
+    StrCmp $FailureResumed 1 resume_done
+    Call WriteTaskResult
     IfFileExists "$PLUGINSDIR\previous.exe" resume_done 0
     ${If} $UpdateMode == 1
+        StrCpy $FailureResumed 1
         GetErrorLevel $0
         WriteRegStr HKCU "${SETTINGS}" "UpdateResult" "$0"
         IfFileExists "$INSTDIR\AssetTeam.exe" 0 resume_done

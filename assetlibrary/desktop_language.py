@@ -10,6 +10,49 @@ from .error_messages import error_message
 LANGUAGES = ("zh-CN", "en")
 
 ENGLISH = {
+    "在指定位置创建空库":"Create an empty library in a folder", "将 ZIP 恢复为独立副本":"Restore a ZIP as a separate copy",
+    "本机资料库": "Libraries on this computer", "端口": "Port", "请输入 1 至 65535 之间的端口。": "Enter a port from 1 to 65535.",
+    "桌面设置":"Desktop settings", "切换资料库":"Switch library", "新建资料库":"New library",
+    "管理资料库":"Manage libraries", "从备份恢复":"Restore a backup", "曾打开的资料库":"Previously opened",
+    "暂无其他资料库":"No other libraries yet", "存放目录":"Folder", "访问密钥":"Access keys",
+    "管理主账号":"Owner account", "文件存储":"File storage", "资料库名称":"Library name",
+    "选择其他目录…":"Choose another folder…", "副本名称":"Copy name", "恢复副本":"Restored copy",
+    "选择备份…":"Choose backup…", "整库 ZIP 备份":"Full-library ZIP backup", "浏览…":"Browse…",
+    "请选择已存在的存放目录。":"Choose an existing destination folder.", "创建资料库":"Create library",
+    "已创建空资料库":"Empty library created", "已恢复独立副本":"Separate copy restored", "资料库已创建":"Library created",
+    "留在当前库":"Stay in current library", "打开新资料库":"Open new library", "创建失败":"Creation failed",
+    "当前仍在使用 {name}":"Still using {name}", "正在创建资料库…":"Creating library…", "取消":"Cancel",
+    "完成":"Done", "恢复为独立副本":"Restore as a copy",
+    "未能保存资料库书签，可从上方路径打开。":"Could not save the bookmark. You can open the folder shown above.",
+    "软件更新": "Software updates",
+    "切换资料库将丢弃当前库的网络草稿。": "Switching libraries discards network changes drafted for this library.",
+    "打开资料库": "Open library",
+    "资料库位置": "Library location",
+    "从备份恢复副本…": "Restore a copy…",
+    "当前生效": "Active settings",
+    "网络设置草稿": "Network changes",
+    "撤销草稿": "Discard draft",
+    "应用后重新连接当前资料库，访问地址可能改变。": "Applying reconnects this library. Its address may change.",
+    "访客权限将立即生效，连接地址保持不变。": "Guest access changes immediately at the current address.",
+    "修改后可在这里查看对访问的影响。": "Changes will show how access is affected.",
+    "打开资料库后可应用网络设置。": "Open a library to apply network settings.",
+    "尚无可用的局域网地址，请连接网络后重新选择。": "No LAN address is available. Connect to the network and choose an address.",
+    "应用并重新连接": "Apply and reconnect",
+    "应用访客权限": "Apply guest access",
+    "创建并打开": "Create and open",
+    "正在验证原素材并建立独立恢复副本…": "Verifying original files and preparing a separate library copy…",
+    "当前没有可恢复的更新，或恢复正在进行。": "No update is available to recover, or recovery is already running.",
+    "打开更新前的资料库副本…": "Open pre-update library copy…",
+    "打开恢复副本": "Open restored copy",
+    "切换到此库": "Switch to this library",
+    "端口 {port}": "Port {port}",
+    "同一局域网内可免密浏览。": "Guests on your LAN can browse without a key.",
+    "局域网访客需要访问密钥。": "LAN guests need an access key.",
+    "此地址仅供这台电脑访问。": "This address works on this computer only.",
+    "更新完成后可应用设置。": "You can apply changes after the update finishes.",
+    "请等待当前传输完成，再应用更改。": "Wait for the current transfer to finish, then apply your changes.",
+    "当前有存储作业，请在作业完成后应用。": "A storage job is running. Apply your changes when it finishes.",
+    "恢复副本已准备好，可以打开。": "The restored copy is ready to open.",
     "览库": "LAN-COVE",
     "览库 · 设置": "LAN-COVE · Settings",
     "设置": "Settings",
@@ -144,5 +187,12 @@ class LanguagePreference:
     def text(self, source, **fields):
         message = ENGLISH.get(source) if self.language == "en" else source
         if message is None:
+            for prefix, translation in (
+                ("已打开更新前的程序。恢复的资料库在 ", "Previous version opened. Restored library: "),
+                ("原资料库未通过更新检查：", "Original library verification failed: "),
+                ("恢复未完成：", "Recovery incomplete: "),
+            ):
+                if source.startswith(prefix):
+                    return translation + self.text(source[len(prefix):])
             message = error_message(source, self.language)
         return message.format(**fields) if fields else message

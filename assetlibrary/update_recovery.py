@@ -106,7 +106,7 @@ def legacy_desktop_checkpoint(home, install, previous, old_version, current):
 def verify(folder, root):
     record=json.loads((folder/"checkpoint.json").read_text(encoding="utf8"))
     current_identity = identity(root)
-    if root.resolve()!=Path(record["root"]).resolve() or any(current_identity[k]!=record["identity"][k]
+    if not root.samefile(record["root"]) or any(current_identity[k]!=record["identity"][k]
                                                               for k in ("library_id","instance_id")):
         raise ValueError("当前资料库与更新前不同。请打开 "+record["root"])
     with readonly(root/"library.sqlite3") as db, readonly(folder/"library.sqlite3") as old:

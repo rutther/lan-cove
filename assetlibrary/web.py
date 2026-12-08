@@ -60,7 +60,7 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
             data = request.get_json()
             if not isinstance(data, dict):
                 raise Problem("更新操作无效。")
-            if updater.recovery_error and data.get("action") not in ("recover","verify"):
+            if updater.recovery_error and data.get("action") not in ("recover","verify","open_window"):
                 raise Problem("请先处理资料库恢复。",409)
             if data.get("action") == "verify" and updater.recovery_error and not updater.recovering:
                 updater.verify_restart(lib.root,updater.launch["port"])
@@ -69,11 +69,20 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
                 except ValueError as exc: raise Problem(str(exc),409) from exc
             elif data.get("action") == "check":
                 updater.check()
+            elif data.get("action") == "preflight":
+                updater.preflight()
+            elif data.get("action") == "download":
+                try:
+                    updater.prepare_package(data.get("version"))
+                except ValueError as exc:
+                    raise Problem(str(exc), 409) from exc
+            elif data.get("action") == "open_window" and callable(getattr(updater, "open_update_window", None)):
+                updater.open_update_window()
             elif data.get("action") == "auto" and type(data.get("enabled")) is bool:
                 updater.set_auto(data["enabled"])
             elif data.get("action") == "install":
                 try:
-                    updater.install(data.get("version"), lib.root)
+                    updater.install(data.get("version"), lib.root, data.get("task_id"))
                 except ValueError as e:
                     raise Problem(str(e), 409) from e
             else:

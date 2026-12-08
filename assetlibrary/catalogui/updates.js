@@ -1,6 +1,7 @@
 export async function mountUpdates(root){
   const byId = id => root.querySelector("#"+id);
   let state, proposed, awaitingRestart = false, sending = false;
+  let disconnectedSince = 0;
   const bundledNotes=byId("bundled-notes");
   function renderNotes(current,latest,notes,available){
     const release=latest && (latest===current || available) && notes ? latest : null;
@@ -16,7 +17,7 @@ export async function mountUpdates(root){
     const response = await fetch("/api/updates", data ? {
       method:"POST", headers:{"Content-Type":"application/json","X-Library-Request":"1"},
       body: JSON.stringify(data)
-    } : {cache:"no-store"});
+    } : {cache:"no-store", signal:AbortSignal.timeout(8000)});
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       if(response.status===403){
@@ -29,11 +30,12 @@ export async function mountUpdates(root){
   }
   function render(next) {
     state = next;
+    disconnectedSince = 0;
     byId("preferences").hidden=false;byId("action").hidden=false;
     const available = next.state === "available";
-    const busy = ["checking","installing","restarting"].includes(next.state);
+    const busy = ["checking","downloading","installing","restarting"].includes(next.state);
     if (next.state === "installing" || next.state === "restarting") awaitingRestart = true;
-    const titles = {idle:"当前版本", checking:"正在检查更新", current:"已是最新正式版",
+    const titles = {idle:"当前版本", checking:"正在检查更新", current:"已是最新正式版", downloading:"正在下载更新",
       available:"发现新版 " + next.latest, installing:"正在更新", restarting:"服务正在重启",error:"更新未完成"};
     byId("headline").textContent = titles[next.state];
     if(next.state==="current" && next.latest && next.latest!==next.current)
@@ -47,7 +49,8 @@ export async function mountUpdates(root){
     byId("last-install").textContent = next.last_install;
     if (next.last_install && next.state !== "installing" && next.state !== "restarting") awaitingRestart = false;
     byId("action").textContent = available ? (next.installable ? "可更新 · " + next.latest : "下载正式版") : "检查更新";
-    byId("action").disabled = busy || next.recovery;
+    if (next.desktop_window) byId("action").textContent = "打开桌面更新窗口";
+    byId("action").disabled = !next.desktop_window && (busy || next.recovery);
     byId("recovery").hidden = !next.recovery;
     byId("recover").disabled = !!next.recovering;
     byId("verify").disabled = !!next.recovering;
@@ -72,7 +75,21 @@ export async function mountUpdates(root){
   }
   async function refresh(data) {
     try { render(await request(data)); }
-    catch (e) { if(!state && !byId("action").hidden){byId("headline").textContent="暂时无法检查更新";byId("action").disabled=false;} byId("status").textContent = awaitingRestart ? "正在等待资料库服务重新连接…" : e.message; }
+    catch (e) {
+      if (!state && !byId("action").hidden) {
+        byId("headline").textContent="暂时无法检查更新";
+        byId("action").disabled=false;
+      }
+      if (awaitingRestart && !disconnectedSince) disconnectedSince = Date.now();
+      if (awaitingRestart && Date.now() - disconnectedSince >= 60000) {
+        byId("headline").textContent = "尚未连接到原资料库";
+        byId("status").textContent = "请在服务电脑查看运行状态和当前访问地址。";
+        byId("action").textContent = "重新连接";
+        byId("action").disabled = false;
+      } else {
+        byId("status").textContent = awaitingRestart ? "正在等待资料库服务重新连接…" : e.message;
+      }
+    }
   }
   async function command(data) {
     if (sending) return;
@@ -80,6 +97,8 @@ export async function mountUpdates(root){
     try { await refresh(data); } finally { sending = false; }
   }
   byId("action").onclick = () => {
+    if (disconnectedSince) return command();
+    if (state?.desktop_window) return command({action:"open_window"});
     if (state?.state !== "available") return command({action:"check"});
     if (!state.installable) { window.open(state.source,"_blank","noopener"); return; }
     proposed = state.latest;

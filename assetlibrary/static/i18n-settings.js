@@ -1,4 +1,13 @@
 window.LanCoveI18n.register({
+  "正在下载更新": "Downloading update",
+  "首页可打开当前资料库和复制地址。网络访问单独显示生效值和待应用的更改。": "Open the current library or copy its address on the home tab. Network access shows active settings and pending changes.",
+  "从托盘打开独立更新窗口。遇到占用时可以查看具体程序，释放占用后重新检查。": "Open the updater from the tray. If a program is using the installation, you can see which program to close and check again.",
+  "原库恢复": "Original library recovery",
+  "安装后核对原资料库。原磁盘离线时，可以接回磁盘并重试打开。": "After installation, the updater verifies the original library. If its drive is offline, reconnect it and retry.",
+  "打开桌面更新窗口": "Open desktop updater",
+  "尚未连接到原资料库": "The original library is still offline",
+  "请在服务电脑查看运行状态和当前访问地址。": "Check the service status and address on the host computer.",
+  "重新连接": "Reconnect",
   "‹ 返回资产库": "‹ Back to assets",
   "‹　返回资产库": "‹ Back to assets",
   "‹ 返回资料库与存储": "‹ Back to library and storage",

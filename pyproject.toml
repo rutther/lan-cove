@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asset-team"
-version = "1.8.3"
+version = "1.8.4"
 description = "A local media asset library with searchable groups, tags, immutable file versions and a REST API"
 readme = "README.md"
 license = "MIT"

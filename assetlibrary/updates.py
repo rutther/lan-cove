@@ -11,6 +11,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import uuid
 from contextlib import closing
 from pathlib import Path, PurePosixPath
 from urllib.request import Request, urlopen
@@ -46,17 +47,24 @@ def release_info(platform):
     raise ValueError("该正式版还缺少本平台安装包或 SHA-256 校验值。")
 
 
-def download(release, directory):
+def download(release, directory, progress=None):
+    with fetch(release["url"]) as response:
+        return write_package(response, release, directory, progress)
+
+
+def write_package(source, release, directory, progress=None):
     target = directory / release["name"]
     digest = hashlib.sha256()
     count = 0
-    with fetch(release["url"]) as response, target.open("xb") as out:
-        while chunk := response.read(1024**2):
+    with target.open("xb") as out:
+        while chunk := source.read(1024**2):
             count += len(chunk)
             if count > release["size"]:
                 raise ValueError("下载长度超过发布记录。")
             digest.update(chunk)
             out.write(chunk)
+            if progress:
+                progress(count)
     if count != release["size"] or digest.hexdigest() != release["digest"]:
         raise ValueError("下载文件校验失败。")
     return target
@@ -144,6 +152,13 @@ class Updater:
         self.launch = {}
         self.receipt_path = home / "last-update.json"
         self.remember_path = None
+        self.task_id = ""
+        self.phase = ""
+        self.downloaded_bytes = 0
+        self.total_bytes = 0
+        self.last_preflight = None
+        self.package_folder = None
+        self.package_digest = None
 
     def profile_receipt(self, root, host, port):
         key = "desktop" if self.desktop else str(root)+"|"+host+"|"+str(port)
@@ -174,6 +189,7 @@ class Updater:
             if not self.receipt_path.is_file():
                 return
         record = json.loads(self.receipt_path.read_text(encoding="utf8"))
+        self.task_id = record.get("task_id", "")
         if record.get("status")=="verified":
             if self.remember_path and self.remember_path.exists():
                 actual=update_recovery.identity(root)
@@ -192,7 +208,8 @@ class Updater:
         self.checkpoint = folder
         try:
             actual=update_recovery.identity(root)
-            if root!=Path(record["root"]) or any(actual[k]!=record["identity"][k] for k in ("library_id","instance_id")):
+            # Old installers may record a Windows 8.3 alias for this same directory.
+            if not root.samefile(record["root"]) or any(actual[k]!=record["identity"][k] for k in ("library_id","instance_id")):
                 raise ValueError("请选择更新前的资料库："+record["root"])
         except (OSError, ValueError, sqlite3.Error) as e:
             self.recovery_error = str(e)
@@ -309,15 +326,19 @@ class Updater:
         with self.lock:
             r = self.release or {}
             return dict(current=self.current, development_checkout=DEVELOPMENT_CHECKOUT, latest=r.get("version"), notes=r.get("notes",""),
+                        task_id=self.task_id, phase=self.phase, preflight=self.last_preflight,
+                        package_ready=bool(self.package_folder and self.package_digest == r.get("digest")),
+                        downloaded_bytes=self.downloaded_bytes, total_bytes=self.total_bytes,
+                        desktop_window=callable(getattr(self, "open_update_window", None)),
                         state=self.state, message=self.message, checked=self.checked,
                         auto=self.auto, installable=bool(self.base and self.finish),
                         last_install=self.last_install, recovery=bool(self.recovery_error and self.checkpoint), recovering=self.recovering, source=REPOSITORY + "/releases/latest")
 
     def check(self):
         with self.lock:
-            if self.recovery_error or self.state in ("checking", "installing", "restarting"):
+            if self.recovery_error or self.state in ("checking", "downloading", "installing", "restarting"):
                 return
-            self.state, self.message = "checking", ""
+            self.state, self.message, self.phase = "checking", "", ""
         def worker():
             try:
                 r = release_info(sys.platform)
@@ -334,6 +355,8 @@ class Updater:
 
     def middleware(self, app):
         def wrapped(environ, start_response):
+            if environ.get("PATH_INFO") == "/api/updates":
+                return app(environ, start_response)
             with self.activity:
                 if self.recovery_error:
                     path=environ.get("PATH_INFO","")
@@ -361,21 +384,106 @@ class Updater:
             return stream()
         return wrapped
 
-    def install(self, version, root):
+    def preflight(self):
+        result = dict(state="ready", code=0, detail="", owners=[])
+        if sys.platform == "win32" and self.base:
+            from .update_preflight import inspect_update
+            result = inspect_update(self.base / "AssetTeam.exe")
+        if self.desktop_busy() and result["state"] == "ready":
+            result.update(state="blocked", detail="资料库操作正在进行，请在完成后重新检查。")
+        with self.lock:
+            self.last_preflight = result
+        return result
+
+    def require_ready(self):
+        result = self.preflight()
+        if result["state"] != "ready":
+            names = [f"{owner['name']} (PID {owner['pid']})" for owner in result["owners"] if not owner["managed"]]
+            raise ValueError("、".join(names) or result["detail"] or "无法确认安装文件可替换，请重新检查。")
+
+    def prepare_package(self, version):
+        """Download on demand while the library stays online; installation needs a separate action."""
+        with self.lock:
+            if self.recovery_error or not self.base or not self.finish:
+                raise ValueError("请使用正式安装版，或由管理安装目录的管理员更新。")
+            retry_download = self.state == "error" and self.phase == "downloading"
+            if (self.state not in ("available", "downloading") and not retry_download
+                    or not self.release or self.release["version"] != version):
+                raise ValueError("版本状态已变化，请重新检查更新。")
+            release = self.release.copy()
+            if self.state == "downloading" or (self.package_folder and self.package_digest == release["digest"]):
+                return
+            if self.package_folder:
+                self.package_folder.cleanup()
+                self.package_folder = self.package_digest = None
+            self.state = self.phase = "downloading"
+            self.message = self.task_id = ""
+            self.last_preflight = None
+            self.downloaded_bytes, self.total_bytes = 0, release["size"]
+
+        def worker():
+            folder = None
+            try:
+                parent = self.home / "updates"
+                parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                if shutil.disk_usage(parent).free < release["size"]:
+                    raise ValueError("更新磁盘空间不足，无法保存安装包。")
+                folder = tempfile.TemporaryDirectory(prefix="download-", dir=parent, ignore_cleanup_errors=True)
+                def progress(count):
+                    self.downloaded_bytes = count
+                download(release, Path(folder.name), progress)
+                with self.lock:
+                    self.package_folder, self.package_digest = folder, release["digest"]
+                    self.phase, self.state = "downloaded", "available"
+            except Exception as exc:
+                if folder:
+                    folder.cleanup()
+                with self.lock:
+                    self.state, self.message = "error", f"下载更新未完成：{exc}"
+        threading.Thread(target=worker, name="Download release package", daemon=True).start()
+
+    def install(self, version, root, task_id=None):
+        if task_id is not None and (not isinstance(task_id, str) or not re.fullmatch(r"[0-9a-f]{32}", task_id)):
+            raise ValueError("更新任务编号无效。")
         with self.lock:
             if self.recovery_error or not self.base or not self.finish:
                 raise ValueError("请使用正式安装版，或由管理安装目录的管理员更新。")
             if self.state != "available" or version != self.release["version"]:
                 raise ValueError("版本状态已变化，请重新检查更新。")
             release = self.release.copy()
+            cached = self.package_folder if self.package_digest == release["digest"] else None
             self.state, self.message = "installing", "正在下载并校验安装包"
+            self.task_id = task_id or uuid.uuid4().hex
+            self.phase, self.downloaded_bytes, self.total_bytes = "preflight", 0, release["size"]
         def worker():
             try:
+                self.require_ready()
                 work = self.home / "updates"
                 work.mkdir(mode=0o700, parents=True, exist_ok=True)
+                needed = release["size"] + (root / "library.sqlite3").stat().st_size
+                if sys.platform == "win32":
+                    needed += (self.base / "AssetTeam.exe").stat().st_size
+                if shutil.disk_usage(work).free < needed:
+                    raise ValueError("更新磁盘空间不足，无法保存安装包和原资料库恢复点。")
                 directory = Path(tempfile.mkdtemp(prefix=f"{version}-", dir=work))
-                target = download(release, directory)
+                if cached:
+                    self.phase = "preflight"
+                    try:
+                        with (Path(cached.name) / release["name"]).open("rb") as package:
+                            target = write_package(package, release, directory)
+                    except (OSError, ValueError):
+                        cached.cleanup()
+                        with self.lock:
+                            self.package_folder = self.package_digest = None
+                        raise
+                    self.downloaded_bytes = release["size"]
+                else:
+                    self.phase = "downloading"
+                    def progress(count):
+                        self.downloaded_bytes = count
+                    target = download(release, directory, progress)
                 staged = stage_linux(target,self.base,version) if sys.platform.startswith("linux") else None
+                self.phase = "waiting"
                 self.message = "正在等待进行中的传输完成"
                 deadline = time.monotonic() + 180
                 while self.network_busy() or self.desktop_busy():
@@ -386,17 +494,18 @@ class Updater:
                     self.draining = True
                     if not self.activity.wait_for(lambda: self.active == 0, timeout=180):
                         raise ValueError("还有传输未完成，请稍后再试。")
-                self.message = "正在备份资料库索引和设置"
+                self.phase, self.message = "checkpoint", "正在备份资料库索引和设置"
                 with closing(sqlite3.connect((root / "library.sqlite3").as_uri()+"?mode=ro", uri=True)) as db:
                     if db.execute("SELECT 1 FROM maintenance_jobs WHERE state IN ('running','pausing') LIMIT 1").fetchone():
                         raise ValueError("请等待存储维护作业完成后再更新。")
                 snapshot(root,self.home,directory)
-                record = {"from":self.current, "to":version, "started":time.time(), "root":str(root),
+                record = {"from":self.current, "to":version, "started":time.time(), "root":str(root), "task_id":self.task_id,
                           "identity":update_recovery.identity(root), "launch":self.launch,
                           "checkpoint":str(directory), "status":"pending"}
                 update_recovery.save_runtime(self.base,directory)
                 update_recovery.atomic_json(directory/"checkpoint.json",record)
                 update_recovery.verify(directory,root)
+                self.require_ready()
                 update_recovery.atomic_json(self.receipt_path,record)
                 if staged:
                     link = staged.parent / (staged.name + ".link")
@@ -405,9 +514,16 @@ class Updater:
                     previous = active.readlink() if active.is_symlink() else None
                     os.replace(link, active)
                 else:
+                    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1", LAN_COVE_RESUME=str(self.receipt_path))
+                    if task_id:
+                        env.update(LAN_COVE_UPDATE_ASSISTANT="1", LAN_COVE_UPDATE_RESULT=str(directory / "installer-result.txt"))
                     subprocess.Popen([str(target), "/S", "/UPDATE"], close_fds=True,
-                                     env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1", LAN_COVE_RESUME=str(self.receipt_path)))
-                self.state = "restarting"
+                                     env=env)
+                self.phase, self.state = "installing", "restarting"
+                if cached:
+                    cached.cleanup()
+                    with self.lock:
+                        self.package_folder = self.package_digest = None
                 try:
                     self.finish()
                 except OSError:
