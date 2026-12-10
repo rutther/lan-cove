@@ -32,9 +32,36 @@ def serve(command, root, *options):
 
 
 def click_nav(page, key):
-    if page.locator("#settings-toggle").is_visible() and not page.locator("#settings-nav").is_visible():
-        page.locator("#settings-toggle").click()
-    page.locator(f'#settings-nav a[href="#{key}"]').click()
+    toggle = page.locator("#settings-toggle")
+    nav = page.locator("#settings-nav")
+    if toggle.is_visible() and not nav.is_visible():
+        toggle.click()
+    link = nav.locator(f'a[href="#{key}"]')
+    link.click()
+    expect(link).to_have_attribute("aria-current", "page")
+    expect(page.locator(f'[data-view="{key}"]')).to_be_visible()
+
+
+def mobile_menu_survives_owner_loading(page):
+    pending = []
+    page.route("**/api/access/owner", lambda route: pending.append(route), times=1)
+    with page.expect_request("**/api/access/owner"):
+        page.reload(wait_until="commit")
+        expect(page.locator('[data-view="share"]')).to_be_visible()
+    toggle = page.locator("#settings-toggle")
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    pending.pop().continue_()
+    expect(page.locator("#account-link")).to_be_visible()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    page.locator('#settings-nav a[href="#share"]').press("Enter")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(toggle).to_be_focused()
+    toggle.press("Enter")
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    page.locator('#settings-nav a[href="#share"]').press("Escape")
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(toggle).to_be_focused()
 
 
 def locale(page, lang):
@@ -229,6 +256,8 @@ def local_tasks(browser, base, tmp, evidence, report):
     page.goto(base+"library-ui/access.html#share")
     for width in (1208,1010,390):
         page.set_viewport_size({"width":width,"height":820})
+        if width==390:
+            mobile_menu_survives_owner_loading(page)
         click_nav(page,"storage")
         expect(page.locator("#identity")).not_to_be_empty()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

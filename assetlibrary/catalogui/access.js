@@ -101,6 +101,16 @@ $("#copy-key").onclick=async()=>{
 let menuKey,anchor,detailKey;
 const menu=$("#key-menu");
 const settingsNav=document.querySelector(".settings-nav");
+const settingsToggle=$("#settings-toggle");
+function setSettingsMenu(expanded){
+  settingsNav.classList.toggle("expanded",expanded);
+  settingsToggle.setAttribute("aria-expanded",String(expanded));
+}
+function closeSettingsMenu(){
+  if(!settingsNav.classList.contains("expanded"))return;
+  if(settingsNav.contains(document.activeElement) && settingsToggle.getClientRects().length)settingsToggle.focus();
+  setSettingsMenu(false);
+}
 function revealCurrentSetting(){
   const link=settingsNav.querySelector("[aria-current]");
   if(!link || settingsNav.scrollWidth<=settingsNav.clientWidth)return;
@@ -118,8 +128,6 @@ function updateView(){
   $("#owner").hidden=!info && requested!=="display";
   $("#login-panel").hidden=!!info || requested==="display";
   if(!info)for(const a of settingsNav.querySelectorAll('a:not(.back-link),small'))a.hidden=a.hash!=="#display";
-  $("#settings-toggle").setAttribute("aria-expanded","false");
-  settingsNav.classList.remove("expanded");
   for(const panel of document.querySelectorAll("[data-view]"))panel.hidden=panel.dataset.view!==tab;
   for(const link of document.querySelectorAll(".settings-nav a")) {
     if(link.hash==="#"+tab){
@@ -142,17 +150,20 @@ async function mountStorage(){
   })().catch(error=>{storageReady=null;throw error;});
   return storageReady;
 }
-$("#settings-toggle").onclick=()=>{
-  const expanded=settingsNav.classList.toggle("expanded");
-  $("#settings-toggle").setAttribute("aria-expanded",String(expanded));
+settingsToggle.onclick=()=>{
+  const expanded=!settingsNav.classList.contains("expanded");
+  setSettingsMenu(expanded);
   if(expanded)settingsNav.querySelector("[aria-current]")?.focus();
 };
+settingsNav.addEventListener("click",event=>{
+  if(event.target.closest('a[href^="#"]'))closeSettingsMenu();
+});
 settingsNav.addEventListener("keydown",event=>{
   if(event.key==="Escape" && settingsNav.classList.contains("expanded")){
-    $("#settings-toggle").click();$("#settings-toggle").focus();
+    event.preventDefault();closeSettingsMenu();
   }
 });
-window.addEventListener("hashchange",updateView);
+window.addEventListener("hashchange",()=>{closeSettingsMenu();updateView();});
 function updateList(){if(settings)renderList(settings.items,info)}
 $("#search-keys").oninput=updateList;
 $("#filter-keys").onchange=updateList;
