@@ -92,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        old: ['1.8.1', '1.8.3', '1.8.4']
+        old: ['1.8.1', '1.8.2', '1.8.3', '1.8.4']
         primary: [desktop, serve]
     steps:
       - uses: actions/checkout@v4
@@ -134,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        old: ['1.8.1', '1.8.4', '1.8.5']
+        old: ['1.8.1', '1.8.2', '1.8.3', '1.8.4', '1.8.5']
     needs: candidate
     runs-on: windows-2022
     timeout-minutes: 15

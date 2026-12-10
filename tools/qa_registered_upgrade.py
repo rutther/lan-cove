@@ -29,6 +29,8 @@ RELEASES = {
               "4e3c2df07e47efaacd32d9e8b074a93000efff956936ee5a360ba8b22b5d32d6"),
     "1.8.1": ("9342fea69c2de653743a6dc9a5fe2f7d38cd2325993a7156802ba847c1431fda",
               "9ebcf1d4c002a5d44784d5789e3619fe3815616c22c57d416b26c27d66143444"),
+    "1.8.2": ("bdcc71dcbbb3a8794c6bd5568ed4082388633e6c904a93ba2821f07f4a96e49e",
+              "2c253ab52bb70be92716337ad6e3744e2e90ddedff352557b1be6df137bcc58e"),
     "1.8.3": ("912f4c9bdc8782694dde79126397026cfabe4a312b0b2f1f022a6b00e066136b",
               "bbe6e9b936b392621a318bbfda3f1826fa7c3f3e47e6b9de488d0717b2b94503"),
 }
@@ -36,6 +38,7 @@ REG = r"Software\AssetTeam\Installer"
 SERVER_BUNDLES = {
     "1.8.4": "8dda354d3ed7dc0b49e5b50c6122daad180d5e6e68c00b1e9943ca706db5e40b",
     "1.8.1": "4bb59e44bdf7514d6b0ebad8d5417c98f13b7f3767edbd22ed4987375fc88383",
+    "1.8.2": "5049162f75f2297f9ebc6a1d2012690f33f17856954815360e9c0b61e683331d",
     "1.8.3": "ff80b9f0ab0e012bb22c6ca976a36f6b14fe902180e663d9fc8bd4903dc59648",
 }
 HOME = Path(os.environ["LOCALAPPDATA"]) / "AssetTeam"
@@ -82,7 +85,7 @@ def insist_on_disposable_guest():
         require(any(kind in model for kind in ("virtual machine", "vmware", "virtualbox", "kvm", "qemu")),
                 "Clean disposable Windows VM or GitHub-hosted Windows runner required")
     require(not HOME.exists() and not INSTALL.exists() and registration() is None, "Existing LAN-COVE profile/installation")
-    require(all(product_state(v) == -1 for v in (*RELEASES, "1.8.2", TARGET)), "Registered LAN-COVE product found")
+    require(all(product_state(v) == -1 for v in (*RELEASES, TARGET)), "Registered LAN-COVE product found")
 
 
 def library_info(port, root, version):
