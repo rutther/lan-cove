@@ -96,6 +96,11 @@ jobs:
       matrix:
         old: ['1.8.1', '1.8.2', '1.8.3', '1.8.4']
         primary: [desktop, serve]
+        layout: [default]
+        include:
+          - old: '1.8.4'
+            primary: desktop
+            layout: custom
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -110,6 +115,7 @@ jobs:
         env:
           OLD: ${{ matrix.old }}
           PRIMARY: ${{ matrix.primary }}
+          LAYOUT: ${{ matrix.layout }}
           CANDIDATE_DIGEST: ${{ needs.candidate.outputs.sha256 }}
         run: |
           $tag = "v$env:OLD"
@@ -123,20 +129,25 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m pip install --only-binary=:all: "pywin32==312" psutil
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:LAYOUT -eq 'custom') { $arguments += '--custom-install' }
           python -I tools/qa_registered_upgrade.py --disposable-guest --primary $env:PRIMARY --evidence result.json @arguments
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: upgrade-${{ matrix.old }}-${{ matrix.primary }}
+          name: upgrade-${{ matrix.old }}-${{ matrix.primary }}-${{ matrix.layout }}
           path: result.json
           if-no-files-found: warn
 
   uninstall-reinstall:
-    name: Reinstall ${{ matrix.old }} to 1.8.5 and verify retained libraries
+    name: Reinstall ${{ matrix.old }} to 1.8.5 and verify retained libraries (${{ matrix.layout }})
     strategy:
       fail-fast: false
       matrix:
         old: ['1.8.1', '1.8.2', '1.8.3', '1.8.4', '1.8.5']
+        layout: [default]
+        include:
+          - old: '1.8.4'
+            layout: custom
     needs: candidate
     runs-on: windows-2022
     timeout-minutes: 15
@@ -155,6 +166,7 @@ jobs:
         env:
           CANDIDATE_DIGEST: ${{ needs.candidate.outputs.sha256 }}
           OLD: ${{ matrix.old }}
+          LAYOUT: ${{ matrix.layout }}
         run: |
           $old = 'candidate/LanCove-1.8.5-Windows-x64-Setup.exe'
           if ($env:OLD -ne '1.8.5') {
@@ -163,11 +175,13 @@ jobs:
           }
           python -m pip install --only-binary=:all: ./candidate/asset_team-1.8.5-py3-none-any.whl psutil
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -I .github/workflows/test_retained_library.py --old $env:OLD --old-setup $old --candidate candidate/LanCove-1.8.5-Windows-x64-Setup.exe --sha256 $env:CANDIDATE_DIGEST --evidence result.json
+          $arguments = @('--old', $env:OLD, '--old-setup', $old, '--candidate', 'candidate/LanCove-1.8.5-Windows-x64-Setup.exe', '--sha256', $env:CANDIDATE_DIGEST, '--evidence', 'result.json')
+          if ($env:LAYOUT -eq 'custom') { $arguments += '--custom-install' }
+          python -I .github/workflows/test_retained_library.py @arguments
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: reinstall-${{ matrix.old }}-to-1.8.5
+          name: reinstall-${{ matrix.old }}-to-1.8.5-${{ matrix.layout }}
           path: result.json
           if-no-files-found: warn
 

@@ -88,6 +88,14 @@ def insist_on_disposable_guest():
     require(all(product_state(v) == -1 for v in (*RELEASES, TARGET)), "Registered LAN-COVE product found")
 
 
+def run_setup(setup, location=None):
+    command = [str(setup.resolve()), "/S"]
+    if location is not None:
+        # NSIS consumes the remainder of the raw Windows command line as the directory.
+        command = subprocess.list2cmdline(command) + f" /D={location}"
+    subprocess.run(command, check=True, timeout=180)
+
+
 def library_info(port, root, version):
     address = f"http://127.0.0.1:{port}"
     with urlopen(address + "/api/v1/info", timeout=1) as reply:
@@ -377,17 +385,20 @@ def load_old_modules(args, work):
 def run(args, evidence):
     import psutil
     insist_on_disposable_guest()
-    old, exe = args.old, INSTALL / "AssetTeam.exe"
+    old = args.old
     work = Path(tempfile.mkdtemp(prefix="lan-cove-upgrade-"))
+    custom = work / "览库 程序目录" if args.custom_install else None
+    install = custom or INSTALL
+    exe = install / "AssetTeam.exe"
     load_old_modules(args, work)
     primary, other = work / "Original Library", work / "External Library"
     mainport, otherport = 18786, 18936
     for endpoint in (mainport, otherport):
         require(not any(c.laddr and c.laddr.port == endpoint for c in psutil.net_connections("tcp")),
                 f"Fixture port {endpoint} already in use")
-    subprocess.run([str(args.old_setup), "/S"], check=True, timeout=180)
-    require(registration() == (INSTALL, old) and product_state(old) == 5, "Old MSI was not registered")
-    evidence["old_msi"] = {"path": str(INSTALL), "version": old, "product_state": product_state(old)}
+    run_setup(args.old_setup, custom)
+    require(registration() == (install, old) and product_state(old) == 5, "Old MSI was not registered")
+    evidence["old_msi"] = {"path": str(install), "version": old, "product_state": product_state(old)}
     HOME.mkdir(exist_ok=True)
     (HOME / "disable-update-check").touch()
     for root in (primary, other):
@@ -449,7 +460,7 @@ def run(args, evidence):
         setup, receipt = start_update()
         code, cancel = interact(setup, release_external, "cancel")
         require(code in (32, 33), f"Unexpected lock exit {code}")
-        require(registration() == (INSTALL, old) and sha(exe) == old_hash and product_state(old) == 5, "Blocked update modified old install")
+        require(registration() == (install, old) and sha(exe) == old_hash and product_state(old) == 5, "Blocked update modified old install")
         ready(mainport, primary, old)
         ready(otherport, other, old)
         record = json.loads(receipt.read_text(encoding="utf8"))
@@ -464,11 +475,11 @@ def run(args, evidence):
             setup, receipt = start_update()
             code = setup.wait(timeout=180)
     require(code == 0, f"Candidate install exit {code}")
-    require(registration() == (INSTALL, TARGET) and product_state(TARGET) == 5 and product_state(old) == -1,
+    require(registration() == (install, TARGET) and product_state(TARGET) == 5 and product_state(old) == -1,
             "MSI upgrade registration incorrect")
     require(sha(exe) != old_hash, "Old binary remained in place")
     evidence["installed_before_resume"] = {
-        "exit": code, "new_exe_sha256": sha(exe), "old_state": product_state(old),
+        "exit": code, "path": str(install), "new_exe_sha256": sha(exe), "old_state": product_state(old),
         "new_state": product_state(TARGET), "interaction": retry}
     ready(mainport, primary, TARGET)
     record = json.loads(receipt.read_text(encoding="utf8"))
@@ -497,6 +508,7 @@ def main():
     p.add_argument("--candidate", type=Path)
     p.add_argument("--sha256")
     p.add_argument("--primary", choices=("desktop", "serve"), default="desktop")
+    p.add_argument("--custom-install", action="store_true", help="Install the old version in a Unicode directory containing spaces")
     p.add_argument("--evidence", type=Path)
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--verify-only", action="store_true")

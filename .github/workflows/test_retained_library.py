@@ -185,12 +185,14 @@ def exercise(args, evidence):
     old_digest = args.sha256 if old == qa.TARGET else qa.RELEASES[old][0]
     evidence["old_setup_sha256"] = qa.checked(args.old_setup, old_digest)
     evidence["candidate_sha256"] = qa.checked(args.candidate, args.sha256)
-    exe = qa.INSTALL / "AssetTeam.exe"
     workspace = Path(tempfile.mkdtemp(prefix="lancove-reinstall-")).resolve()
+    custom = workspace / "览库 程序目录" if args.custom_install else None
+    old_install = custom or qa.INSTALL
+    exe = old_install / "AssetTeam.exe"
     library = workspace / "Original Library"
 
-    subprocess.run([str(args.old_setup.resolve()), "/S"], check=True, timeout=180)
-    qa.require(qa.registration() == (qa.INSTALL, old) and qa.product_state(old) == 5,
+    qa.run_setup(args.old_setup, custom)
+    qa.require(qa.registration() == (old_install, old) and qa.product_state(old) == 5,
                "The original MSI was not installed")
     qa.HOME.mkdir(exist_ok=True)
     (qa.HOME / "disable-update-check").touch()
@@ -228,10 +230,10 @@ def exercise(args, evidence):
     qa.require(Path(saved["root"]).samefile(library) and saved["port"] == port
                and [saved["library_id"], saved["instance_id"]] == before["identity"],
                "Running installed desktop did not save the original library and port")
-    evidence["old_desktop"] = {"version": old, "last_explicit_root": opened["root"], "saved_port": saved["port"], "identity": before["identity"],
+    evidence["old_desktop"] = {"version": old, "install_path": str(old_install), "last_explicit_root": opened["root"], "saved_port": saved["port"], "identity": before["identity"],
         "assets": len(before["ids"]["assets"]), "file_rows": len(before["files"])}
 
-    uninstaller = qa.INSTALL / "卸载 览库.exe"
+    uninstaller = old_install / "卸载 览库.exe"
     qa.require(uninstaller.is_file(), "Original registered uninstaller is missing")
     subprocess.run([str(uninstaller), "/S"], check=True, timeout=180)
     deadline = time.monotonic() + 150
@@ -246,14 +248,15 @@ def exercise(args, evidence):
 
     evidence["simulated_elapsed_days"] = 400
     evidence["history_aging"] = age_profile(qa.HOME)
-    subprocess.run([str(args.candidate.resolve()), "/S"], check=True, timeout=180)
+    qa.run_setup(args.candidate)
     qa.require(qa.registration() == (qa.INSTALL, qa.TARGET) and qa.product_state(qa.TARGET) == 5
                and (old == qa.TARGET or qa.product_state(old) == -1), "New clean installation is not registered correctly")
+    exe = qa.INSTALL / "AssetTeam.exe"
     subprocess.Popen([str(exe), "desktop", "--background"])
     info = qa.ready(port, library, qa.TARGET)
     qa.require(qa.inventory(library) == before, "Reinstallation changed the library or original files")
     evidence["retained_storage"] = qa.verify_retained_storage(port, before)
-    evidence["new_desktop"] = {"version": info["version"], "root": info["root"],
+    evidence["new_desktop"] = {"version": info["version"], "install_path": str(qa.INSTALL), "root": info["root"],
         "msi_state": qa.product_state(qa.TARGET), "identity": before["identity"],
         "automatically_reopened": True, "files_and_versions_verified": True}
     evidence["new_desktop"]["unexpected_windows"] = reject_chooser(exe)
@@ -283,6 +286,7 @@ def main():
     parser.add_argument("--old-setup", required=True, type=Path)
     parser.add_argument("--candidate", required=True, type=Path)
     parser.add_argument("--sha256", required=True)
+    parser.add_argument("--custom-install", action="store_true", help="Install the old version in a Unicode directory containing spaces")
     parser.add_argument("--evidence", required=True, type=Path)
     args = parser.parse_args()
     evidence = {"old": args.old, "target": qa.TARGET, "passed": False}

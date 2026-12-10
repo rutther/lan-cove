@@ -25,7 +25,8 @@ class InstallerBridgeTest(unittest.TestCase):
         import winreg
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.folder = Path(self.temp.name)
+        self.folder = Path(self.temp.name) / "览库 程序目录"
+        self.folder.mkdir()
         self.key = "Software\\LAN-COVE-test-" + uuid.uuid4().hex
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, self.key, 0,
                                 winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY) as k:
