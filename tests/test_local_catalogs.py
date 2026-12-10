@@ -17,7 +17,7 @@ from assetlibrary.library import Library
 class LocalCatalogTest(unittest.TestCase):
     def test_secondary_restore_retry_and_move_keep_default_and_update_registry(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             profile = root / "profile"
             source = Library(root / "secondary")
             default = Library(root / "default")
@@ -60,7 +60,7 @@ class LocalCatalogTest(unittest.TestCase):
         saved = json.loads((fixture / "assembly.json").read_text("utf8"))
         self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), saved["archive_sha256"])
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
+            root = Path(temp).resolve()
             home = root / "profile"
             restored = restore(archive, root / "assembly")
             known_libraries.remember(home, restored, read_identity(restored), opened=False)
@@ -93,7 +93,7 @@ class LocalCatalogTest(unittest.TestCase):
 
     def test_owner_sees_both_folders_across_restart_and_remote_sees_only_shared_folder(self):
         with tempfile.TemporaryDirectory() as temp:
-            base = Path(temp)
+            base = Path(temp).resolve()
             prefs = base / "profile" / "desktop.json"
             project = Library(base / "project")
             with project.connect(write=True) as db:

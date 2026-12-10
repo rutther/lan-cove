@@ -222,7 +222,39 @@ def _discover_local(home, known):
             yield _key(root), str(root), record, 0, "discovered", LOCAL
 
 
+def _canonical_root(path):
+    try:
+        return str(Path(path).resolve())
+    except (OSError, RuntimeError):
+        return os.path.normpath(str(path))
+
+
+def _merge_short_paths(db):
+    # Older records can use an 8.3 spelling even when another process saved the
+    # expanded Windows profile path. Keep the most recent registration or removal.
+    if os.name != "nt":
+        return
+    for old in db.execute("SELECT * FROM libraries WHERE instr(root,'~')>0").fetchall():
+        root = _canonical_root(old["root"])
+        key = _key(root)
+        if key == old["key"]:
+            continue
+        other = db.execute("SELECT * FROM libraries WHERE key=?", (key,)).fetchone()
+        def state(row):
+            change = db.execute("SELECT revision,removed FROM directory_changes WHERE key=?", (row["key"],)).fetchone()
+            return tuple(change) if change else (1, 0)
+        rev, removed = state(old)
+        if not other or (rev, removed, old["last_used_ns"]) > (*state(other), other["last_used_ns"]):
+            data = dict(old, key=key, root=root)
+            db.execute("INSERT OR REPLACE INTO libraries VALUES (?,?,?,?,?,?,?,?,?)",
+                       tuple(data[col] for col in directory_history.COLUMNS))
+            db.execute("INSERT OR REPLACE INTO directory_changes VALUES (?,?,?)", (key,rev,removed))
+        db.execute("DELETE FROM libraries WHERE key=?", (old["key"],))
+        db.execute("DELETE FROM directory_changes WHERE key=?", (old["key"],))
+
+
 def _import(db, home, candidate=None):
+    _merge_short_paths(db)
     known_rows = {row["key"]: dict(row) for row in db.execute("SELECT * FROM libraries WHERE root != ''")}
     rows, pathless = _legacy(home)
     known = [row["root"] for row in known_rows.values()]
@@ -243,9 +275,15 @@ def _import(db, home, candidate=None):
         rows.append((_key(root) if root else "unlocated:" + digest, root, row, used, "serve", LOCAL))
     rows.extend(_discover_local(home, known_rows.keys() | {row[0] for row in rows}))
     existing = {row[0] for row in db.execute("SELECT key FROM libraries")}
-    desktop = next((row for row in rows if row[4] == "desktop"), None)
     strongest = {}
-    ordered = sorted(rows, key=lambda row: -row[3])
+    normalized = []
+    for key, root, record, used, origin, network in rows:
+        if root:
+            root = _canonical_root(root)
+            key = _key(root)
+        normalized.append((key, root, record, used, origin, network))
+    desktop = next((row for row in normalized if row[4] == "desktop"), None)
+    ordered = sorted(normalized, key=lambda row: -row[3])
     for key, _, record, *_ in ordered:
         if _identity(record):
             strongest.setdefault(key, record)
@@ -276,8 +314,8 @@ def remember(home, root, identity, *, opened=True, source="desktop", network=Non
         prior = db.execute("SELECT removed FROM directory_changes WHERE key=?", (key,)).fetchone()
         if prior and prior[0] and not (opened or reinstate):
             return
-        if replaces and _key(replaces) != key:
-            old_key = _key(replaces)
+        old_key = _key(_canonical_root(replaces)) if replaces else None
+        if old_key and old_key != key:
             old = db.execute("SELECT library_id FROM libraries WHERE key=?", (old_key,)).fetchone()
             if old and old[0] and old[0] != identity["library_id"]:
                 raise ValueError("原目录属于另一个项目。")

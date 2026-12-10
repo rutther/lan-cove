@@ -62,8 +62,27 @@ class DirectoryRecoveryTest(unittest.TestCase):
         self.project.rename(new)
         known_libraries.remember(self.home, new, self.identity, opened=False, replaces=self.project)
         self.db.unlink()
-        self.assertEqual([r["root"] for r in known_libraries.entries(self.home)], [str(new)])
+        self.assertEqual([r["root"] for r in known_libraries.entries(self.home)], [str(new.resolve())])
         self.assertEqual((new / "scene.json").read_bytes(), b"original scene")
+
+    @unittest.skipUnless(os.name == "nt", "Windows directory aliases")
+    def test_existing_short_name_bookmark_cannot_override_explicit_removal(self):
+        short = str(self.project.parent / "PROJEC~1")
+        short_key = os.path.normcase(short)
+        from contextlib import closing
+        import sqlite3
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("""INSERT INTO libraries SELECT ?,?,name,library_id,instance_id,last_used_ns,
+                          source,network,native FROM libraries WHERE key=?""",
+                       (short_key, short, os.path.normcase(str(self.project.resolve()))))
+        expand = known_libraries._canonical_root
+        def expand_old(path):
+            return str(self.project.resolve()) if str(path) == short else expand(path)
+        with patch.object(known_libraries, "_canonical_root", side_effect=expand_old):
+            known_libraries.forget(self.home, self.project)
+            self.assertEqual(known_libraries.entries(self.home), [])
+            self.db.unlink()
+            self.assertEqual(known_libraries.entries(self.home), [])
 
     def test_future_manifest_is_preserved(self):
         future = b'{"format":"lancove.directory-history/2"}'
