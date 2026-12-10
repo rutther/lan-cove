@@ -386,7 +386,7 @@ def run(args, evidence):
     import psutil
     insist_on_disposable_guest()
     old = args.old
-    work = Path(tempfile.mkdtemp(prefix="lan-cove-upgrade-"))
+    work = Path(tempfile.mkdtemp(prefix="lan-cove-upgrade-")).resolve()
     custom = work / "览库 程序目录" if args.custom_install else None
     install = custom or INSTALL
     exe = install / "AssetTeam.exe"

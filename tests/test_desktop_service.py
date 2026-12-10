@@ -16,7 +16,7 @@ class DesktopSwitchTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         self.service = DesktopService(self.root / "desktop.json")
         self.addCleanup(self.service.close)
         self.client = build_opener(ProxyHandler({}))
