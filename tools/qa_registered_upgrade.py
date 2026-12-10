@@ -89,10 +89,17 @@ def insist_on_disposable_guest():
 
 
 def library_info(port, root, version):
-    with urlopen(f"http://127.0.0.1:{port}/api/v1/info", timeout=1) as reply:
+    address = f"http://127.0.0.1:{port}"
+    with urlopen(address + "/api/v1/info", timeout=1) as reply:
         info = json.load(reply)
     require(Path(info["root"]).resolve() == root.resolve(), "Wrong library answered")
     require(info["version"] == version, f"Expected {version}, got {info['version']}")
+    if version == "1.8.1":
+        # This release exposed the instance identity on the production API only.
+        with urlopen(address + "/api/v2/info", timeout=1) as reply:
+            identity = json.load(reply)
+        require(identity["version"] == version, "Version changed while reading library identity")
+        info["instance_id"] = identity["instance_id"]
     return info
 
 
