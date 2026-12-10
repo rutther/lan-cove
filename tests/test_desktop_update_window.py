@@ -222,6 +222,13 @@ class AssistantTests(unittest.TestCase):
         for scheduled in win.tk.call("after", "info"):
             win.after_cancel(scheduled)
         # Deterministic rendering with the real Tk geometry, widgets and keyboard focus.
+        window.status = {"current": "1.8.3", "state": "checking"}
+        window.draw()
+        win.update()
+        self.assertEqual(window.head["text"], "正在检查更新…")
+        self.assertFalse(window.track_frame.winfo_ismapped())
+        self.assertFalse(window.primary.winfo_ismapped())
+        self.assertNotIn("MediaLibrary", window.copy.get("1.0", "end"))
         window.status = {"current": "1.8.3", "state": "available", "latest": "1.8.4", "installable": True, "package_ready": True}
         window.preflight = {
             "state": "blocked",
@@ -258,7 +265,8 @@ class AssistantTests(unittest.TestCase):
         for cb in win.tk.splitlist(win.tk.call("after", "info")):
             win.after_cancel(cb)
         self.assertEqual(window.view, "download")
-        self.assertIn("New library", window.copy.get("1.0", "end"))
+        self.assertNotIn("New library", window.copy.get("1.0", "end"))
+        self.assertFalse(window.track_frame.winfo_ismapped())
 
         window.task = self.task
         window.online = False
@@ -272,6 +280,93 @@ class AssistantTests(unittest.TestCase):
         window.draw()
         self.assertEqual(window.primary["text"], "Done")
         self.assertNotEqual(window.later.winfo_manager(), "pack")
+
+    def test_expired_or_changed_install_permit_cannot_launch(self):
+        config = dict(instance="source-id", root=self.task["root"], url="http://127.0.0.1:1/")
+        version = "1.8.5"
+        with patch.object(ui.time, "time", return_value=2000):
+            request_id = ui._publish_show(self.path, config, version)
+            request = ui._read(self.path.with_name("show.json"))
+            self.assertEqual(request["id"], request_id)
+        with patch.object(ui.time, "time", return_value=2100):
+            self.assertIsNone(ui._take_intent(self.path, request, config))
+        for change in ({"instance": "next"}, {"root": "other"}, {"url": "http://127.0.0.1:2/"}):
+            ui._publish_show(self.path, config, version)
+            request = ui._read(self.path.with_name("show.json"))
+            self.assertIsNone(ui._take_intent(self.path, request, dict(config, **change)))
+            self.assertIsNone(ui._take_intent(self.path, request, config))
+
+    @unittest.skipIf(tk is None, "Tk is unavailable")
+    def test_explicit_panel_install_requires_live_matching_preflight_once(self):
+        config = dict(instance="source-id", root=self.task["root"], current="1.8.4",
+                      receipt=self.task["receipt"], url="http://127.0.0.1:1/", language="zh-CN")
+        available = dict(state="available", latest="1.8.5", installable=True, package_ready=True)
+        config["status"] = available
+        ui.atomic_json(self.path, config)
+        cases = (
+            ("cold", {}, "ready", True), ("warm", {}, "ready", True), ("old-receipt", {}, "ready", True),
+            ("restart", {}, "ready", False), ("blocked", {}, "blocked", False),
+            ("unstaged", {"package_ready": False}, "ready", False),
+            ("different-version", {"latest": "1.8.6"}, "ready", False),
+            ("switched", {}, "ready", False), ("normal-open", {}, "ready", False),
+        )
+        for case, state, result, should_install in cases:
+            with self.subTest(case):
+                ui.atomic_json(self.path, config)
+                self.path.with_name("task.json").unlink(missing_ok=True)
+                self.path.with_name("show.json").unlink(missing_ok=True)
+                if case == "old-receipt":
+                    ui.atomic_json(self.path.with_name("task.json"), self.task)
+                    self.receipt(status="verified")
+                version = None if case == "normal-open" else "1.8.5"
+                request_id = None if case == "warm" else ui._publish_show(self.path, config, version)
+                try:
+                    win = tk.Tk()
+                except tk.TclError as exc:
+                    self.skipTest(str(exc))
+                requests = []
+                def serve(candidate, action=None, **fields):
+                    requests.append((action, candidate["instance"], fields))
+                    live = dict(available, **state)
+                    if action == "preflight":
+                        if case == "switched":
+                            ui.atomic_json(self.path, dict(config, instance="other"))
+                        return dict(live, preflight={"state": result})
+                    if action == "install":
+                        return dict(live, state="installing", task_id=fields["task_id"])
+                    return live
+                try:
+                    with patch.object(ui, "_request", side_effect=serve):
+                        helper = ui.Assistant(win, self.path, launch_request=None if case == "restart" else request_id)
+                        if case == "warm":
+                            ui._publish_show(self.path, config, version)
+                        def advance(condition):
+                            limit = time.monotonic() + 5
+                            while time.monotonic() < limit:
+                                win.update()
+                                if condition():
+                                    return
+                                time.sleep(.01)
+                            self.fail(f"{case}: timed out; requests={requests}, view={helper.view}")
+                        if should_install:
+                            advance(lambda: helper.view == "progress" and not helper.busy and helper.task.get("version") == version)
+                        else:
+                            advance(lambda: any(action=="preflight" for action, *_ in requests) and not helper.busy)
+                        installs = [fields for action, instance, fields in requests if action=="install" and instance=="source-id"]
+                        self.assertEqual(len(installs), int(should_install))
+                        if installs:
+                            self.assertEqual(next(a for a, *_ in requests if a), "preflight")
+                            self.assertEqual(installs[0]["version"], version)
+                            self.assertTrue(installs[0]["require_prepared"])
+                            self.assertIsNone(ui._take_intent(self.path, ui._read(self.path.with_name("show.json")), config))
+                        helper.language_buttons["en"].invoke()
+                        self.assertEqual(helper.lang, "en")
+                        helper.language_buttons["zh-CN"].invoke()
+                        self.assertEqual(helper.lang, "zh-CN")
+                finally:
+                    for callback in win.tk.splitlist(win.tk.call("after", "info")):
+                        win.after_cancel(callback)
+                    win.destroy()
 
     @unittest.skipIf(tk is None, "Tk is unavailable")
     def test_download_then_install_through_blocker_to_verified_receipt(self):
@@ -321,7 +416,7 @@ class AssistantTests(unittest.TestCase):
             window = ui.Assistant(win, self.path)
             wait(lambda: window.view == "download" and not window.busy)
             self.assertNotIn("preflight", calls)
-            self.assertEqual(window.primary["text"], "Download update")
+            self.assertEqual(window.primary["text"], "Download 1.8.4")
             window.primary.invoke()
             wait(lambda: window.view == "downloading")
             self.assertIn("50%", window.copy.get("1.0", "end"))

@@ -10,6 +10,27 @@ from .error_messages import error_message
 LANGUAGES = ("zh-CN", "en")
 
 ENGLISH = {
+    "请等待当前操作完成，再应用更改。": "Wait for the current operation to finish before applying changes.",
+    "请选择资料库的完整路径。": "Choose the full path to the library.",
+    "当前资料库已改变。请刷新页面后再操作。": "The active library changed. Reopen this page and try again.",
+    "请先打开资料库。": "Open a library first.",
+    "网络设置无效。": "The network settings are invalid.",
+    "无法完成操作。": "The operation could not be completed.",
+    "请选择保存库文件或读取外部原件。": "Choose to store library files or read external originals.",
+    "请等软件更新完成，再修改存储位置。": "Wait for the update to finish before changing storage locations.",
+    "只有保存库文件的位置可以设为默认写入。": "Only a library file location can be the default for uploads.",
+    "请选择已登记的文件存储位置。": "Choose a registered file storage location.",
+    "请选择写入位置。": "Choose a write location.",
+    "桌面请求格式无效。": "The desktop request is invalid.",
+    "未知的桌面操作。": "The desktop action is unknown.",
+    "访问范围":"Access mode","仅本机":"This computer","局域网共享":"Local network","访客权限":"Guest access",
+    "需要密钥":"Access key required","免密只读":"Read-only without a key","网卡地址":"Network interfaces","刷新":"Refresh",
+    "曾打开的资料库尚未就绪，请连接原磁盘或选择已有库。":"Your saved libraries are unavailable. Connect the drive or open another folder.",
+    "默认目录缺少资料库数据库，请确认原目录。":"The default folder has no library database. Check its location.",
+    "请选择要打开的已有资料库。":"Select an existing library to open.",
+    "磁盘未连接":"Drive disconnected","请连接保存此资料库的磁盘，再点击打开。":"Connect the library drive, then choose Open.",
+    "资料库列表":"Libraries", "资料库工作台":"Library workspace", "打开其他目录…":"Open another folder…", "其他资料库":"Other libraries",
+    "{count} 个资料库":"{count} libraries", "定位…":"Locate…", "待定位":"Folder needed", "打开":"Open",
     "在指定位置创建空库":"Create an empty library in a folder", "将 ZIP 恢复为独立副本":"Restore a ZIP as a separate copy",
     "本机资料库": "Libraries on this computer", "端口": "Port", "请输入 1 至 65535 之间的端口。": "Enter a port from 1 to 65535.",
     "桌面设置":"Desktop settings", "切换资料库":"Switch library", "新建资料库":"New library",
@@ -44,6 +65,9 @@ ENGLISH = {
     "当前没有可恢复的更新，或恢复正在进行。": "No update is available to recover, or recovery is already running.",
     "打开更新前的资料库副本…": "Open pre-update library copy…",
     "打开恢复副本": "Open restored copy",
+    "打开当前库": "Open current library",
+    "切换…": "Switch…",
+    "切换后，新资料库将沿用当前的局域网共享设置。": "Switching applies the current LAN sharing settings to the selected library.",
     "切换到此库": "Switch to this library",
     "端口 {port}": "Port {port}",
     "同一局域网内可免密浏览。": "Guests on your LAN can browse without a key.",
@@ -188,6 +212,7 @@ class LanguagePreference:
         message = ENGLISH.get(source) if self.language == "en" else source
         if message is None:
             for prefix, translation in (
+                ("曾打开的资料库尚未就绪，请连接原磁盘或选择已有库。 ", "Your saved libraries are unavailable. Connect the drive or open another folder. "),
                 ("已打开更新前的程序。恢复的资料库在 ", "Previous version opened. Restored library: "),
                 ("原资料库未通过更新检查：", "Original library verification failed: "),
                 ("恢复未完成：", "Recovery incomplete: "),

@@ -1,4 +1,5 @@
 import hashlib
+import io
 import re
 import tempfile
 import unittest
@@ -101,6 +102,32 @@ class ProductionContractTest(unittest.TestCase):
         if isinstance(value, list) and "items" in schema:
             for item in value:
                 self.check_shape(item, schema["items"])
+
+    def test_switch_write_location_preserves_prior_objects(self):
+        lib = self.app.extensions["library"]
+        endpoint = "/storage/write-location"
+        original = self.call("GET", endpoint)
+        self.assertEqual(original, {"root_id": None, "path": str(lib.blobs), "online": True})
+        roots = {}
+        for name, purpose in (("first", "managed"), ("second", "managed"), ("external", "external")):
+            path = self.root.parent / name
+            path.mkdir()
+            roots[name] = self.call("POST", "/roots", json={"path": str(path), "purpose": purpose}, status=201)
+            if name == "first":
+                previous, _ = lib.store(io.BytesIO(b"already filed on first disk"))
+        first, second, external = (roots[name]["id"] for name in ("first", "second", "external"))
+        chosen = self.call("POST", endpoint, json={"root_id": first})
+        self.assertEqual(chosen["root_id"], first)
+        self.call("POST", endpoint, json={"root_id": external}, status=422)
+        (self.root.parent / "second" / ".asset-team-storage-id").write_bytes(b"\xff")
+        self.call("POST", endpoint, json={"root_id": second}, status=503)
+        self.assertEqual(self.call("GET", endpoint), chosen)
+        self.assertEqual(self.call("POST", endpoint, json={"root_id": None}), original)
+        newest, _ = lib.store(io.BytesIO(b"new file after selecting internal storage"))
+        self.assertTrue(lib.path(newest).is_relative_to(lib.blobs))
+        reopened = create_app(self.root)
+        self.assertEqual(reopened.test_client().get("/api/v2" + endpoint).get_json(), original)
+        self.assertEqual(reopened.extensions["library"].path(previous).read_bytes(), b"already filed on first disk")
 
     def test_real_work_retries_permissions_and_error_envelopes(self):
         self.call("GET", "/info")

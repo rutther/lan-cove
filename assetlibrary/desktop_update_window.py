@@ -22,6 +22,8 @@ from .update_recovery import atomic_json
 TASK_ID = re.compile(r"[0-9a-f]{32}")
 VERSION = re.compile(r"\d{1,5}\.\d{1,5}\.\d{1,5}")
 VERIFY_WAIT_SECONDS = 90
+INSTALL_INTENT_SECONDS = 60
+LAUNCH_REQUEST = "LAN_COVE_UPDATE_WINDOW_REQUEST"
 _launch_lock = threading.Lock()
 
 
@@ -122,7 +124,50 @@ def _command(folder, source=None):
     return [sys.executable, "-m", "assetlibrary.cli"]
 
 
-def show_update_window(win, updater, service, preference):
+def _publish_show(path, config, version=None):
+    request = {"id": uuid.uuid4().hex}
+    for permit in path.parent.glob("install-*.json"):
+        try:
+            if time.time() - permit.stat().st_mtime > INSTALL_INTENT_SECONDS:
+                permit.unlink(missing_ok=True)
+        except OSError:
+            pass
+    if version:
+        if not VERSION.fullmatch(version) or not all(config.get(k) for k in ("root", "instance", "url")):
+            raise ValueError("Invalid installation request")
+        request.update(version=version, created=time.time(), root=config["root"],
+                       instance=config["instance"], url=config["url"])
+        # The helper removes this permit before the live preflight. Any replay finds it gone.
+        atomic_json(path.with_name(f"install-{request['id']}.json"), request)
+    atomic_json(path.with_name("show.json"), request)
+    return request["id"]
+
+
+def _intent_matches(request, config):
+    created = request.get("created")
+    return bool(
+        isinstance(created, (int, float)) and 0 <= time.time() - created <= INSTALL_INTENT_SECONDS
+        and TASK_ID.fullmatch(str(request.get("id", "")))
+        and VERSION.fullmatch(str(request.get("version", "")))
+        and all(config.get(k) and config[k] == request.get(k) for k in ("instance", "url", "root"))
+    )
+
+
+def _take_intent(path, request, config):
+    if not TASK_ID.fullmatch(str(request.get("id", ""))) or "version" not in request:
+        return None
+    permit = path.with_name(f"install-{request['id']}.json")
+    recorded = _read(permit)
+    try:
+        permit.unlink()
+    except OSError:
+        return None
+    if recorded == request and _intent_matches(request, config):
+        return request
+    return None
+
+
+def show_update_window(win, updater, service, preference, *, install_version=None):
     """Launch or raise the same user's update window for this installation."""
     from tkinter import messagebox
 
@@ -136,9 +181,10 @@ def show_update_window(win, updater, service, preference):
 
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        atomic_json(path, _session_data(updater, service, preference))
-        atomic_json(path.parent / "show.json", {"id": uuid.uuid4().hex})
-    except OSError as exc:
+        config = _session_data(updater, service, preference)
+        atomic_json(path, config)
+        request_id = _publish_show(path, config, install_version)
+    except (OSError, ValueError) as exc:
         notice(exc)
         return
 
@@ -154,7 +200,7 @@ def show_update_window(win, updater, service, preference):
                     cwd=str(Path(__file__).resolve().parent.parent) if len(command) > 1 else str(path.parent),
                     close_fds=True,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                    env=dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1"),
+                    env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1", LAUNCH_REQUEST: request_id},
                 )
         except OSError as exc:
             errors.put(exc)
@@ -296,8 +342,8 @@ def _view(status, preflight, task, record, code, online, now=None, *, result_at=
 # Each row names the outcome and the next action available in that outcome.
 VIEWS = {
     "idle": ("检查软件更新", "Check for updates", "检查更新", "Check for updates"),
-    "checking": ("正在检查正式版本", "Checking for a release", "", ""),
-    "current": ("已是最新正式版", "You're up to date", "重新检查", "Check again"),
+    "checking": ("正在检查更新…", "Checking for updates…", "", ""),
+    "current": ("已是最新版本", "You're up to date", "重新检查", "Check again"),
     "precheck": ("正在检查安装条件", "Checking installation requirements", "", ""),
     "download": ("发现可用更新", "An update is available", "下载更新", "Download update"),
     "downloading": ("正在下载安装包", "Downloading the update", "", ""),
@@ -340,7 +386,7 @@ VIEWS = {
 
 
 class Assistant:
-    def __init__(self, win, path):
+    def __init__(self, win, path, *, launch_request=None):
         import tkinter as tk
         from tkinter import ttk
 
@@ -360,7 +406,9 @@ class Assistant:
         self.pending_action = None
         self.deferred_click = None
         self.inbox = queue.SimpleQueue()
-        self.show_id = _read(self.path.with_name("show.json")).get("id")
+        shown = _read(self.path.with_name("show.json"))
+        self.show_id = shown.get("id")
+        self.install_intent = _take_intent(self.path, shown, self.config) if launch_request == self.show_id else None
         self.error = self.offline_version = ""
         self.last_retry = None
         self.next_poll = self.next_config = 0
@@ -368,8 +416,8 @@ class Assistant:
         self.detail_open = False
         self.queued_initial_check = True
         self.view = ""
-        win.geometry("700x488")
-        win.minsize(480, 390)
+        self.expanded = None
+        win.minsize(465, 220)
         win.configure(background="#f2f5f9")
         win.grid_columnconfigure(0, weight=1)
         win.grid_rowconfigure(1, weight=1)
@@ -388,15 +436,20 @@ class Assistant:
         tk.Frame(bar, width=1, height=18, bg="#bdc8d5").pack(side="left", padx=12)
         self.caption = tk.Label(bar, bg="#f2f5f9", fg="#53647a")
         self.caption.pack(side="left")
-        self.language_button = tk.Button(bar, command=self.switch_language, bg="#f2f5f9",
-                                        activebackground="#e2e9f3", fg="#415b7b", bd=0, padx=8, pady=4)
-        self.language_button.pack(side="right")
+        languages = tk.Frame(bar, bg="#d9e1ec", padx=1, pady=1)
+        languages.pack(side="right")
+        self.language_buttons = {}
+        for code, label in (("zh-CN", "中文"), ("en", "English")):
+            button = tk.Button(languages, text=label, bd=0, relief="flat", padx=8, pady=3,
+                               command=lambda value=code: self.switch_language(value))
+            button.pack(side="left")
+            self.language_buttons[code] = button
 
         body = tk.Frame(win, bg="white", highlightthickness=1, highlightbackground="#ccd6e3")
         body.grid(row=1, column=0, sticky="nsew", padx=20, pady=(0, 18))
         body.grid_columnconfigure(0, weight=1)
         body.grid_rowconfigure(4, weight=1)
-        track = tk.Frame(body, bg="white")
+        track = self.track_frame = tk.Frame(body, bg="white")
         track.grid(row=0, column=0, sticky="ew", padx=22, pady=(15, 8))
         self.track = []
         for i in range(4):
@@ -406,7 +459,8 @@ class Assistant:
             label = tk.Label(track, bg="white", fg="#53647a", anchor="w", padx=0, pady=3)
             label.grid(row=1, column=i, sticky="ew")
             self.track.append((segment, label))
-        tk.Frame(body, bg="#dae1e9", height=1).grid(row=1, column=0, sticky="ew")
+        self.track_rule = tk.Frame(body, bg="#dae1e9", height=1)
+        self.track_rule.grid(row=1, column=0, sticky="ew")
         identity = tk.Frame(body, bg="white")
         identity.grid(row=2, column=0, sticky="ew", padx=22, pady=(19, 3))
         self.symbol = tk.Label(identity, width=2, font=("Segoe UI Symbol", 12, "bold"))
@@ -417,7 +471,7 @@ class Assistant:
                              takefocus=True, padx=0, pady=0)
         self.head.grid(row=3, column=0, sticky="ew", padx=22, pady=(8, 7))
 
-        reading = tk.Frame(body, bg="white")
+        reading = self.reading = tk.Frame(body, bg="white")
         reading.grid(row=4, column=0, sticky="nsew", padx=22, pady=(0, 8))
         reading.columnconfigure(0, weight=1)
         reading.rowconfigure(0, weight=1)
@@ -467,8 +521,8 @@ class Assistant:
     def t(self, zh, en):
         return en if self.lang == "en" else zh
 
-    def switch_language(self):
-        self.lang = self.lang_override = "zh-CN" if self.lang == "en" else "en"
+    def switch_language(self, language):
+        self.lang = self.lang_override = language
         self.draw()
 
     def wake(self):
@@ -485,12 +539,14 @@ class Assistant:
         self.detail_open = not self.detail_open
         self.draw()
 
-    def submit(self, action=None):
+    def submit(self, action=None, *, intent=None):
         if self.busy:
             return
         self.busy = True
         self.pending_action = action
         config = dict(self.config)
+        if intent is not None:
+            config["install_intent"] = intent
         pending_task = dict(self.task)
         original_instance = pending_task.get("instance") or (self.record.get("identity") or {}).get(
             "instance_id"
@@ -536,8 +592,8 @@ class Assistant:
                             "started": time.time(),
                         }
                         atomic_json(self.task_path, task)
-                        extra = {"version": target, "task_id": task["id"]}
-                    result = _request(config, action, **extra)
+                        extra = {"version": target, "task_id": task["id"], "require_prepared": True}
+                    result = _request(config, "preflight" if action == "confirm_install" else action, **extra)
                 self.inbox.put((action, result, task, None, config))
             except (OSError, ValueError, KeyError, http.client.HTTPException) as exc:
                 self.inbox.put((action, {}, task, exc, config))
@@ -589,9 +645,10 @@ class Assistant:
                     self.next_poll = 0
                 self.config = current
                 self.lang = self.lang_override or current.get("language")
-            signal = _read(self.path.with_name("show.json")).get("id")
-            if signal != self.show_id:
-                self.show_id = signal
+            signal = _read(self.path.with_name("show.json"))
+            if signal.get("id") != self.show_id:
+                self.show_id = signal.get("id")
+                self.install_intent = _take_intent(self.path, signal, self.config)
                 self.wake()
             self.record, self.code, self.result_at = _evidence(self.task)
             self.next_config = now + 1
@@ -607,7 +664,7 @@ class Assistant:
                     self.online = isinstance(exc, ValueError) and self.online
                 if action:
                     self.error = str(exc)
-                if action == "preflight":
+                if action in ("preflight", "confirm_install"):
                     self.preflight = {"state": "unknown"}
                 if action == "install":
                     if isinstance(exc, ValueError):
@@ -626,16 +683,36 @@ class Assistant:
                     self.status = result
                     if action in ("check", "download") or release_changed or not result.get("package_ready"):
                         self.preflight = {}
-                    if action == "preflight":
+                    if action in ("preflight", "confirm_install"):
                         self.preflight = result.get("preflight") or {"state": "unknown"}
                 if action == "install":
                     self.task = task
                 if action == "retry":
                     self.last_retry = now
                 self.next_poll = now + 1.6
+            if action == "confirm_install" and not exc and not changed_library and not self.task:
+                intent = request_config["install_intent"]
+                live_config = _read(self.path)
+                if (result.get("state") == "available" and result.get("installable") is True
+                        and result.get("package_ready") is True and result.get("latest") == intent["version"]
+                        and self.preflight.get("state") == "ready" and _intent_matches(intent, live_config)
+                        and _read(self.path.with_name("show.json")).get("id") == intent["id"]):
+                    self.deferred_click = None
+                    self.config = live_config
+                    self.submit("install")
             if action:
                 self.head.focus_set()
         self.draw()
+        if not self.busy and self.install_intent:
+            intent, self.install_intent = self.install_intent, None
+            if _intent_matches(intent, self.config):
+                finished = self.record.get("status") == "verified" or self.code not in (None, 0, 3010)
+                if self.task and finished and _read(self.task_path).get("id") == self.task.get("id"):
+                    self.task_path.unlink(missing_ok=True)
+                    self.task, self.record, self.code, self.result_at = {}, {}, None, None
+                if not self.task:
+                    self.deferred_click = None
+                    self.submit("confirm_install", intent=intent)
         if self.deferred_click and not self.busy:
             previous, self.deferred_click = self.deferred_click, None
             if previous == self.view:
@@ -679,7 +756,7 @@ class Assistant:
             phase = ""
         if self.task and self.record and not self.online and self.code is None:
             phase = "installing"
-        stage = 0
+        stage = 0 if view in ("downloading", "download_error") or phase == "downloading" else None
         downloaded_ok = bool(status.get("package_ready")) or phase in ("waiting", "checkpoint", "backup", "installing", "restarting") or bool(self.record)
         if view in ("ready", "precheck", "blocked", "unknown") or phase in ("preflight", "waiting", "backup", "checkpoint"):
             stage = 1
@@ -697,11 +774,14 @@ class Assistant:
             self.copy.configure(font=(family, 10), tabs=("98p",))
             self.copy.tag_configure("value", font=(family, 10, "bold"), lmargin2="98p")
             self.meta.configure(font=(family, 9))
-            for item in (self.later, self.more, self.caption, self.language_button):
+            for item in (self.later, self.more, self.caption):
                 item.configure(font=(family, 9))
             self.primary.configure(font=(family, 10, "bold"))
+        for code, control in self.language_buttons.items():
+            selected = code == ("en" if self.lang == "en" else "zh-CN")
+            control.configure(bg="#214fd2" if selected else "#ffffff", fg="white" if selected else "#415b7b",
+                              activebackground="#e2e9f3", activeforeground="#214577", font=(family, 9))
         self.caption.configure(text=t("软件更新", "Software update"))
-        self.language_button.configure(text=t("English", "简体中文"))
         self.win.title(t("览库 · 软件更新", "LAN-COVE · Software update"))
 
         verified = view == "verified"
@@ -709,7 +789,9 @@ class Assistant:
             current = self.record["to"]
         live_label = t("当前版本", "Current version") if self.online or verified else t("上次确认", "Last confirmed")
         meta = live_label + "   " + (current or "—")
-        if target and target != current:
+        # A development build can be ahead of the published channel.
+        # Only show a version transition when the update UI has a target.
+        if target and target != current and view not in ("checking", "idle", "current", "error"):
             meta += "    →    " + target
         rows = []
         def fact(label, value):
@@ -718,8 +800,6 @@ class Assistant:
         original = t("原资料库", "Original library") if self.task else t("当前资料库", "Current library")
         facts = {
             "idle": t("检查 Windows 安装版的正式更新。", "Check for a stable release for this Windows installation."),
-            "checking": t("正在查询正式发布渠道。", "Checking the stable release channel."),
-            "current": t("已与正式发布渠道核对。", "This installation matches the stable release."),
             "manual": t("此运行方式支持查询版本。请通过管理此安装的方式更新。",
                         "This installation can check releases. Update it through the method used to install it."),
             "precheck": t("正在检查哪些程序使用这份安装文件。", "Checking which processes use this installation."),
@@ -802,10 +882,11 @@ class Assistant:
             if total:
                 size += f"  /  {total / 1048576:.1f} MiB  ({min(count * 100 // total, 100)}%)"
             fact(t("已下载", "Downloaded"), size)
-        fact(original, name or path)
+        if self.task or (stage is not None and view not in ("downloading", "download_error")):
+            fact(original, name or path)
         if view in ("partial", "verified", "verifying", "unconfirmed") and path and path != name:
             fact(t("原库位置", "Original folder"), path)
-        if view in ("download", "ready", "progress", "verifying", "verified") and self.online and same_instance:
+        if view in ("ready", "progress", "verifying", "verified") and self.online and same_instance:
             fact(t("本机访问", "Local address"), self.config.get("url"))
         if view in ("blocked", "ready", "unknown"):
             managed = set()
@@ -829,10 +910,12 @@ class Assistant:
                 details.append(f"{owner.get('name', '')}  ·  PID {owner.get('pid', '')}")
             if self.preflight.get("code"):
                 details.append(self.t("系统代码 ", "System code ") + str(self.preflight["code"]))
-        if target and self.status.get("notes"):
+        if target and self.status.get("notes") and view not in ("idle", "checking"):
             details.append(self.status["notes"])
         if self.task:
             details.append(self.t("本次操作编号  ", "Update ID  ") + self.task["id"])
+        if view == "download" and target:
+            button = t("下载 ", "Download ") + target
         if self.error:
             details.append(self.error)
         total = self.status.get("total_bytes") or 0
@@ -858,6 +941,17 @@ class Assistant:
             return
         changed = self.view != view
         self.key, self.view = key, view
+        if stage is None:
+            self.track_frame.grid_remove()
+            self.track_rule.grid_remove()
+        else:
+            self.track_frame.grid()
+            self.track_rule.grid()
+        expanded = stage is not None or self.detail_open or view in ("failed", "partial", "unconfirmed")
+        if self.expanded != expanded:
+            self.expanded = expanded
+            self.win.minsize(465, 355 if expanded else 220)
+            self.win.geometry("700x488" if expanded else "520x250")
         step_names = (t("下载", "Download"), t("安装前检查", "Preflight"),
                       t("安装", "Install"), t("打开原库", "Reopen library"))
         for i, ((segment, label), label_text) in enumerate(zip(self.track, step_names)):
@@ -871,8 +965,16 @@ class Assistant:
         elif view in ("ready", "verified", "current"):
             mark, ink, paper = "✓", "#226754", "#e5f3ec"
         else:
-            mark, ink, paper = "↓", "#214fd2", "#edf2ff"
+            mark, ink, paper = ("↓" if stage == 0 else "i"), "#214fd2", "#edf2ff"
         self.symbol.configure(text=mark, fg=ink, bg=paper)
+        if stage is None and view in ("checking", "idle"):
+            self.symbol.pack_forget()
+        elif not self.symbol.winfo_manager():
+            self.symbol.pack(side="left", before=self.meta, padx=(0, 8))
+        if explanation or rows or (self.detail_open and details):
+            self.reading.grid()
+        else:
+            self.reading.grid_remove()
         self.head.configure(text=title)
         self.meta.configure(text=meta)
         scroll_position = self.copy.yview()[0]
@@ -933,11 +1035,14 @@ def run_assistant(args):
     path = Path(args.session).resolve()
     if path.name != "session.json" or not _read(path):
         raise ValueError("Invalid update assistant session")
+    launch_request = os.environ.pop(LAUNCH_REQUEST, None)
     with _single_instance(path.parent) as available:
         if not available:
-            atomic_json(path.with_name("show.json"), {"id": uuid.uuid4().hex})
+            # The desktop has already written its request for the running helper.
+            if not launch_request:
+                _publish_show(path, _read(path))
             return 0
         win = tk.Tk()
-        Assistant(win, path)
+        Assistant(win, path, launch_request=launch_request)
         win.mainloop()
     return 0

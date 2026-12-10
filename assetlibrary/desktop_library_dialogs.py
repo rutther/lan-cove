@@ -1,7 +1,7 @@
 """Native, cancellable library tasks used from the desktop workspace."""
 
 from pathlib import Path, PureWindowsPath
-from tkinter import StringVar, Toplevel, filedialog, ttk
+from tkinter import Canvas, StringVar, Toplevel, filedialog, ttk
 
 
 def _window(parent, title):
@@ -45,91 +45,170 @@ def _window(parent, title):
     return win, body, footer, present
 
 
-def choose_library(parent, tr, records, current, initial, activate):
-    win, body, footer, present = _window(parent, tr("切换资料库"))
-    ttk.Label(body, text=tr("本机资料库"), style="PanelTitle.TLabel").grid(
-        row=0, column=0, sticky="w"
-    )
-    table = ttk.Treeview(
-        body,
-        columns=("name", "path"),
-        show="headings",
-        height=min(6, max(2, len(records))),
-        selectmode="browse",
-    )
-    table.heading("name", text=tr("资料库名称"))
-    table.heading("path", text=tr("存放目录"))
-    table.column("name", width=115, minwidth=65)
-    table.column("path", width=225, minwidth=120)
-    table.grid(row=1, column=0, sticky="ew", pady=8)
-    items = list(records)
+def absent_drive(root):
+    """Check the Windows mounted drive mask without touching the drive or waiting on UNC paths."""
+    from os import name as os_name
 
-    def redraw():
-        for key in table.get_children():
-            table.delete(key)
-        for index, row in enumerate(items):
-            table.insert("", "end", iid=str(index), values=(row["name"], row["root"]))
+    if os_name != "nt" or not root:
+        return False
+    drive = PureWindowsPath(root).drive.upper()
+    if len(drive) != 2 or not "A" <= drive[0] <= "Z" or drive[1] != ":":
+        return False
+    from ctypes import windll
 
-    redraw()
+    mask = windll.kernel32.GetLogicalDrives()
+    return bool(mask and not mask & (1 << (ord(drive[0]) - ord("A"))))
 
-    def select_dir():
-        selected = filedialog.askdirectory(
-            title=tr("选择已有资料库（含 library.sqlite3）"), mustexist=True, parent=win
+
+def library_title(record):
+    """Display recorded project context, or distinguish a generic folder by its parent."""
+    name = record.get("name") or record.get("library_id") or "—"
+    project = record.get("project_name") or record.get("project")
+    if not project and record.get("root"):
+        path = Path(record["root"])
+        project = path.parent.name
+    return f"{project} / {name}" if project and project != name else name
+
+
+class LibraryList(ttk.Frame):
+    """A keyboard-accessible list whose scroll area is independent of the settings shell."""
+
+    def __init__(self, parent, icon, open_record, tr):
+        super().__init__(parent)
+        self.icon = icon
+        self.open_record = open_record
+        self.tr = tr
+        self.buttons = []
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(0, weight=1)
+        self.canvas = Canvas(
+            self,
+            height=100,
+            width=1,
+            highlightthickness=0,
+            background="white",
+            takefocus=False,
         )
-        if not selected:
-            return
-        path = Path(selected).resolve()
-        index = next((i for i, r in enumerate(items) if Path(r["root"]) == path), None)
-        if index is None:
-            items.append({"name": path.name, "root": str(path)})
-            index = len(items) - 1
-            redraw()
-        table.selection_set(str(index))
-        table.see(str(index))
-        sync()
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.scrollbar = ttk.Scrollbar(
+            self, orient="vertical", command=self.canvas.yview, takefocus=False
+        )
+        self.scrollbar.grid(row=0, column=1, sticky="ns")
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.rows = ttk.Frame(self.canvas)
+        self.window = self.canvas.create_window(0, 0, anchor="nw", window=self.rows)
+        self.rows.columnconfigure(0, weight=1)
+        self.rows.bind(
+            "<Configure>",
+            lambda _: self.canvas.configure(scrollregion=self.canvas.bbox("all")),
+        )
+        self.canvas.bind(
+            "<Configure>",
+            lambda e: self.canvas.itemconfigure(self.window, width=e.width),
+        )
+        self.winfo_toplevel().bind("<MouseWheel>", self._wheel, add=True)
 
-    browse = ttk.Button(body, text=tr("选择其他目录…"), command=select_dir)
-    browse.grid(row=2, column=0, sticky="w")
-    selected_text = StringVar()
-    ttk.Label(
-        body, textvariable=selected_text, wraplength=395, style="Muted.TLabel"
-    ).grid(row=3, column=0, sticky="w", pady=(8, 0))
+    def _wheel(self, event):
+        target = self.winfo_containing(event.x_root, event.y_root)
+        while target is not None:
+            if target is self:
+                direction = -1 if event.delta > 0 else 1
+                self.canvas.yview_scroll(
+                    direction * max(1, abs(event.delta) // 120), "units"
+                )
+                return "break"
+            target = getattr(target, "master", None)
 
-    def finish():
-        if not table.selection():
-            return
-        row = items[int(table.selection()[0])]
-        win.destroy()
-        activate(row["root"], row)
+    def _reveal(self, row):
+        self.update_idletasks()
+        height = self.rows.winfo_height()
+        visible = self.canvas.winfo_height()
+        offset = self.canvas.canvasy(0)
+        top = row.winfo_y()
+        bottom = top + row.winfo_height()
+        if top < offset:
+            self.canvas.yview_moveto(top / max(1, height))
+        elif bottom > offset + visible:
+            self.canvas.yview_moveto((bottom - visible) / max(1, height))
 
-    confirm = ttk.Button(
-        footer, text=tr("切换到此库"), command=finish, style="Primary.TButton"
-    )
-    confirm.pack(side="right")
-    ttk.Button(footer, text=tr("取消"), command=win.destroy).pack(side="right", padx=7)
+    def render(self, records):
+        for child in self.rows.winfo_children():
+            child.destroy()
+        self.buttons.clear()
+        if not records:
+            ttk.Label(
+                self.rows, text=self.tr("暂无其他资料库"), style="Muted.TLabel"
+            ).grid(sticky="w", pady=12)
+        for i, record in enumerate(records):
+            row = ttk.Frame(self.rows, padding=(4, 4))
+            row.grid(row=i * 2, column=0, sticky="ew")
+            row.columnconfigure(0, weight=1)
+            missing = not record.get("root")
+            name = ttk.Label(
+                row,
+                text=library_title(record),
+                style="ListName.TLabel",
+                image=self.icon,
+                compound="left",
+                width=1,
+                anchor="w",
+            )
+            name.grid(row=0, column=0, sticky="ew")
+            location_text = record.get("root") or self.tr("待定位")
+            if absent_drive(record.get("root")):
+                location_text = self.tr("磁盘未连接") + " · " + location_text
+            location = ttk.Label(
+                row, text=location_text, style="Quiet.TLabel", anchor="w", width=1
+            )
+            location.grid(row=1, column=0, sticky="ew", padx=(18, 0))
+            for text in (location, name):
+                text.bind(
+                    "<Configure>",
+                    lambda e, w=text: w.configure(wraplength=max(90, e.width - 20)),
+                )
+            button = ttk.Button(
+                row,
+                text=self.tr("定位…" if missing else "打开"),
+                style="Row.TButton",
+                command=lambda r=record: self.open_record(r),
+            )
+            button.grid(row=0, column=1, rowspan=2, sticky="e", padx=(9, 6))
+            button.bind("<FocusIn>", lambda _e, r=row: self._reveal(r))
+            button.bind("<Return>", lambda _e, b=button: b.invoke())
+            for key, target in (
+                ("Down", i + 1),
+                ("Up", i - 1),
+                ("Home", 0),
+                ("End", len(records) - 1),
+            ):
+                button.bind("<" + key + ">", lambda _e, n=target: self._focus_row(n))
+            for label in (name, location):
+                label.bind("<Button-1>", lambda _e, b=button: b.invoke())
+            ttk.Frame(self.rows, style="ListRule.TFrame", height=1).grid(
+                row=i * 2 + 1, column=0, sticky="ew"
+            )
+            self.buttons.append(button)
+        self.canvas.yview_moveto(0)
 
-    def sync(*_):
-        selected = table.selection()
-        path = Path(items[int(selected[0])]["root"]) if selected else None
-        selected_text.set(str(path) if path else "")
-        confirm.state(["!disabled"] if path and path != current else ["disabled"])
+    def _focus_row(self, index):
+        self.buttons[min(max(0, index), len(self.buttons) - 1)].focus_set()
+        return "break"
 
-    table.bind("<<TreeviewSelect>>", sync)
-    table.bind("<Return>", lambda _: confirm.invoke())
-    default = next(
-        (
-            i
-            for i, r in enumerate(items)
-            if Path(r["root"]) == (Path(initial["root"]) if initial else current)
-        ),
-        None,
-    )
-    if default is not None:
-        table.selection_set(str(default))
-        table.focus(str(default))
-        table.see(str(default))
-    sync()
-    present(table if items else browse)
+
+def library_paths(name, parent, archive=None):
+    if (not isinstance(name, str) or not name or name in (".", "..") or name != name.strip(" .")
+            or any(c in '<>:"/\\|?*' or ord(c) < 32 for c in name) or PureWindowsPath(name).is_reserved()):
+        raise ValueError("请使用有效的文件夹名称。")
+    directory = Path(parent)
+    if not directory.is_absolute() or not directory.is_dir():
+        raise ValueError("请选择已存在的存放目录。")
+    dest = directory / name
+    if dest.exists():
+        raise ValueError("同名文件或目录已存在，请换一个名称。")
+    source = Path(archive) if archive is not None else None
+    if source is not None and (not source.is_absolute() or not source.is_file() or source.suffix.lower() != ".zip"):
+        raise ValueError("请选择由资产组工作台导出的完整 ZIP 备份。")
+    return source, dest
 
 
 def library_form(parent, tr, restoring, default_parent, confirm):
@@ -191,28 +270,10 @@ def library_form(parent, tr, restoring, default_parent, confirm):
     )
 
     def submit():
-        label = name.get()
-        if (
-            not label
-            or label in (".", "..")
-            or label != label.strip(" .")
-            or any(c in '<>:"/\\|?*' or ord(c) < 32 for c in label)
-            or PureWindowsPath(label).is_reserved()
-        ):
-            error.set(tr("请使用有效的文件夹名称。"))
-            name_entry.focus_set()
-            return
-        directory = Path(folder.get())
-        if not directory.is_absolute() or not directory.is_dir():
-            error.set(tr("请选择已存在的存放目录。"))
-            return
-        dest = directory / label
-        if dest.exists():
-            error.set(tr("同名文件或目录已存在，请换一个名称。"))
-            return
-        source = Path(archive.get()) if restoring else None
-        if restoring and (not source.is_file() or source.suffix.lower() != ".zip"):
-            error.set(tr("请选择由资产组工作台导出的完整 ZIP 备份。"))
+        try:
+            source, dest = library_paths(name.get(), folder.get(), archive.get() if restoring else None)
+        except (ValueError, OSError) as exc:
+            error.set(tr(str(exc)))
             return
         win.destroy()
         confirm(restoring, source, dest)

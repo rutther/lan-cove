@@ -45,14 +45,14 @@ def mounted(row):
     root=Path(row["location"])
     try:
         same=(root/MARKER).read_text("ascii")==row["id"]
-    except OSError:
+    except (OSError, UnicodeError):
         same=False
     if not same:
         raise ProductionError("ROOT_OFFLINE","存储位置离线或身份不符，请重连原目录。",503)
     return root
 
 
-def add_root(lib,db,data):
+def add_root(lib,db,data, *, activate=True):
     purpose=choice(data,"purpose",("managed","external","cache","backup","workspace"))
     raw=field(data,"path",1600,required=True)
     if not Path(raw).is_absolute():
@@ -69,13 +69,64 @@ def add_root(lib,db,data):
     rid=ident()
     with (root/MARKER).open("x",encoding="ascii") as f:
         f.write(rid)
-    db.execute("UPDATE storage_roots SET enabled=0 WHERE purpose=? AND ?!='external'",(purpose,purpose))
-    db.execute("INSERT INTO storage_roots VALUES(?,?,?,?,1,?)",(rid,purpose,data.get("name") or root.name,str(root),now()))
+    if activate:
+        db.execute("UPDATE storage_roots SET enabled=0 WHERE purpose=? AND ?!='external'",(purpose,purpose))
+    db.execute("INSERT INTO storage_roots VALUES(?,?,?,?,?,?)",
+               (rid,purpose,data.get("name") or root.name,str(root),int(activate or purpose=="external"),now()))
     return lookup(db,"storage_roots",rid)
+
+
+def free_bytes(path):
+    try:
+        return shutil.disk_usage(path).free
+    except OSError:
+        return None
+
+
+def locations(db):
+    items = []
+    for source in db.execute("SELECT * FROM storage_roots ORDER BY created, id"):
+        item = dict(source)
+        try:
+            origin = mounted(source)
+        except Problem:
+            item.update(online=False, free=None)
+        else:
+            item.update(online=True, free=free_bytes(origin))
+        items.append(item)
+    return items
 
 
 def selected(db,purpose):
     return db.execute("SELECT * FROM storage_roots WHERE purpose=? AND enabled=1 ORDER BY created DESC LIMIT 1",(purpose,)).fetchone()
+
+
+def write_location(lib, db):
+    row = selected(db, "managed")
+    if row is None:
+        return {"root_id": None, "path": str(lib.blobs), "online": lib.blobs.is_dir()}
+    path = Path(row["location"]) / "objects" if row["location"] else None
+    try:
+        mounted(row)
+    except ProductionError:
+        online = False
+    else:
+        online = True
+    return {"root_id": row["id"], "path": str(path) if path else None, "online": online}
+
+
+def select_write_location(lib, db, root_id):
+    """Change the destination for new writes. Existing files retain their paths."""
+    if root_id is not None:
+        if not isinstance(root_id, str) or not root_id:
+            raise Problem("请选择已登记的文件存储位置。", 422)
+        row = lookup(db, "storage_roots", root_id)
+        if row["purpose"] != "managed":
+            raise Problem("只有保存库文件的位置可以设为默认写入。", 422)
+        mounted(row)
+    db.execute("UPDATE storage_roots SET enabled=CASE WHEN id=? THEN 1 ELSE 0 END WHERE purpose='managed'",
+               (root_id,))
+    return write_location(lib, db)
 
 
 def write_folder(lib,db,rid=None):

@@ -1,4 +1,4 @@
-"""Exercise published Windows installations against an unpublished 1.8.4 Setup.
+"""Exercise published Windows installations against an unpublished 1.8.5 Setup.
 
 Run in a fresh disposable Windows guest. --verify-only never launches an installer.
 """
@@ -20,11 +20,13 @@ import uuid
 import winreg
 import zipfile
 from contextlib import closing
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 
-TARGET = "1.8.4"
+TARGET = "1.8.5"
 RELEASES = {
+    "1.8.4": ("f1ff8bcec41c9a29b782fb824daf03cff25e969ad78805e286bd7c7ad1a64bb2",
+              "4e3c2df07e47efaacd32d9e8b074a93000efff956936ee5a360ba8b22b5d32d6"),
     "1.8.1": ("9342fea69c2de653743a6dc9a5fe2f7d38cd2325993a7156802ba847c1431fda",
               "9ebcf1d4c002a5d44784d5789e3619fe3815616c22c57d416b26c27d66143444"),
     "1.8.3": ("912f4c9bdc8782694dde79126397026cfabe4a312b0b2f1f022a6b00e066136b",
@@ -32,6 +34,7 @@ RELEASES = {
 }
 REG = r"Software\AssetTeam\Installer"
 SERVER_BUNDLES = {
+    "1.8.4": "8dda354d3ed7dc0b49e5b50c6122daad180d5e6e68c00b1e9943ca706db5e40b",
     "1.8.1": "4bb59e44bdf7514d6b0ebad8d5417c98f13b7f3767edbd22ed4987375fc88383",
     "1.8.3": "ff80b9f0ab0e012bb22c6ca976a36f6b14fe902180e663d9fc8bd4903dc59648",
 }
@@ -149,11 +152,71 @@ def inventory(root):
         rows = list(db.execute("SELECT version,ordinal,digest,size FROM files ORDER BY version,ordinal"))
         keys = {t: [r[0] for r in db.execute("SELECT id FROM " + t + " ORDER BY id")]
                 for t in ("folders", "assets", "versions", "works", "work_versions")}
+        locations = list(db.execute("SELECT id,purpose,location,enabled FROM storage_roots ORDER BY id"))
     require(rows and keys["assets"], "No test assets")
+    managed = [root / "objects"]
+    originals = {}
+    for location_id, purpose, path, _ in locations:
+        folder = Path(path)
+        marker = folder / ".asset-team-storage-id"
+        require(marker.read_text(encoding="ascii") == location_id, "Registered storage identity changed")
+        if purpose == "managed":
+            managed.append(folder / "objects")
+        if purpose == "external":
+            for file in folder.iterdir():
+                if file.is_file() and file != marker:
+                    originals[str(file)] = sha(file)
+    placements = {}
     for _, _, digest, size in rows:
-        obj = root / "objects" / digest[:2] / digest
+        matches = [folder / digest[:2] / digest for folder in managed if (folder / digest[:2] / digest).is_file()]
+        require(len(matches) == 1, "Wrong number of copies for asset " + digest)
+        obj = matches[0]
         require(obj.stat().st_size == size and sha(obj) == digest, "Invalid original asset " + digest)
-    return {"identity": list(identity), "files": rows, "ids": keys}
+        placements[digest] = str(obj)
+    return {"identity": list(identity), "files": rows, "ids": keys, "locations": locations,
+            "placements": placements, "originals": originals}
+
+
+def register_storage_fixture(port, root, original):
+    """Use the installed server to register two managed roots and an external folder."""
+    paths = []
+    for name, purpose in (("Archive objects", "managed"), ("New uploads", "managed"), ("External originals", "external")):
+        folder = root.parent / name
+        folder.mkdir()
+        if purpose == "external":
+            (folder / "supplier-specs.txt").write_bytes(b"External original remains in this folder.")
+        body = json.dumps({"path": str(folder), "purpose": purpose}).encode()
+        request = Request(f"http://127.0.0.1:{port}/api/v2/roots", data=body,
+                          headers={"Content-Type": "application/json", "X-Library-Request": "1"})
+        with urlopen(request, timeout=15) as response:
+            require(response.status == 201, "Installed version did not register " + name)
+        if purpose == "managed":
+            paths.append(folder / "objects")
+    digests = list(dict.fromkeys(row[2] for row in original["files"]))
+    require(len(digests) >= len(paths), "The fixture requires at least two different stored files")
+    for digest, folder in zip(digests, paths):
+        destination = folder / digest[:2] / digest
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        (root / "objects" / digest[:2] / digest).rename(destination)
+    recorded = inventory(root)
+    require(len(recorded["locations"]) == 3 and len(recorded["originals"]) == 1,
+            "The multiple-location fixture was not established")
+    return recorded
+
+
+def verify_retained_storage(port, saved):
+    active, = (row for row in saved["locations"] if row[1] == "managed" and row[3] == 1)
+    with urlopen(f"http://127.0.0.1:{port}/api/v2/storage/write-location", timeout=10) as response:
+        write = json.load(response)
+    require(write == {"root_id": active[0], "path": str(Path(active[2]) / "objects"), "online": True},
+            "The running server did not restore the original default write location")
+    for version, ordinal, digest, size in saved["files"]:
+        with urlopen(f"http://127.0.0.1:{port}/api/v1/versions/{version}/files/{ordinal}", timeout=10) as response:
+            content = response.read()
+        require(len(content) == size and hashlib.sha256(content).hexdigest() == digest,
+                "The running server did not stream the original bytes for " + digest)
+    return {"registered_locations": len(saved["locations"]), "readable_versions": len(saved["files"]),
+            "write_location_verified": True, "external_originals_verified": len(saved["originals"])}
 
 
 def stop_fixture(port, root, version, exe):
@@ -231,7 +294,7 @@ def interact(process, external, action):
     raise TimeoutError("Native setup did not report lock or complete within 120 seconds")
 
 
-def handoff(candidate, digest, old, root, exe, port, desktop):
+def handoff(candidate, digest, old, root, exe, port, desktop, *, primary_stopped=False):
     """Execute the official old wheel's install worker, delivering a local candidate instead of querying public latest."""
     import assetlibrary
     from assetlibrary import updates
@@ -254,7 +317,8 @@ def handoff(candidate, digest, old, root, exe, port, desktop):
             launched.append(process)
             return process
     def finish():
-        stop_fixture(port, root, old, exe)
+        if not primary_stopped:
+            stop_fixture(port, root, old, exe)
         stopped.set()
     worker.finish = finish
     updates.subprocess = Monitor
@@ -331,6 +395,7 @@ def run(args, evidence):
     desktop = args.primary == "desktop"
     start(primary, mainport, desktop)
     start(other, otherport)
+    before = register_storage_fixture(mainport, primary, before)
     old_hash = sha(exe)
     evidence["primary"] = {"root": str(primary), "port": mainport, "identity": before["identity"], "mode": args.primary}
     evidence["external"] = {"root": str(other), "port": otherport, "identity": external_before["identity"]}
@@ -338,23 +403,56 @@ def run(args, evidence):
         stop_fixture(otherport, other, old, exe)
     def start_update():
         return handoff(args.candidate, evidence["candidate_sha256"], old, primary, exe, mainport, desktop)
-    setup, receipt = start_update()
-    code, cancel = interact(setup, release_external, "cancel")
-    require(code in (32, 33), f"Unexpected lock exit {code}")
-    require(registration() == (INSTALL, old) and sha(exe) == old_hash and product_state(old) == 5, "Blocked update modified old install")
-    ready(mainport, primary, old)
-    ready(otherport, other, old)
-    record = json.loads(receipt.read_text(encoding="utf8"))
-    require(record.get("status") != "verified", "Blocked install is marked verified")
-    evidence["cancel_while_locked"] = {**cancel, "exit": code, "old_exe_sha256": old_hash, "both_old_services": True}
-    setup, receipt = start_update()
-    code, retry = interact(setup, release_external, "retry")
-    if retry["button"] == "silent exit":
-        require(code in (32, 33), f"Unexpected silent recheck exit {code}")
+    if old == "1.8.4":
+        # Test the published preflight inside the real primary process; its own
+        # one-file parent/child PIDs must be distinguished from the other service.
+        def live_check():
+            base = f"http://127.0.0.1:{mainport}"
+            request = Request(base + "/api/updates", data=b'{"action":"preflight"}',
+                              headers={"Origin": base, "Content-Type": "application/json",
+                                       "X-Library-Request": "1", "X-Library-Instance": before["identity"][1]})
+            with urlopen(request, timeout=20) as response:
+                return json.load(response)["preflight"]
+        blocked = live_check()
+        require(blocked["state"] == "blocked" and any(not o["managed"] for o in blocked["owners"]),
+                "Published 1.8.4 failed to detect the separate running old library")
         ready(mainport, primary, old)
         release_external()
-        setup, receipt = start_update()
+        deadline = time.monotonic() + 25
+        while live_check()["state"] != "ready":
+            require(time.monotonic() < deadline, "Published 1.8.4 could not release its preflight block")
+            time.sleep(.3)
+        # The isolated copy of the official worker is outside the old server PID.
+        # Retire that controlled process so the real second preflight sees a free EXE.
+        stop_fixture(mainport, primary, old, exe)
+        from assetlibrary.update_preflight import inspect_update
+        deadline = time.monotonic() + 15
+        while inspect_update(exe)["state"] != "ready":
+            require(time.monotonic() < deadline, "Published old EXE remained locked after fixture shutdown")
+            time.sleep(.2)
+        evidence["published_preflight"] = {"blocked": blocked, "after_release": "ready"}
+        setup, receipt = handoff(args.candidate, evidence["candidate_sha256"], old,
+                                 primary, exe, mainport, desktop, primary_stopped=True)
         code = setup.wait(timeout=180)
+        retry = {"button": "published 1.8.4 preflight recheck"}
+    else:
+        setup, receipt = start_update()
+        code, cancel = interact(setup, release_external, "cancel")
+        require(code in (32, 33), f"Unexpected lock exit {code}")
+        require(registration() == (INSTALL, old) and sha(exe) == old_hash and product_state(old) == 5, "Blocked update modified old install")
+        ready(mainport, primary, old)
+        ready(otherport, other, old)
+        record = json.loads(receipt.read_text(encoding="utf8"))
+        require(record.get("status") != "verified", "Blocked install is marked verified")
+        evidence["cancel_while_locked"] = {**cancel, "exit": code, "old_exe_sha256": old_hash, "both_old_services": True}
+        setup, receipt = start_update()
+        code, retry = interact(setup, release_external, "retry")
+        if retry["button"] == "silent exit":
+            require(code in (32, 33), f"Unexpected silent recheck exit {code}")
+            ready(mainport, primary, old)
+            release_external()
+            setup, receipt = start_update()
+            code = setup.wait(timeout=180)
     require(code == 0, f"Candidate install exit {code}")
     require(registration() == (INSTALL, TARGET) and product_state(TARGET) == 5 and product_state(old) == -1,
             "MSI upgrade registration incorrect")
@@ -367,6 +465,7 @@ def run(args, evidence):
     require(record.get("status") == "verified" and record.get("to") == TARGET and record.get("from") == old,
             "Old-version handoff receipt did not verify")
     require(inventory(primary) == before and inventory(other) == external_before, "Library or file changed during upgrade")
+    evidence["retained_storage"] = verify_retained_storage(mainport, before)
     require(sha(Path(record["checkpoint"]) / "AssetTeam.exe") == old_hash, "Incorrect retained previous runtime")
     evidence["retry_and_restore"] = {**retry, "exit": code, "live_version": TARGET, "msi_product_state": product_state(TARGET),
         "old_msi_product_state": product_state(old), "receipt_status": record["status"], "file_rows": len(before["files"]),

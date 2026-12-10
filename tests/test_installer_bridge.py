@@ -66,7 +66,7 @@ SectionEnd
         self.assertIn('$SYSDIR\\msiexec.exe', source)
         source = source.replace('$SYSDIR\\msiexec.exe', '$INSTDIR\\AssetTeam.exe')
         (self.folder / "fixture.msi").write_bytes(b"not an installer")
-        self.compile("test.nsi", source, "/DVERSION=1.8.4", "/DSETUP=bridge.exe", "/DMSI=fixture.msi")
+        self.compile("test.nsi", source, "/DVERSION=1.8.5", "/DSETUP=bridge.exe", "/DMSI=fixture.msi")
 
     def compile(self, filename, source, *defines):
         (self.folder / filename).write_text(source, encoding="utf8")
@@ -141,9 +141,9 @@ SectionEnd
         from assetlibrary.update_preflight import inspect_update
 
         archives = [ROOT / "dist" / version / f"asset-team-{version}-windows-x64.zip"
-                    for version in ("1.8.1", "1.8.3")]
+                    for version in ("1.8.1", "1.8.3", "1.8.4")]
         if any(not archive.is_file() for archive in archives):
-            self.skipTest("Both local historical release archives are required")
+            self.skipTest("Local historical release archives are required")
 
         def free_port():
             with socket.socket() as connection:

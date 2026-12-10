@@ -1,11 +1,11 @@
 name: Registered Windows upgrade
 on:
   push:
-    branches: ['release/1.8.4-workbench']
+    branches: ['release/1.8.5-delivery']
   workflow_dispatch:
     inputs:
       candidate_run:
-        description: 'Optional run in this repository containing the "windows-1.8.4-setup" Actions artifact'
+        description: 'Optional run in this repository containing the "windows-1.8.5-setup" Actions artifact'
         required: false
         type: string
       candidate_sha256:
@@ -51,7 +51,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: ${{ inputs.candidate_run }}
-          name: windows-1.8.4-setup
+          name: windows-1.8.5-setup
           path: candidate
       - name: Identify the exact executable
         id: digest
@@ -60,14 +60,16 @@ jobs:
           EXPECTED: ${{ inputs.candidate_sha256 }}
         shell: pwsh
         run: |
-          $value = (Get-FileHash -Algorithm SHA256 -LiteralPath candidate/LanCove-1.8.4-Windows-x64-Setup.exe).Hash.ToLowerInvariant()
+          $value = (Get-FileHash -Algorithm SHA256 -LiteralPath candidate/LanCove-1.8.5-Windows-x64-Setup.exe).Hash.ToLowerInvariant()
           if ($env:SOURCE_RUN -and $env:EXPECTED -notmatch '^[a-fA-F0-9]{64}$') { throw 'Supply candidate_sha256' }
           if ($env:EXPECTED -and $value -ne $env:EXPECTED) { throw 'Candidate hash mismatch' }
           "sha256=$value" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-1.8.4-setup
-          path: candidate/LanCove-1.8.4-Windows-x64-Setup.exe
+          name: windows-1.8.5-setup
+          path: |
+            candidate/LanCove-1.8.5-Windows-x64-Setup.exe
+            candidate/asset_team-1.8.5-py3-none-any.whl
           if-no-files-found: error
           retention-days: 7
 
@@ -78,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: inputs.candidate_run == ''
         with:
-          name: windows-1.8.4-distribution
+          name: windows-1.8.5-distribution
           path: candidate/*
           if-no-files-found: error
           retention-days: 7
@@ -90,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        old: ['1.8.1', '1.8.3']
+        old: ['1.8.1', '1.8.3', '1.8.4']
         primary: [desktop, serve]
     steps:
       - uses: actions/checkout@v4
@@ -99,7 +101,7 @@ jobs:
           python-version: '3.11'
       - uses: actions/download-artifact@v4
         with:
-          name: windows-1.8.4-setup
+          name: windows-1.8.5-setup
           path: candidate
       - name: Install test dependencies and run real per-user MSI upgrade
         shell: pwsh
@@ -114,7 +116,7 @@ jobs:
           $bundle = "lancove-$env:OLD-linux.tar.gz"
           Invoke-WebRequest "$base/$setup" -OutFile $setup
           Invoke-WebRequest "$base/$bundle" -OutFile $bundle
-          $arguments = @('--old', $env:OLD, '--old-setup', $setup, '--old-bundle', $bundle, '--candidate', 'candidate/LanCove-1.8.4-Windows-x64-Setup.exe', '--sha256', $env:CANDIDATE_DIGEST)
+          $arguments = @('--old', $env:OLD, '--old-setup', $setup, '--old-bundle', $bundle, '--candidate', 'candidate/LanCove-1.8.5-Windows-x64-Setup.exe', '--sha256', $env:CANDIDATE_DIGEST)
           python -I tools/qa_registered_upgrade.py --verify-only @arguments
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m pip install --only-binary=:all: "pywin32==312" psutil
@@ -128,7 +130,11 @@ jobs:
           if-no-files-found: warn
 
   uninstall-reinstall:
-    name: Uninstall 1.8.1, reinstall 1.8.4 and reopen the library
+    name: Reinstall ${{ matrix.old }} to 1.8.5 and verify retained libraries
+    strategy:
+      fail-fast: false
+      matrix:
+        old: ['1.8.1', '1.8.4', '1.8.5']
     needs: candidate
     runs-on: windows-2022
     timeout-minutes: 15
@@ -140,22 +146,26 @@ jobs:
           architecture: x64
       - uses: actions/download-artifact@v4
         with:
-          name: windows-1.8.4-setup
+          name: windows-1.8.5-setup
           path: candidate
       - name: Exercise the installed uninstaller and the same candidate Setup
         shell: pwsh
         env:
           CANDIDATE_DIGEST: ${{ needs.candidate.outputs.sha256 }}
+          OLD: ${{ matrix.old }}
         run: |
-          $old = 'LanCove-1.8.1-Windows-x64-Setup.exe'
-          Invoke-WebRequest "https://github.com/rutther/lan-cove/releases/download/v1.8.1/$old" -OutFile $old
-          python -m pip install --only-binary=:all: psutil
+          $old = 'candidate/LanCove-1.8.5-Windows-x64-Setup.exe'
+          if ($env:OLD -ne '1.8.5') {
+            $old = "LanCove-$env:OLD-Windows-x64-Setup.exe"
+            Invoke-WebRequest "https://github.com/rutther/lan-cove/releases/download/v$env:OLD/$old" -OutFile $old
+          }
+          python -m pip install --only-binary=:all: ./candidate/asset_team-1.8.5-py3-none-any.whl psutil
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -I .github/workflows/test_retained_library.py --old-setup $old --candidate candidate/LanCove-1.8.4-Windows-x64-Setup.exe --sha256 $env:CANDIDATE_DIGEST --evidence result.json
+          python -I .github/workflows/test_retained_library.py --old $env:OLD --old-setup $old --candidate candidate/LanCove-1.8.5-Windows-x64-Setup.exe --sha256 $env:CANDIDATE_DIGEST --evidence result.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: reinstall-1.8.1-to-1.8.4
+          name: reinstall-${{ matrix.old }}-to-1.8.5
           path: result.json
           if-no-files-found: warn
 
@@ -172,7 +182,7 @@ jobs:
           python-version: '3.11'
       - uses: actions/download-artifact@v4
         with:
-          name: windows-1.8.4-distribution
+          name: windows-1.8.5-distribution
           path: candidate
       - name: Verify all checksums and tie the release to the tested executable
         env:
@@ -180,7 +190,7 @@ jobs:
         run: python .github/workflows/verify_release_files.py candidate "$TESTED_SETUP_SHA256"
       - uses: actions/upload-artifact@v4
         with:
-          name: lancove-1.8.4-verified-release
+          name: lancove-1.8.5-verified-release
           path: candidate/*
           if-no-files-found: error
           retention-days: 30

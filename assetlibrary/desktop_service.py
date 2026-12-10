@@ -26,6 +26,10 @@ def read_identity(path):
             if row is None:
                 raise ValueError("资料库身份记录缺失。")
             return dict(row)
+        asset_fields = {row["name"] for row in db.execute("PRAGMA table_info(assets)")}
+        version_fields = {row["name"] for row in db.execute("PRAGMA table_info(versions)")}
+        if not {"id", "name"} <= asset_fields or not {"id", "asset", "filename", "digest", "size"} <= version_fields:
+            raise ValueError("该数据库不属于制作资产库。")
     return {"name": Path(path).name}  # Earlier formats receive their identity during migration.
 
 
@@ -39,20 +43,42 @@ def check_remembered(path, saved):
 
 def startup_library(home):
     """Resolve the same default for the desktop and an unqualified serve command."""
-    preferences = home / "desktop.json"
-    if preferences.exists():
-        record = json.loads(preferences.read_text(encoding="utf8"))
-        if not isinstance(record, dict) or not isinstance(record.get("root"), str) or not record["root"]:
+    home = Path(home)
+    entries = known_libraries.entries(home)
+    failure = ""
+    for record in entries:
+        if not record["opened"] or not record["root"]:
+            continue
+        path = Path(record["root"])
+        try:
+            check_remembered(path, record)
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            if not failure:
+                failure = f"{path} · {exc}"
+            continue
+        return path, record
+    prefs = home / "desktop.json"
+    if prefs.exists():
+        record = json.loads(prefs.read_text(encoding="utf-8-sig"))
+        if not isinstance(record, dict) or (not isinstance(record.get("root"), str) or not Path(record["root"]).is_absolute()):
             raise ValueError("启动设置缺少资料库位置，请选择已有库。")
         path = Path(record["root"])
-        check_remembered(path, record)
-        return path, record
-    if known_libraries.entries(home):
-        raise ValueError("请选择曾打开的资料库。命令行可用 --data-dir 指定其目录。")
+        match = next((row for row in entries if row["root"] and Path(row["root"]) == path), None)
+        if not match or not match["opened"]:
+            check_remembered(path, match or record)
+            return path, match or record
+    if any(row["opened"] for row in entries):
+        raise ValueError("曾打开的资料库尚未就绪，请连接原磁盘或选择已有库。" + (" " + failure if failure else ""))
     for name in ("Library", "MediaLibrary"):
-        if (home / name / "library.sqlite3").is_file():
-            return home / name, {}
-    return home / "Library", {}
+        path = home / name
+        if (path / "library.sqlite3").is_file():
+            return path, read_identity(path)
+    if entries:
+        raise ValueError("请选择要打开的已有资料库。")
+    path = home / "Library"
+    if path.exists() and any(path.iterdir()):
+        raise ValueError("默认目录缺少资料库数据库，请确认原目录。")
+    return path, {}
 
 
 def retire(server, thread):
@@ -101,8 +127,11 @@ class DesktopService:
             if tmp:
                 tmp.unlink(missing_ok=True)
 
-    def activate(self, path, shared, host, *, remember=True, preferred_port=8786, lan_browse=True, strict_port=False):
+    def activate(self, path, shared, host, *, remember=True, preferred_port=8786, lan_browse=True, strict_port=False, user_opened=True):
         path = Path(path).resolve()
+        previous_record = known_libraries.at_path(self.preferences.parent, path)
+        if previous_record:
+            check_remembered(path, previous_record)
         if (self.running and self.lib.root == path and (self.shared, self.host) == (shared, host)
                 and (not strict_port or preferred_port == int(self.server.effective_port))):
             if self.lan_browse != lan_browse:
@@ -112,6 +141,10 @@ class DesktopService:
                 self.lan_browse = lan_browse
                 if self.updater and self.updater.launch:
                     self.updater.launch["lan_browse"] = lan_browse
+                if remember:
+                    self.note_opened(opened=user_opened)
+            elif remember and user_opened:
+                self.note_opened()
             return
         # Construct the replacement before retiring the current library. make_server updates
         # the updater binding, so restore its old listener as well if the handover fails.
@@ -145,11 +178,17 @@ class DesktopService:
         if previous[0]:
             retire(*previous)
         if remember:
-            try:
-                known_libraries.remember(self.preferences.parent, path, identity)
-                self.bookmark_error = ""
-            except OSError:
-                self.bookmark_error = "当前库已打开，未能写入已知资料库列表。"
+            self.note_opened(opened=user_opened)
+
+    def note_opened(self, *, opened=True):
+        if not self.running:
+            return
+        network = dict(shared=self.shared, bind=self.host, port=int(self.server.effective_port), lan_browse=self.lan_browse)
+        try:
+            known_libraries.remember(self.preferences.parent, self.lib.root, self.identity, opened=opened, network=network)
+            self.bookmark_error = ""
+        except (OSError, sqlite3.Error):
+            self.bookmark_error = "当前库已打开，未能写入已知资料库列表。"
 
     def close(self):
         if self.server:

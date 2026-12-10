@@ -1,4 +1,7 @@
 window.LanCoveI18n.register({
+  "我的资料库": "My libraries",
+  "桌面和独立服务用过的库会列在一起。升级或重新安装后，仍可从列表打开。": "Libraries used in the desktop app and standalone service appear in one list, including after upgrades or reinstalls.",
+  "检查时只显示版本。开始下载后，才显示进度。": "Version checks show the release status. Download progress appears once a download starts.",
   "正在下载更新": "Downloading update",
   "首页可打开当前资料库和复制地址。网络访问单独显示生效值和待应用的更改。": "Open the current library or copy its address on the home tab. Network access shows active settings and pending changes.",
   "从托盘打开独立更新窗口。遇到占用时可以查看具体程序，释放占用后重新检查。": "Open the updater from the tray. If a program is using the installation, you can see which program to close and check again.",
@@ -267,6 +270,9 @@ window.LanCoveI18n.register({
 });
 
 window.LanCoveI18n.register({
+  "我的资料库": "My libraries",
+  "桌面和独立服务用过的库会列在一起。升级或重新安装后，仍可从列表打开。": "Libraries used in the desktop app and standalone service appear in one list, including after upgrades or reinstalls.",
+  "检查时只显示版本。开始下载后，才显示进度。": "Version checks show the release status. Download progress appears once a download starts.",
   "服务已监听局域网地址":"Listening on the LAN address",
   "共享入口仅监听本机地址":"Sharing is bound to this computer only",
   "剩余空间不足，请增加空间后继续。":"There is not enough free space. Free additional space and try again.",

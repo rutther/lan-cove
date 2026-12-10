@@ -1401,6 +1401,32 @@ def document():
         errors=(422,),
         note="The directory must already exist outside the library. Non-external roots must be empty. Registering an external root writes an identity marker.",
     )
+    write_location = obj("root_id path online", root_id=nullable(ID), path=nullable(ABS), online=BOOL)
+    add(
+        "GET",
+        "/storage/write-location",
+        "write_location",
+        "Storage",
+        "查看新文件默认写入位置",
+        "Read the default destination for new files",
+        write_location,
+        access="local",
+    )
+    add(
+        "POST",
+        "/storage/write-location",
+        "select_write_location",
+        "Storage",
+        "切换后续文件的默认写入位置",
+        "Select the default destination for future files",
+        write_location,
+        access="local",
+        body=obj("root_id", root_id=nullable(ID)),
+        retry=True,
+        errors=(404, 422, 503),
+        codes=("ROOT_OFFLINE",),
+        note="Use null for the library's own objects folder. Existing originals and in-progress imports retain their locations.",
+    )
     add(
         "POST",
         "/roots/{rid}/relink",

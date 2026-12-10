@@ -18,10 +18,12 @@ from assetlibrary.library import Library
 
 
 def run_case(profile, target, scale, locale):
-    library = Library(profile / "工厂资料库")
-    for name in ("包装线", "饮料产线巡检"):
+    library = Library(profile / "工厂项目" / "MediaLibrary")
+    for name in ("包装站/工位库","车体装配/定位工装","码垛车间/资产库","输送线/包装线",
+                 "调试报告/归档库","海外项目/现场记录","上海工厂/设备模型","饮料产线数字工厂1/览库资料库"):
         other=Library(profile/name)
         known_libraries.remember(profile,other.root,read_identity(other.root))
+    known_libraries.remember(profile,library.root,read_identity(library.root))
     (profile / "disable-update-check").touch()
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -44,7 +46,7 @@ def run_case(profile, target, scale, locale):
     def inspect(win):
         def widget(text):
             return next(w for w in descendants(win) if w.winfo_ismapped() and "text" in w.keys()
-                        and str(w.cget("text")) == tr(text) and isinstance(w, (ttk.Button, ttk.Checkbutton)))
+                        and str(w.cget("text")) == tr(text) and isinstance(w, (ttk.Button, ttk.Checkbutton,ttk.Radiobutton)))
         def press(w, key):
             w.focus_force()
             w.event_generate("<KeyPress-" + key + ">")
@@ -63,11 +65,13 @@ def run_case(profile, target, scale, locale):
             positions = []
             focusable = {}
             for w in descendants(win):
-                if not w.winfo_ismapped() or not isinstance(w, (ttk.Button, ttk.Checkbutton, ttk.Combobox, ttk.Menubutton)):
+                if not w.winfo_ismapped() or not isinstance(w, (ttk.Button, ttk.Checkbutton, ttk.Radiobutton,ttk.Treeview, ttk.Menubutton)):
                     continue
                 x = w.winfo_rootx() - win.winfo_rootx()
                 y = w.winfo_rooty() - win.winfo_rooty()
-                positions.append((str(w),x,y,w.winfo_width(),w.winfo_height()))
+                listing=next(z for z in descendants(win) if isinstance(z,desktop.dialogs.LibraryList))
+                if w not in listing.buttons:
+                    positions.append((str(w),x,y,w.winfo_width(),w.winfo_height()))
                 if not w.instate(["disabled"]):
                     focusable[str(w)] = str(w.cget("text")) if "text" in w.keys() else w.winfo_class()
             first.focus_force()
@@ -78,6 +82,9 @@ def run_case(profile, target, scale, locale):
                 if str(w) in visited:
                     break
                 visited.append(str(w))
+                if w in listing.buttons:
+                    y=w.winfo_rooty()-listing.canvas.winfo_rooty()
+                    assert 0<=y and y+w.winfo_height()<=listing.canvas.winfo_height(),(str(w),y)
                 w.event_generate("<Tab>")
                 win.update()
             assert set(focusable) <= set(visited), (screen, set(focusable)-set(visited))
@@ -101,27 +108,34 @@ def run_case(profile, target, scale, locale):
                         overlaps.append([key,other])
             assert not overlaps, overlaps
             first.focus_force()
+            if screen=="library":
+                assert len(listing.buttons)==8
+                listing.canvas.yview_moveto(0)
+                win.update()
             screenshot(win, target / f"{locale}-{scale}-{screen}.bmp")
             cases.append(dict(locale=locale, tk_scale_percent=scale, view=screen,
                               requested_outer=[836,651], actual_outer=frame(), keyboard_order=[focusable.get(k, "URL") for k in visited]))
         try:
             win.deiconify()
             win.update()
-            capture("library", widget("打开资料库"))
+            capture("library", widget("打开当前库"))
             press(widget("网络访问"), "space")
-            press(widget("允许可信局域网设备访问"), "space")
+            press(widget("局域网共享"), "space")
             assert not services[0].shared
             capture("network", widget("撤销草稿"))
             press(widget("撤销草稿"), "space")
-            assert win.focus_get() == widget("允许可信局域网设备访问")
+            assert win.focus_get() == widget("局域网共享")
             assert not any(w.winfo_ismapped() and "text" in w.keys() and w.cget("text")==tr("撤销草稿") for w in descendants(win))
+            services[0].updater.state="current"
+            press(widget("软件更新"),"space")
+            capture("updates",widget("检查更新"))
         finally:
             services[0].close()
             end_window(win)
 
     with patch.object(desktop, "app_home", return_value=profile), patch.object(desktop, "Tk", scaled_tk), patch.object(
             Tk, "mainloop", inspect), patch.object(desktop, "DesktopService", factory), patch.object(
-            desktop, "lan_ips", return_value=["127.0.0.2"]):
+            desktop, "lan_ips", return_value=["127.0.0.2","127.0.0.3"]):
         desktop.run(background=True)
     return cases
 

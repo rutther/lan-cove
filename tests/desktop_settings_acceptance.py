@@ -1,6 +1,8 @@
 """Run the native settings flow against disposable Windows libraries and loopback listeners."""
 import argparse
 import ctypes
+import shutil
+import hashlib
 import json
 import socket
 import sqlite3
@@ -14,10 +16,10 @@ from unittest.mock import patch
 import win32gui
 import win32ui
 
-from assetlibrary import desktop
+from assetlibrary import desktop, known_libraries
 from assetlibrary.backup import backup_file
 from assetlibrary.desktop_language import LanguagePreference
-from assetlibrary.desktop_service import DesktopService
+from assetlibrary.desktop_service import DesktopService, read_identity
 from assetlibrary.library import Library
 
 
@@ -29,7 +31,9 @@ def descendants(widget):
 
 def end_window(win):
     for callback in win.tk.splitlist(win.tk.call("after", "info")):
-        win.after_cancel(callback)
+        script=win.tk.call("after","info",callback)[0]
+        if script in (win._tclCommands or []):
+            win.after_cancel(callback)
     win.destroy()
 
 
@@ -59,8 +63,18 @@ def accept(profile, images):
         port = probe.getsockname()[1]
     original = Library(profile / "工厂资料库")
     other = Library(profile / "包装线")
+    known_libraries.remember(profile,other.root,read_identity(other.root))
+    known_libraries.remember(profile,original.root,read_identity(original.root),network={"port":port})
     backup = profile / "包装线.zip"
     backup_file(other, backup)
+    # Keep independently located folders distinct even when both contain the same database.
+    twin=profile/"复制目录"/"工厂资料库"
+    shutil.copytree(original.root,twin)
+    known_libraries.remember(profile,twin,read_identity(twin),opened=False)
+    lost=Library(profile/"待定位工程"/"其他库")
+    legacy_key=hashlib.sha256(b"unresolved historical path").hexdigest()
+    (profile/("library-"+legacy_key+".json")).write_text(json.dumps(read_identity(lost.root)),encoding="utf8")
+
     (profile / "disable-update-check").touch()
     (profile / "desktop.json").write_text(json.dumps({"root": str(original.root), "port": port}), encoding="utf8")
     LanguagePreference(profile).set("zh-CN")
@@ -90,9 +104,9 @@ def accept(profile, images):
             assert win.winfo_ismapped()
             desktop.webbrowser.open.assert_not_called()
             assert service.running and service.lib.root == original.root
-            assert "工厂资料库" in texts() and "网络设置草稿" not in texts()
+            assert any(text.endswith("工厂资料库") for text in texts()) and "网络设置草稿" not in texts()
             capture("settings-library-zh")
-            click("打开资料库")
+            click("打开当前库")
             desktop.webbrowser.open.assert_called_once_with(service.server.admin_url)
             with patch.object(win, "clipboard_clear") as clear, patch.object(win, "clipboard_append") as append:
                 click("复制访问地址")
@@ -101,13 +115,16 @@ def accept(profile, images):
             for label, fragment in (("管理主账号","account"),("文件存储","storage"),("访问密钥","keys")):
                 click(label)
                 desktop.webbrowser.open.assert_called_with(service.server.admin_url+"library-ui/access.html#"+fragment)
-            click("切换资料库")
-            with patch.object(desktop.dialogs.filedialog,"askdirectory",return_value=str(other.root)):
-                click("选择其他目录…")
-            click("取消")
+            with patch.object(desktop.dialogs.filedialog,"askdirectory",return_value=""):
+                click("打开其他目录…")
             assert service.lib.root==original.root
             click("网络访问")
-            click("允许可信局域网设备访问")
+            click("局域网共享")
+            adapter=next(w for w in descendants(win) if isinstance(w,ttk.Treeview) and w.winfo_ismapped())
+            assert adapter.get_children()==("127.0.0.2","127.0.0.3")
+            adapter.selection_set("127.0.0.3")
+            win.update()
+            assert "●" in adapter.item("127.0.0.3","text")
             assert not service.shared
             capture("settings-network-draft-zh")
             click("撤销草稿")
@@ -129,7 +146,7 @@ def accept(profile, images):
             click("应用并重新连接")
             assert int(service.server.effective_port)==next_port
             click("网络访问")
-            click("允许可信局域网设备访问")
+            click("局域网共享")
             with closing(sqlite3.connect(original.database)) as db:
                 db.execute("INSERT INTO maintenance_jobs VALUES('test','move','running','copying','{}','{}','test','now')")
                 db.commit()
@@ -140,20 +157,48 @@ def accept(profile, images):
             click("应用并重新连接")
             assert service.shared and service.lib.root == original.root
             listener = service.server
-            click("允许局域网免密浏览（只读）")
+            guest_before=service.lan_browse
+            click("需要密钥" if guest_before else "免密只读")
             click("应用访客权限")
-            assert service.server is listener and not service.lan_browse
-            lang = next(w for w in descendants(win) if isinstance(w, ttk.Menubutton))
-            win.nametowidget(str(lang.cget("menu"))).invoke(1)
+            assert service.server is listener and service.lan_browse!=guest_before
+            click("English")
             win.update()
             assert "Active settings" in texts()
             capture("settings-network-en")
-            click("Current library")
-            click("Switch library")
-            with patch.object(desktop.dialogs.filedialog,"askdirectory",return_value=str(other.root)):
-                click("Choose another folder…")
-            click("Switch to this library")
-            assert service.lib.root==other.root and service.shared
+            from tkinter import Toplevel
+            from assetlibrary import desktop_update_window
+            service.updater.state="current"
+            with patch.object(desktop_update_window,"show_update_window") as assistant:
+                click("Software updates")
+                assert "Check for updates" in texts()
+                assert "Active settings" not in texts()
+                assistant.assert_not_called()
+                assert not any(isinstance(w,Toplevel) for w in win.winfo_children())
+                click("中文")
+                assert "检查更新" in texts() and "Check for updates" not in texts()
+                capture("settings-updates-zh")
+                click("English")
+                click("Libraries")
+            def open_row(path):
+                listing=next(w for w in descendants(win) if isinstance(w,desktop.dialogs.LibraryList))
+                button=next(b for b in listing.buttons if any("text" in w.keys() and str(w.cget("text"))==str(path) for w in b.master.winfo_children()))
+                button.invoke()
+                win.update()
+            with patch.object(desktop.dialogs.filedialog,"askdirectory",side_effect=AssertionError("unexpected chooser")):
+                open_row(other.root)
+            assert service.lib.root==other.root and not service.shared
+            desktop.webbrowser.open.assert_called_with(service.server.admin_url)
+            assert str(twin) in texts()
+            old_url=service.url
+            with patch.object(desktop.dialogs.filedialog,"askdirectory",return_value=str(other.root)),patch.object(desktop.messagebox,"showerror") as error:
+                click("Locate…")
+                error.assert_called_once()
+                assert service.url==old_url
+            with patch.object(desktop.dialogs.filedialog,"askdirectory",return_value=str(lost.root)):
+                click("Locate…")
+            assert service.lib.root==lost.root
+            assert not any(row.get("needs_location") and row.get("instance_id")==service.identity["instance_id"] for row in known_libraries.entries(profile))
+            open_row(other.root)
             def complete(stay,restoring,name):
                 click("Restore a backup" if restoring else "New library")
                 if restoring:
@@ -185,7 +230,7 @@ def accept(profile, images):
             end_window(win)
 
     with patch.object(desktop, "app_home", return_value=profile), patch.object(Tk, "mainloop", drive), patch.object(
-            desktop, "DesktopService", service_factory), patch.object(desktop, "lan_ips", return_value=["127.0.0.2"]), patch.object(
+            desktop, "DesktopService", service_factory), patch.object(desktop, "lan_ips", return_value=["127.0.0.2","127.0.0.3"]), patch.object(
             desktop.webbrowser, "open", return_value=True), patch.object(desktop.messagebox, "showerror",
             side_effect=lambda *args, **kw: (_ for _ in ()).throw(AssertionError(args))):
         from assetlibrary.cli import main

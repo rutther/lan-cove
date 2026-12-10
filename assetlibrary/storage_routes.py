@@ -62,16 +62,7 @@ def register(api,lib,shared,write):
     def roots():
         local()
         with lib.connect() as db:
-            items=[]
-            for row in db.execute("SELECT * FROM storage_roots ORDER BY created"):
-                item=dict(row)
-                try:
-                    path=storage.mounted(row)
-                    item.update(online=True,free=shutil.disk_usage(path).free)
-                except (OSError,Problem):
-                    item.update(online=False,free=None)
-                items.append(item)
-            return {"items":items,"library_root":str(lib.root),"free":shutil.disk_usage(lib.root).free}
+            return {"items":storage.locations(db),"library_root":str(lib.root),"free":shutil.disk_usage(lib.root).free}
 
     @api.post("/roots/<rid>/inventory")
     def scan(rid):
@@ -98,6 +89,21 @@ def register(api,lib,shared,write):
     def add_root():
         local()
         return write(lambda db,data:storage.add_root(lib,db,data),201)
+
+    @api.get("/storage/write-location")
+    def write_location():
+        local()
+        with lib.connect() as db:
+            return storage.write_location(lib, db)
+
+    @api.post("/storage/write-location")
+    def select_write_location():
+        local()
+        def select(db, data):
+            if "root_id" not in data:
+                raise Problem("请选择写入位置。返回库内存储时请指定 root_id 为 null。", 422)
+            return storage.select_write_location(lib, db, data["root_id"])
+        return write(select)
 
     @api.post("/roots/<rid>/relink")
     def relink(rid):

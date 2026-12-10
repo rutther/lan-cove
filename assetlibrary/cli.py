@@ -83,7 +83,7 @@ def make_server(root,host,port,shared,*,lan_browse=False,updater=None):
     return server,app.extensions["library"],f"http://{host}:{server.effective_port}/"
 
 
-def main(argv=None):
+def main(argv=None, *, resuming=False):
     argv = sys.argv[1:] if argv is None else argv
     if not argv and sys.platform != "win32":
         argv = ["serve", "--no-browser"]
@@ -141,7 +141,7 @@ def main(argv=None):
                 raise ValueError("找不到更新前的资料库："+str(root))
             return main(["serve","--data-dir",str(root),"--host",launch["host"],"--port",str(launch["port"]),
                          "--no-browser"]+(["--team"] if launch["shared"] else [])+
-                        (["--lan-browse"] if launch["lan_browse"] else []))
+                        (["--lan-browse"] if launch["lan_browse"] else []), resuming=True)
         if args.command=="recover-update":
             from .update_recovery import open_recovered
             print(open_recovered(args.checkpoint.resolve()))
@@ -172,17 +172,16 @@ def main(argv=None):
         from . import known_libraries
         if args.data_dir is None:
             args.data_dir,_ = startup_library(updater.home)
-        elif updater.base:
-            for entry in known_libraries.entries(updater.home):
-                if Path(entry["root"]) == args.data_dir.resolve():
-                    check_remembered(args.data_dir,entry)
-                    break
+        else:
+            entry = known_libraries.at_path(updater.home, args.data_dir)
+            if entry:
+                check_remembered(args.data_dir,entry)
         server,lib,url=make_server(args.data_dir,args.host,args.port,shared,lan_browse=args.lan_browse,updater=updater)
-        if updater.base and not updater.recovery_error:
+        if not updater.recovery_error:
             from .update_recovery import identity
             try:
-                known_libraries.remember(updater.home,lib.root,identity(lib.root))
-            except OSError as exc:
+                known_libraries.remember(updater.home,lib.root,identity(lib.root), opened=not resuming, source="serve")
+            except (OSError,sqlite3.Error) as exc:
                 print(f"未能记录已打开的资料库：{exc}",file=sys.stderr)
         if sys.platform.startswith("linux") and updater.base:
             command = [sys.executable, "-I", str(updater.base / "start.py"), *argv, "--data-dir",str(lib.root),

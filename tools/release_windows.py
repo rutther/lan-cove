@@ -22,13 +22,31 @@ def call(*args):
 def files(path):
     return sorted(f for f in path.rglob("*") if f.is_file() and "__pycache__" not in f.parts and f.suffix!=".pyc")
 
+def build_native_settings(out):
+    source = ROOT / "tools" / "windows-settings"
+    framework = Path(os.environ["SystemRoot"]) / "Microsoft.NET" / "Framework64" / "v4.0.30319"
+    output = out / "LanCoveSettings.exe"
+    out.mkdir(parents=True, exist_ok=True)
+    references = [framework / "WPF" / f"{name}.dll"
+                  for name in ("PresentationFramework", "PresentationCore", "WindowsBase", "UIAutomationTypes", "UIAutomationProvider")]
+    references += [framework / "System.Xaml.dll", framework / "System.Web.Extensions.dll"]
+    subprocess.run([framework / "csc.exe", "/nologo", "/target:winexe", "/platform:x64", "/optimize+",
+                    "/codepage:65001", f"/out:{output}", f"/win32icon:{ROOT / 'tools' / 'icon.ico'}",
+                    *(f"/reference:{dll}" for dll in references),
+                    f"/resource:{source / 'Theme.xaml'},Theme.xaml",
+                    f"/resource:{ROOT / 'assetlibrary' / 'static' / 'window-mark.png'},Icon.png",
+                    *sorted(source.glob("*.cs"))], check=True)
+    return output
+
 def make_release(out, msi_python=None, makensis=None):
     out.mkdir(parents=True,exist_ok=True)
     build=ROOT/"build"/"windows"
     build.mkdir(parents=True,exist_ok=True)
+    settings = build_native_settings(build / "bundle-settings")
     call("build","--wheel","--no-isolation","--outdir",out)
     call("PyInstaller","--noconfirm","--clean","--onefile","--windowed","--noupx","--name","AssetTeam",
          "--paths",ROOT,"--collect-data","assetlibrary",
+         "--add-binary",str(settings)+os.pathsep+"assetlibrary/static",
          "--add-data",str(ROOT/"assetlibrary/catalogui/manual/agent-client-v1.py")+os.pathsep+"assetlibrary/catalogui/manual",
          "--icon",ROOT/"tools"/"icon.ico",
          "--distpath",build/"app","--workpath",build/"cache","--specpath",build,ROOT/"tools"/"portable.py")
