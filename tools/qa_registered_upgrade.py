@@ -541,10 +541,10 @@ def main():
                 evidence["diagnostic_error"] = str(diagnostic_error)
         raise
     finally:
-        report = json.dumps(evidence, indent=2, ensure_ascii=False)
-        print(report)
         if args.evidence:
+            report = json.dumps(evidence, indent=2, ensure_ascii=False)
             args.evidence.write_text(report + "\n", encoding="utf8")
+        print(json.dumps(evidence, indent=2))
 
 
 if __name__ == "__main__":
