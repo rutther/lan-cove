@@ -11,7 +11,6 @@ import sys
 import tempfile
 import time
 from contextlib import closing
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import qa_registered_upgrade as qa
@@ -75,74 +74,106 @@ def establish_legacy_selection(exe, library, port, version):
     qa.require(library.is_dir() and not os.path.lexists(bootstrap), "Bootstrap junction was not detached")
 
 
-def reject_chooser(exe):
+def installed_windows(exe):
     import psutil
     import win32gui
     import win32process
-    owners = {p.pid for p in psutil.process_iter(["exe"]) if p.info["exe"] and
-              os.path.normcase(p.info["exe"]) == os.path.normcase(str(exe))}
+    path = os.path.normcase(str(exe))
+    installed = [p for p in psutil.process_iter(["exe"]) if p.info["exe"] and
+                 os.path.normcase(p.info["exe"]) == path]
+    owners = {p.pid: "launcher" for p in installed}
     qa.require(owners, "No installed desktop process found")
+    for process in installed:
+        try:
+            for child in process.children(recursive=True):
+                if child.name().casefold() == "lancovesettings.exe":
+                    owners[child.pid] = "native settings"
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
     windows = []
+
     def inspect(hwnd, unused):
-        if win32gui.IsWindowVisible(hwnd) and win32process.GetWindowThreadProcessId(hwnd)[1] in owners:
-            windows.append((win32gui.GetClassName(hwnd), win32gui.GetWindowText(hwnd)))
+        pid = win32process.GetWindowThreadProcessId(hwnd)[1]
+        if pid in owners and win32gui.IsWindowVisible(hwnd):
+            windows.append({"handle": hwnd, "pid": pid, "owner": owners[pid],
+                            "class": win32gui.GetClassName(hwnd), "title": win32gui.GetWindowText(hwnd)})
         return True
+
     win32gui.EnumWindows(inspect, None)
-    # Background startup must not demand input from a native or Tk picker.
-    qa.require(not any(kind in ("#32770", "TkTopLevel") for kind, title in windows),
+    return windows
+
+
+def reject_chooser(exe):
+    windows = installed_windows(exe)
+    qa.require(not any(w["owner"] == "native settings" or w["class"] in ("#32770", "TkTopLevel") for w in windows),
                f"Unexpected foreground dialog during automatic startup: {windows}")
     return windows
 
 
-def verify_visible_history(profile, primary, others):
-    """Render the exact release wheel's settings page with the installed client's retained profile."""
-    import tkinter as tk
-    from tkinter import ttk
+def verify_history_rows(profile, fixtures):
+    """Check persisted identities separately from the installed Windows interface."""
     import assetlibrary
-    from assetlibrary import desktop, known_libraries
-    from assetlibrary.desktop_library_dialogs import LibraryList
+    from assetlibrary import known_libraries
     qa.require(assetlibrary.__version__ == qa.TARGET and not assetlibrary.DEVELOPMENT_CHECKOUT,
                "History verification must use the candidate wheel")
     recorded = {row["instance_id"]: row for row in known_libraries.entries(profile)}
-    for path, snapshot in others.items():
+    for path, snapshot in fixtures.items():
         lib_id, instance_id = snapshot["identity"]
         row = recorded[instance_id]
         qa.require(row["library_id"] == lib_id and Path(row["root"]).resolve() == path,
                    "Retained history points at a different library")
-    rendered = []
-    services = []
-    from assetlibrary.desktop_service import DesktopService
-    def service_factory(*args, **kwargs):
-        service = DesktopService(*args, **kwargs)
-        services.append(service)
-        return service
-    def descendants(w):
-        for c in w.winfo_children():
-            yield c
-            yield from descendants(c)
-    def observe(win):
+
+
+def open_installed_settings(exe):
+    qa.require(qa.interactive_station(), "Installed native settings verification needs a visible Windows desktop")
+    # Raise the registered background tray's settings without restarting
+    # the listener that already passed the startup test.
+    subprocess.run([str(exe), "desktop"], check=True, timeout=25)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        windows = [w for w in installed_windows(exe) if w["owner"] == "native settings"]
+        if len(windows) == 1:
+            return windows[0]
+        time.sleep(.25)
+    raise RuntimeError("The installed candidate did not show its native Windows settings")
+
+
+def verify_native_history(workspace, window, current, destination, fixtures, name):
+    case = {"pid": window["pid"], "destination": str(destination), "switch_to": fixtures[destination]["identity"][1]}
+    case["records"] = []
+    for path, snapshot in fixtures.items():
+        instance_id = snapshot["identity"][1]
+        action = None if path == current else ("switch-" if path.is_dir() else "locate-") + instance_id
+        case["records"].append({"root": str(path), "instance_id": instance_id, "action": action})
+    fixture_file = workspace / f"{name}-fixture.json"
+    evidence_file = workspace / f"{name}-native.json"
+    fixture_file.write_text(json.dumps(case), encoding="utf-8")
+    command = ["powershell", "-NoProfile", "-NonInteractive", "-STA", "-File",
+               str(Path(__file__).with_name("read_windows_library_list.ps1")),
+               "-WindowHandle", str(window["handle"]), "-Fixture", str(fixture_file), "-Evidence", str(evidence_file)]
+    result = subprocess.run(command, capture_output=True, timeout=65)
+    qa.require(result.returncode == 0, "Installed settings automation failed:\n" +
+               result.stderr.decode(errors="replace") + result.stdout.decode(errors="replace"))
+    report = json.loads(evidence_file.read_text(encoding="utf-8"))
+    qa.require(report["records"] == case["records"] and report["selected_instance"] == case["switch_to"],
+               "The installed settings returned different retained library rows")
+    return report
+
+
+def active_listener(profile, root, identity):
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
         try:
-            win.update()
-            win.deiconify()
-            win.update()
-            lists = [w for w in descendants(win) if isinstance(w, LibraryList) and w.winfo_ismapped()]
-            qa.require(len(lists) == 1, "The library settings list is not visible")
-            rendered.extend(str(w.cget("text")) for w in descendants(lists[0]) if isinstance(w, ttk.Label))
-            visible = {os.path.normcase(os.path.normpath(t)) for t in rendered}
-            for path in others:
-                qa.require(os.path.normcase(str(path)) in visible, f"Missing visible history path: {path}")
-        finally:
-            for service in services:
-                service.close()
-            for callback in win.tk.splitlist(win.tk.call("after", "info")):
-                win.after_cancel(callback)
-            win.destroy()
-    with (patch.object(tk.Tk, "mainloop", observe), patch.object(desktop, "DesktopService", service_factory),
-          patch.object(desktop.webbrowser, "open", return_value=True)):
-        desktop.run(background=True)
-    return {"visible_labels": rendered, "current": str(primary),
-            "records": [{"root": recorded[s["identity"][1]]["root"], "identity": list(s["identity"])}
-                        for s in others.values()]}
+            config = json.loads((profile / "desktop.json").read_text(encoding="utf-8"))
+            if (Path(config["root"]) == root and config["instance_id"] == identity[1] and
+                    config["library_id"] == identity[0]):
+                live = qa.library_info(config["port"], root, qa.TARGET)
+                if live["instance_id"] == identity[1]:
+                    return config["port"]
+        except (OSError, KeyError, RuntimeError, ValueError):
+            pass
+        time.sleep(.25)
+    raise RuntimeError(f"The selected library did not become active: {root}")
 
 
 def exercise(args, evidence):
@@ -226,18 +257,24 @@ def exercise(args, evidence):
         "msi_state": qa.product_state(qa.TARGET), "identity": before["identity"],
         "automatically_reopened": True, "files_and_versions_verified": True}
     evidence["new_desktop"]["unexpected_windows"] = reject_chooser(exe)
-    qa.stop_fixture(port, library, qa.TARGET, exe)
     if others:
         qa.require(not offline.exists(), "Offline path was recreated")
-        evidence["library_list"] = verify_visible_history(qa.HOME, library, others)
+        fixtures = {library: before, **others}
+        verify_history_rows(qa.HOME, fixtures)
+        window = open_installed_settings(exe)
+        secondary = next(path for path in others if path != offline)
+        evidence["library_list"] = verify_native_history(workspace, window, library, secondary, fixtures, "disconnected")
+        active_listener(qa.HOME, secondary, others[secondary]["identity"])
+        qa.require(qa.inventory(secondary) == others[secondary], "Switching to the retained library changed its files")
         qa.require(not offline.exists(), "Viewing the offline entry recreated its directory")
         away.rename(offline)
-        for other, snapshot in others.items():
-            subprocess.Popen([str(exe), "serve", "--data-dir", str(other), "--port", str(port), "--no-browser"])
-            qa.ready(port, other, qa.TARGET)
-            qa.require(qa.inventory(other) == snapshot, "Original files or identity changed: " + str(other))
-            qa.stop_fixture(port, other, qa.TARGET, exe)
-        evidence["reconnected_and_verified"] = len(others)
+        evidence["library_reconnected"] = verify_native_history(workspace, window, secondary, offline, fixtures, "reconnected")
+        active_port = active_listener(qa.HOME, offline, others[offline]["identity"])
+        qa.require(qa.inventory(offline) == others[offline], "Reconnecting the previously offline library changed its files")
+        qa.stop_fixture(active_port, offline, qa.TARGET, exe)
+        evidence["reconnected_and_verified"] = True
+    else:
+        qa.stop_fixture(port, library, qa.TARGET, exe)
 
 
 def main():
