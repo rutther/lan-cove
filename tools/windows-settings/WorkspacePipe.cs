@@ -19,7 +19,7 @@ namespace LanCoveSettings
         readonly Dispatcher dispatcher;
         bool closed;
         int sequence;
-        public event Action Activate;
+        public event Action<string> Activate;
         public event Action Disconnected;
 
         public WorkspacePipe(Dispatcher dispatcher)
@@ -78,7 +78,7 @@ namespace LanCoveSettings
         {
             if (message.String("event") == "show")
             {
-                if (Activate != null) Activate();
+                if (Activate != null) Activate(message.String("page"));
                 return;
             }
             int id = message.Integer("id");

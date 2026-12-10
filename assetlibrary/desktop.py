@@ -13,7 +13,7 @@ from contextlib import closing
 from pathlib import Path
 from tkinter import BooleanVar, Entry, PhotoImage, StringVar, Tk, messagebox, ttk
 
-from . import __version__, DEVELOPMENT_CHECKOUT, known_libraries
+from . import __version__, DEVELOPMENT_CHECKOUT, known_libraries, maintenance
 from . import desktop_library_dialogs as dialogs
 from .backup import restore
 from .cli import app_home
@@ -209,7 +209,7 @@ def run(background=False):
     draft_identity = {}
     tray = None
     busy = False
-    updater.desktop_busy = lambda: busy
+    updater.desktop_busy = lambda: busy or (service.running and maintenance.has_active_job(service.lib))
     exiting = False
     commands = queue.SimpleQueue()
     restore_result = queue.SimpleQueue()
@@ -528,13 +528,15 @@ def run(background=False):
             win.clipboard_append(service.url)
             changed("已复制访问地址")
 
-    def show():
+    def show(page=None):
         if native.available:
             try:
-                native.show()
+                native.show(page)
                 return
             except OSError:
                 update_log.exception("Could not open the Windows settings window")
+        if page == "updates":
+            switch_page("updates")
         win.deiconify(); win.lift(); win.focus_force()
 
     def browse():
@@ -859,9 +861,33 @@ def run(background=False):
         native_job["state"] = "working"
         return dict(native_job)
 
+    def native_update(request):
+        action = request.get("action")
+        if action == "check":
+            updater.check()
+        elif action == "download":
+            updater.prepare_package(request.get("version"))
+        elif action == "install":
+            workspace.require_library(request)
+            live = updater.status()
+            version = request.get("version")
+            if live["state"] != "available" or not live["package_ready"] or version != live["latest"]:
+                raise ValueError("版本状态已变化，请重新检查更新。")
+            install_handoff(version)
+        elif action == "recover":
+            if updater.status()["recovery"]:
+                open_updates()
+        elif action != "status":
+            raise ValueError("未知的桌面操作。")
+        state = updater.status()
+        state["message"] = tr(state["message"])
+        if len(state["notes"]) > 64000:
+            state["notes"] = state["notes"][:64000]
+        return state
+
     workspace = DesktopWorkspace(service, preference, native_interfaces, {
         "open-library": native_open, "network": native_network, "language": native_language,
-        "open-browser": native_browse, "updates": lambda _: open_updates(),
+        "open-browser": native_browse, "update": native_update,
         "create-library": lambda request: native_library_task(request, False),
         "restore-library": lambda request: native_library_task(request, True),
         "library-job": lambda _: dict(native_job),
@@ -874,6 +900,10 @@ def run(background=False):
             show(); messagebox.showinfo(tr("正在更新"), tr("更新完成后服务会自动重启。"), parent=win); return
         if busy:
             show(); messagebox.showinfo(tr("正在恢复备份"), tr("恢复完成后即可退出。"), parent=win); return
+        if service.running and maintenance.has_active_job(service.lib):
+            show()
+            messagebox.showinfo(tr("资料库与存储"), tr("请等待存储作业完成，或先暂停作业。"), parent=win)
+            return
         exiting = True
         native.close(); service.close(); win.destroy()
 
@@ -912,7 +942,7 @@ def run(background=False):
             if action == OPEN:browse()
             elif action == MANAGE:show()
             elif action == COPY:copy_address()
-            elif action == CHECK:open_updates()
+            elif action == CHECK:show("updates")
             elif action == EXIT:close()
         if not exiting:
             if time.monotonic() - last_assistant_poll >= 1:

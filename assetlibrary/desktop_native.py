@@ -31,13 +31,16 @@ class NativeSettings:
     def open(self):
         return self.process is not None and self.process.poll() is None
 
-    def show(self):
+    def show(self, page=None):
         if self.open:
-            self._send({"event": "show"})
+            self._send({"event": "show", "page": page})
             return
         self.close()
+        args = [str(self.executable), "--private-pipe"]
+        if page == "updates":
+            args.append(page)
         process = subprocess.Popen(
-            [str(self.executable), "--private-pipe"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="strict",
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )

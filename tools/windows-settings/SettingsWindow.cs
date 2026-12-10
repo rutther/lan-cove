@@ -17,10 +17,10 @@ namespace LanCoveSettings
         [STAThread]
         static void Main(string[] args)
         {
-            if (args.Length != 1 || args[0] != "--private-pipe") return;
+            if (args.Length < 1 || args.Length > 2 || args[0] != "--private-pipe") return;
             var app = new Application();
             using (var pipe = new WorkspacePipe(app.Dispatcher))
-                app.Run(new SettingsWindow(pipe));
+                app.Run(new SettingsWindow(pipe, args.Length == 2 && args[1] == "updates" ? "updates" : "home"));
         }
     }
 
@@ -38,9 +38,10 @@ namespace LanCoveSettings
         string screen = "home";
         bool english, working, closed;
 
-        public SettingsWindow(WorkspacePipe pipe)
+        public SettingsWindow(WorkspacePipe pipe, string initialPage)
         {
             this.pipe = pipe;
+            screen = initialPage;
             english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
             Title = T("览库 · 设置", "LAN-COVE settings");
             Width = 1027; Height = 805; MinWidth = 760; MinHeight = 540;
@@ -69,17 +70,18 @@ namespace LanCoveSettings
             UpdateHeader();
             page.Content = new Border { Padding = new Thickness(32), Child = Text(T("正在读取资料库…", "Reading libraries…"), 15) };
             Loaded += delegate { Run(Refresh); };
-            Closed += delegate { closed = true; };
+            Closed += delegate { closed = true; StopPagePolling(); };
             pipe.Disconnected += delegate { if (!closed) Close(); };
-            pipe.Activate += delegate {
+            pipe.Activate += delegate(string destination) {
                 if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
                 Activate();
-                if (!working && screen == "home") Run(Refresh);
+                if (!working && destination == "updates" && screen != "updates") Navigate("updates");
+                else if (!working && screen == "home") Run(Refresh);
             };
             PreviewKeyDown += delegate(object sender, KeyEventArgs args) {
                 if (args.Key == Key.Escape && !working && screen != "home") {
                     args.Handled = true;
-                    Navigate("home");
+                    Navigate(BackScreen());
                 }
             };
         }
@@ -176,31 +178,53 @@ namespace LanCoveSettings
 
         void Navigate(string destination)
         {
-            if (screen == "network" && destination != screen && draft != null && draft.Changed(Current)
-                && MessageBox.Show(this, T("要放弃未应用的网络更改吗？", "Discard changes to network settings?"),
-                    Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-                return;
-            if (destination != "network") draft = null;
+            if (destination != screen) ClearForm();
             Run(async () => {
                 string previous = screen;
                 screen = destination;
-                try { await Refresh(); }
+                try
+                {
+                    await Refresh();
+                    if (previous == "network" && destination != previous && draft != null && draft.Changed(Current))
+                        Report(T("网络草稿已保留，尚未应用。", "Network changes were kept as a draft."));
+                }
                 catch { screen = previous; throw; }
             });
         }
 
         async Task Render()
         {
+            StopPagePolling();
             FrameworkElement content;
             switch (screen)
             {
                 case "libraries": content = Libraries(); break;
                 case "network": content = Network(); break;
                 case "storage": content = Storage(await pipe.Request("storage", new { instance_id = Current.String("instance_id") })); break;
-                default: content = Home(); break;
+                case "storage-add": content = AddLocation(); break;
+                case "create-library": content = LibraryTask(false); break;
+                case "restore-library": content = LibraryTask(true); break;
+                case "storage-restore": content = LibraryTask(true); break;
+                case "updates": content = await UpdatePage(); break;
+                default:
+                    content = screen.StartsWith("storage-work-", StringComparison.Ordinal)
+                        ? await MaintenancePage(screen.Substring("storage-work-".Length)) : Home();
+                    break;
             }
             page.Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content };
             if (snapshot.String("warning").Length > 0) Report(snapshot.String("warning"), true);
+        }
+
+        string BackScreen()
+        {
+            switch (screen)
+            {
+                case "create-library":
+                case "restore-library": return "libraries";
+                case "storage-add":
+                case "storage-restore": return "storage";
+                default: return screen.StartsWith("storage-work-", StringComparison.Ordinal) ? "storage" : "home";
+            }
         }
 
         StackPanel Body(string title = null)
@@ -209,7 +233,9 @@ namespace LanCoveSettings
             if (title != null)
             {
                 var line = Row();
-                line.Children.Add(Button(T("首页", "Home"), "home-back", () => Navigate("home"), "outline", glyph: "back", iconFirst: true, height: 36));
+                string parent = BackScreen();
+                line.Children.Add(Button(parent == "home" ? T("首页", "Home") : T("返回", "Back"),
+                    "home-back", () => Navigate(parent), "outline", glyph: "back", iconFirst: true, height: 36));
                 line.Children.Add(Space(16));
                 line.Children.Add(Text(title, 23, Black, true));
                 content.Children.Add(line); content.Children.Add(Gap(18));
@@ -273,7 +299,7 @@ namespace LanCoveSettings
             update.Children.Add(Gap(5));
             update.Children.Add(Text(T("当前版本 ", "Installed version ") + snapshot.String("version"), 13, Muted));
             updateGrid.Children.Add(update);
-            var check = Button(T("打开更新窗口", "Open updater"), "update-open", () => Run(async () => { await pipe.Request("updates"); }), "blue", glyph: "arrow");
+            var check = Button(T("查看更新", "View updates"), "update-open", () => Navigate("updates"), "blue", glyph: "arrow");
             check.HorizontalAlignment = HorizontalAlignment.Right;
             Add(updateGrid, check, 0, 2);
             updater.Child = updateGrid;
@@ -326,8 +352,8 @@ namespace LanCoveSettings
             var content = Body(T("资料库", "Libraries"));
             var actions = new WrapPanel();
             actions.Children.Add(Button(T("打开其他目录", "Open another folder"), "library-other", () => ChooseLibrary(), "black", glyph: "chooser", iconFirst: true));
-            var create = Button(T("新建资料库", "Create library"), "library-create", () => LibraryTask("create-library"), glyph: "folder", iconFirst: true);
-            var restore = Button(T("从备份恢复", "Restore backup"), "library-restore", () => LibraryTask("restore-library"), glyph: "restore", iconFirst: true);
+            var create = Button(T("新建资料库", "Create library"), "library-create", () => Navigate("create-library"), glyph: "folder", iconFirst: true);
+            var restore = Button(T("从备份恢复", "Restore backup"), "library-restore", () => Navigate("restore-library"), glyph: "restore", iconFirst: true);
             create.Margin = restore.Margin = new Thickness(8, 0, 0, 0);
             actions.Children.Add(create);
             actions.Children.Add(restore);

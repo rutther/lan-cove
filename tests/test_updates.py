@@ -9,6 +9,7 @@ import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from assetlibrary import updates
 from assetlibrary.web import create_app
@@ -58,6 +59,38 @@ class UpdatesTest(unittest.TestCase):
         result = self.client.get("/api/updates",headers=self.headers).get_json()
         self.assertEqual((result["state"], result["notes"]), ("available","impact"))
         self.assertEqual(post({"action":"auto","enabled":True}).status_code,200)
+
+    def test_rate_limited_feed_uses_official_tag_and_requires_a_unique_checksum(self):
+        version = "1.8.4"
+        name = f"LanCove-{version}-Windows-x64-Setup.exe"
+        digest = hashlib.sha256(b"package").hexdigest()
+        manifest = [f"{digest}  {name}\n".encode("ascii")]
+        base = f"{updates.REPOSITORY}/releases"
+
+        def simulate(url, method="GET"):
+            if url == updates.FEED:
+                raise HTTPError(url, 403, "rate limit exceeded", {"X-RateLimit-Remaining": "0"}, None)
+            response = io.BytesIO()
+            if url == f"{base}/latest":
+                response.geturl = lambda: f"{base}/tag/v{version}"
+            elif url == f"{base}/download/v{version}/SHA256SUMS.txt":
+                response.write(b"".join(manifest))
+                response.seek(0)
+            elif url == f"{base}/download/v{version}/{name}":
+                self.assertEqual(method, "HEAD")
+                response.headers = {"Content-Length": "7"}
+            else:
+                self.assertIn(f"/v{version}/docs/release/{version}.md", url)
+            return response
+
+        with patch.object(updates, "fetch", side_effect=simulate):
+            self.assertEqual(updates.release_info("win32"), dict(
+                version=version, name=name, url=f"{base}/download/v{version}/{name}",
+                digest=digest, size=7, notes="",
+            ))
+            manifest *= 2
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                updates.release_info("win32")
 
     def test_prepare_without_install_and_recheck_cached_bytes_before_handoff(self):
         data = b"test update package"

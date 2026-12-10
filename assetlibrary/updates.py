@@ -14,6 +14,7 @@ import time
 import uuid
 from contextlib import closing
 from pathlib import Path, PurePosixPath
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from . import __version__, DEVELOPMENT_CHECKOUT, update_recovery
@@ -24,19 +25,66 @@ INTERVAL = 24 * 3600
 LIMIT = 512 * 1024**2
 
 
-def fetch(url):
-    return urlopen(Request(url, headers={"User-Agent": "LAN-COVE/" + __version__}), timeout=30)
+def fetch(url, *, method="GET"):
+    response = urlopen(Request(url, method=method, headers={"User-Agent": "LAN-COVE/" + __version__}), timeout=30)
+    if not response.geturl().startswith("https://"):
+        response.close()
+        raise ValueError("更新下载地址必须使用 HTTPS。")
+    return response
+
+
+def release_name(tag, platform):
+    version = tag[1:]
+    return (f"LanCove-{version}-Windows-x64-Setup.exe" if platform == "win32"
+            else f"lancove-{version}-linux.tar.gz")
+
+
+def published_release(platform):
+    """Use the repository's public release page and manifest during API rate limits."""
+    with fetch(f"{REPOSITORY}/releases/latest") as page:
+        exact = re.fullmatch(re.escape(REPOSITORY) + r"/releases/tag/(v\d{1,5}\.\d{1,5}\.\d{1,5})", page.geturl())
+    if exact is None:
+        raise ValueError("更新源未返回正式版本。")
+    tag = exact[1]
+    name = release_name(tag, platform)
+    base = f"{REPOSITORY}/releases/download/{tag}"
+    with fetch(f"{base}/SHA256SUMS.txt") as response:
+        manifest = response.read(64 * 1024 + 1)
+    if len(manifest) > 64 * 1024:
+        raise ValueError("发布校验清单格式无效。")
+    matches = re.findall(rf"^([a-f0-9]{{64}})[ \t]+{re.escape(name)}\r?$", manifest.decode("ascii"), re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError("该正式版还缺少本平台安装包或 SHA-256 校验值。")
+    url = f"{base}/{name}"
+    with fetch(url, method="HEAD") as response:
+        length = response.headers.get("Content-Length", "")
+    if not length.isascii() or not length.isdecimal() or len(length) > 10 or not 0 < int(length) <= LIMIT:
+        raise ValueError("正式版安装包大小无效。")
+    # Release notes are optional on old tags. A missing text file cannot block a verified install.
+    notes = ""
+    try:
+        with fetch(f"https://raw.githubusercontent.com/rutther/lan-cove/{tag}/docs/release/{tag[1:]}.md") as response:
+            notes = response.read(64 * 1024).decode("utf-8", errors="replace").strip()
+    except (OSError, ValueError):
+        pass
+    return dict(version=tag[1:], name=name, url=url, digest=matches[0], size=int(length), notes=notes)
 
 
 def release_info(platform):
-    with fetch(FEED) as response:
-        record = json.loads(response.read(2 * 1024**2))
+    try:
+        with fetch(FEED) as response:
+            record = json.loads(response.read(2 * 1024**2))
+    except HTTPError as error:
+        if error.code != 429 and not (error.code == 403 and
+                (error.headers.get("X-RateLimit-Remaining") == "0" or "rate limit" in str(error.reason).casefold())):
+            raise
+        error.close()
+        return published_release(platform)
     tag = record["tag_name"]
     if not re.fullmatch(r"v\d{1,5}\.\d{1,5}\.\d{1,5}", tag) or record.get("draft") or record.get("prerelease"):
         raise ValueError("更新源未返回正式版本。")
     version = tag[1:]
-    name = (f"LanCove-{version}-Windows-x64-Setup.exe" if platform == "win32"
-            else f"lancove-{version}-linux.tar.gz")
+    name = release_name(tag, platform)
     url = f"{REPOSITORY}/releases/download/{tag}/{name}"
     for asset in record["assets"]:
         if (asset["name"] == name and asset["browser_download_url"] == url

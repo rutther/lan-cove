@@ -1,5 +1,6 @@
 """Local storage maintenance. Hold a durable write barrier while moving a library."""
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -22,6 +23,7 @@ CREATE TABLE IF NOT EXISTS write_barrier(singleton INTEGER PRIMARY KEY CHECK(sin
 TABLES=("maintenance_jobs","write_barrier")
 _threads={}
 _guard=threading.Lock()
+LOG=logging.getLogger(__name__)
 
 
 def usage(lib,db):
@@ -55,6 +57,44 @@ def describe(db,key):
     row=lookup(db,"maintenance_jobs",key)
     row["options"]=json.loads(row["options"]);row["result"]=json.loads(row["result"])
     return row
+
+
+def maintenance_status(lib,kind,actor):
+    with _guard, lib.connect() as db:
+        row=db.execute("SELECT id FROM maintenance_jobs WHERE kind=? AND actor=? ORDER BY rowid DESC LIMIT 1",
+                       (kind,actor)).fetchone()
+        if row is None:return None
+        job=describe(db,row["id"])
+        if job["state"] in ("running","pausing") and (str(lib.root),job["id"]) not in _threads:
+            job["state"]="interrupted"
+        return job
+
+
+def has_active_job(lib):
+    with _guard:
+        return any(root==str(lib.root) for root,_ in _threads)
+
+
+def change_job(lib,key,actor,action):
+    if action in ("execute","resume"):
+        return start(lib,key,actor)
+    if action not in ("pause","cancel"):
+        raise Problem("未知操作。")
+    with _guard, lib.connect(write=True,maintenance=True) as db:
+        job=describe(db,key)
+        if job["actor"]!=actor:raise Problem("无权执行本作业。",403)
+        if action=="pause":
+            if (job["kind"] not in ("backup","migrate") or job["stage"] not in ("prepared","copying")
+                    or job["state"]!="running" or (str(lib.root),key) not in _threads):
+                raise Problem("这个阶段须等待核验完毕。",409)
+            db.execute("UPDATE maintenance_jobs SET state='pausing' WHERE id=?",(key,))
+        else:
+            if (str(lib.root),key) in _threads:raise Problem("作业正在执行，当前阶段不能取消。",409)
+            if job["state"]=="committed" or job["stage"]=="switching":
+                raise Problem("切换可能已经生效，请继续核验并保全新增资料。",409)
+            db.execute("DELETE FROM write_barrier WHERE operation_id=? AND retired=0",(key,))
+            db.execute("UPDATE maintenance_jobs SET state='cancelled' WHERE id=?",(key,))
+        return describe(db,key)
 
 
 def new_target(lib,db,data,kind):
@@ -160,17 +200,18 @@ def execute(lib,key):
                 db.execute("UPDATE maintenance_jobs SET result=? WHERE id=?",(canonical({"bytes_processed":copied}),key))
         if kind in ("inventory","verify"):
             with lib.connect() as db:result=usage(lib,db) if kind=="inventory" else directory_report(lib)
-        if kind=="cleanup" and opts["root"]:
-            with lib.connect(write=True) as db:
-                cache=storage.mounted(lookup(db,"storage_roots",opts["root"]))/"generated"
-                kept=[];freed=0
-                for f in opts["files"]:
-                    file=cache/f["name"]
-                    if file.is_symlink() or file.resolve().parent!=cache.resolve() or not file.is_file():continue
-                    st=file.stat()
-                    if st.st_size!=f["size"] or st.st_mtime_ns!=f["mtime"]:kept.append(f["name"]);continue
-                    file.unlink();freed+=st.st_size
-                result={"freed":freed,"changed":kept}
+        if kind=="cleanup":
+            kept=[];freed=0
+            if opts["root"]:
+                with lib.connect(write=True) as db:
+                    cache=storage.mounted(lookup(db,"storage_roots",opts["root"]))/"generated"
+                    for f in opts["files"]:
+                        file=cache/f["name"]
+                        if file.is_symlink() or file.resolve().parent!=cache.resolve() or not file.is_file():continue
+                        st=file.stat()
+                        if st.st_size!=f["size"] or st.st_mtime_ns!=f["mtime"]:kept.append(f["name"]);continue
+                        file.unlink();freed+=st.st_size
+            result={"freed":freed,"changed":kept}
         if kind=="backup":
             backup_file(lib,opts["target"],progress);result={"archive":opts["target"]}
         if kind=="restore":
@@ -221,9 +262,15 @@ def execute(lib,key):
             if pref.is_file():
                 saved=json.loads(pref.read_text("utf8"))
                 if Path(saved.get("root","")).resolve()==lib.root and saved.get("library_id")==source_id:
+                    from . import known_libraries
+                    updated=dict(saved,root=str(dest),instance_id=identity["instance_id"])
                     temporary=pref.with_suffix(".migration.tmp")
-                    temporary.write_text(json.dumps(dict(saved,root=str(dest),instance_id=identity["instance_id"]),ensure_ascii=False),encoding="utf8")
+                    temporary.write_text(json.dumps(updated,ensure_ascii=False),encoding="utf8")
                     os.replace(temporary,pref)
+                    try:
+                        known_libraries.remember(pref.parent,dest,dict(identity),network=updated)
+                    except (OSError,sqlite3.Error):
+                        LOG.exception("Could not update the library history after migration")
         set_stage(lib,key,"committed","done",result)
     except Exception as err:
         with lib.connect(write=True,maintenance=True) as db:
@@ -243,6 +290,8 @@ def start(lib,key,actor):
             if j["actor"]!=actor:raise Problem("无权执行本作业。",403)
             if j["state"]=="cancelled":raise Problem("作业已取消。",409)
             if j["state"]=="committed" or token in _threads:return j
+            if any(root==token[0] for root,_ in _threads):
+                raise Problem("请等待当前存储作业完成。",409)
             barrier=db.execute("SELECT * FROM write_barrier").fetchone()
             if barrier and barrier["operation_id"]!=key:raise Problem("原库处于迁移保护状态。",409)
             db.execute("UPDATE maintenance_jobs SET state='running' WHERE id=?",(key,))

@@ -10,6 +10,10 @@ from .error_messages import error_message
 LANGUAGES = ("zh-CN", "en")
 
 ENGLISH = {
+    "请先处理已有作业。": "Complete or cancel the existing operation first.",
+    "作业状态已变化，请重新检查。": "The operation changed. Check its status again.",
+    "请等待存储作业完成，或先暂停作业。": "Wait for the storage operation to finish or pause it first.",
+    "请等待当前存储作业完成。": "Wait for the current storage operation to finish.",
     "请等待当前操作完成，再应用更改。": "Wait for the current operation to finish before applying changes.",
     "请选择资料库的完整路径。": "Choose the full path to the library.",
     "当前资料库已改变。请刷新页面后再操作。": "The active library changed. Reopen this page and try again.",

@@ -38,25 +38,9 @@ def register(api,lib,shared,write):
         local()
         from .catalog_routes import object_body
         data=object_body()
-        if data.get("action") in ("execute","resume"):
-            return maintenance.start(lib,key,g.actor["id"]),202
-        if data.get("action")=="pause":
-            with lib.connect(write=True,maintenance=True) as db:
-                job=maintenance.describe(db,key)
-                if job["kind"] not in ("backup","migrate") or job["stage"] not in ("prepared","copying") or job["state"]!="running":
-                    raise Problem("这个阶段须等待核验完毕。",409)
-                db.execute("UPDATE maintenance_jobs SET state='pausing' WHERE id=?",(key,))
-                return maintenance.describe(db,key)
-        if data.get("action")=="cancel":
-            with maintenance._guard:
-                if (str(lib.root),key) in maintenance._threads:raise Problem("作业正在执行，当前阶段不能取消。",409)
-                with lib.connect(write=True,maintenance=True) as db:
-                    j=maintenance.describe(db,key)
-                    if j["state"]=="committed" or j["stage"]=="switching":raise Problem("切换可能已经生效，请继续核验并保全新增资料。",409)
-                    db.execute("DELETE FROM write_barrier WHERE operation_id=? AND retired=0",(key,))
-                    db.execute("UPDATE maintenance_jobs SET state='cancelled' WHERE id=?",(key,))
-                    return maintenance.describe(db,key)
-        raise Problem("未知操作。")
+        action=data.get("action")
+        result=maintenance.change_job(lib,key,g.actor["id"],action)
+        return result,202 if action in ("execute","resume") else 200
 
     @api.get("/roots")
     def roots():

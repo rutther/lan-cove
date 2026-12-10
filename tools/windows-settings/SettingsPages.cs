@@ -184,7 +184,7 @@ namespace LanCoveSettings
 
             var row = Split(0, 192, 10);
             row.Children.Add(Text(T("存储位置", "Storage locations"), 18, Black, true));
-            var add = Button(T("添加位置", "Add location"), "storage-add", AddLocation, "black", glyph: "folder", iconFirst: true);
+            var add = Button(T("添加位置", "Add location"), "storage-add", () => Navigate("storage-add"), "black", glyph: "folder", iconFirst: true);
             add.HorizontalAlignment = HorizontalAlignment.Right; Add(row, add, 0, 2);
             body.Children.Add(row); body.Children.Add(Gap(9));
             body.Children.Add(Location(T("资料库内置存储", "Storage inside the library"), data.String("internal_path"),
@@ -205,6 +205,21 @@ namespace LanCoveSettings
                 body.Children.Add(Location(location.String("name"), location.String("location"), role, location.String("id"),
                     location.Flag("online"), purpose == "managed", write.String("root_id")));
             }
+            body.Children.Add(Gap(20));
+            body.Children.Add(Text(T("整库与维护", "Library maintenance"), 18, Black, true));
+            body.Children.Add(Gap(9));
+            var tools = new WrapPanel();
+            foreach (string kind in new[] { "backup", "migrate", "verify", "cleanup" })
+            {
+                string task = kind;
+                var button = Button(MaintenanceTitle(task), "storage-work-" + task, () => Navigate("storage-work-" + task));
+                button.Margin = new Thickness(0, 0, 8, 8);
+                tools.Children.Add(button);
+            }
+            tools.Children.Insert(1, Button(T("从备份恢复", "Restore backup"), "storage-restore",
+                () => Navigate("storage-restore")));
+            ((Button)tools.Children[1]).Margin = new Thickness(0, 0, 8, 8);
+            body.Children.Add(tools);
             return body;
         }
 
@@ -237,90 +252,75 @@ namespace LanCoveSettings
             return WrapCard(row);
         }
 
-        void AddLocation()
+        string formName = "", formArchive = "", formPath = "";
+        bool formExternal;
+
+        void ClearForm()
         {
-            var popup = new Window
-            {
-                Owner = this, Title = T("添加存储位置", "Add storage location"),
-                WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.Height,
-                Width = 500, ResizeMode = ResizeMode.NoResize, Background = White, Icon = Icon, FontFamily = FontFamily, ShowInTaskbar = false
-            };
-            using (var stream = Resource("Theme.xaml"))
-                popup.Resources.MergedDictionaries.Add((ResourceDictionary) System.Windows.Markup.XamlReader.Load(stream));
-            var form = new StackPanel { Margin = new Thickness(24) };
-            popup.Content = form;
-            var fileStore = new RadioButton { Content = T("保存库文件", "Store library files"), FontSize = 15, IsChecked = true, Margin = new Thickness(0, 0, 0, 5) };
-            var external = new RadioButton { Content = T("读取外部原件", "Read external originals"), FontSize = 15, Margin = new Thickness(0, 10, 0, 5) };
+            formName = formArchive = formPath = "";
+            formExternal = false;
+        }
+
+        async Task ReturnTo(string parent, string outcome)
+        {
+            if (closed) return;
+            ClearForm();
+            screen = parent;
+            await Refresh();
+            Report(outcome);
+        }
+
+        FrameworkElement AddLocation()
+        {
+            var body = Body(T("添加存储位置", "Add storage location"));
+            var form = new StackPanel();
+            var fileStore = new RadioButton { Content = T("保存库文件", "Store library files"), FontSize = 15, IsChecked = !formExternal, Margin = new Thickness(0, 0, 0, 5) };
+            var external = new RadioButton { Content = T("读取外部原件", "Read external originals"), FontSize = 15, IsChecked = formExternal, Margin = new Thickness(0, 10, 0, 5) };
+            external.Checked += delegate { formExternal = true; };
+            fileStore.Checked += delegate { formExternal = false; };
             form.Children.Add(fileStore);
             form.Children.Add(Text(T("选择一个空目录。可设为新上传文件的位置。", "Choose an empty folder. You can make it the default for uploads."), 13, Muted));
             form.Children.Add(external);
             form.Children.Add(Text(T("登记已有文件夹。原件继续保存在原处。", "Register an existing folder and keep the originals in place."), 13, Muted));
             form.Children.Add(Gap(15));
-            var chosenPath = new TextBox { IsReadOnly = true, Height = 38 };
+            var chosenPath = new TextBox { Height = 38, Text = formPath };
             Identify(chosenPath, "storage-path", T("目录", "Folder"));
             var select = Button(T("选择目录", "Choose folder"), "storage-pick", () => {
-                var path = FolderDialog.Select(popup, T("选择存储目录", "Choose storage folder"));
+                var path = FolderDialog.Select(this, T("选择存储目录", "Choose storage folder"));
                 if (path != null) chosenPath.Text = path;
             }, glyph: "chooser", iconFirst: true);
-            var pathRow = Split(0, 150, 8);
-            pathRow.Children.Add(chosenPath); Add(pathRow, select, 0, 2);
-            form.Children.Add(pathRow); form.Children.Add(Gap(12));
-            var error = Text("", 13, Attention);
-            error.TextWrapping = TextWrapping.Wrap;
-            form.Children.Add(error);
-            var cancel = Button(T("取消", "Cancel"), "storage-cancel", popup.Close);
-            cancel.IsCancel = true;
-            Button save = null;
-            var busy = false;
-            save = Button(T("添加", "Add"), "storage-save", async () => {
-                busy = true; form.IsEnabled = false; error.Text = "";
-                try
-                {
-                    await pipe.Request("storage-add", new { instance_id = Current.String("instance_id"), path = chosenPath.Text,
-                        purpose = fileStore.IsChecked == true ? "managed" : "external" });
-                    busy = false; popup.DialogResult = true;
-                }
-                catch (Exception failure)
-                {
-                    busy = false; form.IsEnabled = true; error.Text = failure.Message;
-                }
-            }, "blue");
-            popup.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs args) { args.Cancel = busy; };
-            save.IsEnabled = false;
-            chosenPath.TextChanged += delegate { save.IsEnabled = chosenPath.Text.Length > 0; };
-            var buttons = Row(); buttons.HorizontalAlignment = HorizontalAlignment.Right;
-            buttons.Children.Add(cancel); buttons.Children.Add(Space(8)); buttons.Children.Add(save);
-            form.Children.Add(buttons);
-            if (popup.ShowDialog() == true) Run(async () => { await Refresh(); Report(T("已添加存储位置。", "Storage location added.")); });
+            form.Children.Add(PickerRow(chosenPath, select)); form.Children.Add(Gap(16));
+            var cancel = Button(T("取消", "Cancel"), "storage-cancel", () => Navigate("storage"));
+            var instance = Current.String("instance_id");
+            var save = Button(T("添加", "Add"), "storage-save", () => Run(async () => {
+                await pipe.Request("storage-add", new { instance_id = instance, path = formPath, purpose = formExternal ? "external" : "managed" });
+                await ReturnTo("storage", T("已添加存储位置。", "Storage location added."));
+            }), "blue");
+            save.IsEnabled = !string.IsNullOrWhiteSpace(formPath);
+            chosenPath.TextChanged += delegate { formPath = chosenPath.Text.Trim(); save.IsEnabled = formPath.Length > 0; };
+            form.Children.Add(FormButtons(cancel, save));
+            body.Children.Add(WrapCard(form));
+            return body;
         }
 
-        void LibraryTask(string operation)
+        FrameworkElement LibraryTask(bool restoring)
         {
-            bool restoring = operation == "restore-library";
+            string operation = restoring ? "restore-library" : "create-library";
             string title = restoring ? T("恢复为独立副本", "Restore as a separate copy") : T("新建资料库", "Create library");
-            var popup = new Window
-            {
-                Owner = this, Title = title, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                SizeToContent = SizeToContent.Height, Width = 520, ResizeMode = ResizeMode.NoResize,
-                Background = White, Icon = Icon, FontFamily = FontFamily, ShowInTaskbar = false
-            };
-            using (var stream = Resource("Theme.xaml"))
-                popup.Resources.MergedDictionaries.Add((ResourceDictionary) System.Windows.Markup.XamlReader.Load(stream));
-            var form = new StackPanel { Margin = new Thickness(24) };
-            popup.Content = form;
-            form.Children.Add(Text(title, 20, Black, true)); form.Children.Add(Gap(13));
-            var input = new TextBox { Height = 38, MaxLength = 160, Margin = new Thickness(0, 4, 0, 12) };
-            var archive = new TextBox { Height = 38 };
-            var folder = new TextBox { IsReadOnly = true, Height = 38 };
+            var body = Body(title);
+            var form = new StackPanel();
+            var input = new TextBox { Height = 38, MaxLength = 160, Margin = new Thickness(0, 4, 0, 12), Text = formName };
+            var archive = new TextBox { Height = 38, Text = formArchive };
+            if (formPath.Length == 0 && Current.Exists) formPath = Path.GetDirectoryName(Current.String("root")) ?? "";
+            var folder = new TextBox { Height = 38, Text = formPath };
             Identify(input, "library-task-name", T("资料库名称", "Library name"));
             Identify(folder, "library-task-parent", T("存放目录", "Destination"));
             Identify(archive, "library-task-zip", T("备份 ZIP", "Backup ZIP"));
-            if (Current.Exists) folder.Text = Path.GetDirectoryName(Current.String("root"));
             if (restoring)
             {
                 var selectZip = Button(T("选择备份", "Choose backup"), "library-task-pick-zip", () => {
                     var file = new Microsoft.Win32.OpenFileDialog { Filter = T("ZIP 备份|*.zip", "ZIP backups|*.zip"), CheckFileExists = true };
-                    if (file.ShowDialog(popup) != true) return;
+                    if (file.ShowDialog(this) != true) return;
                     archive.Text = file.FileName;
                     if (input.Text.Length == 0) input.Text = Path.GetFileNameWithoutExtension(file.FileName) + T("-恢复副本", "-restored");
                 });
@@ -333,46 +333,48 @@ namespace LanCoveSettings
             form.Children.Add(Text(T("存放目录", "Destination folder"), 13, Muted));
             form.Children.Add(Gap(5));
             var selectFolder = Button(T("选择目录", "Choose folder"), "library-task-pick-parent", () => {
-                var path = FolderDialog.Select(popup, T("选择存放目录", "Choose destination folder"));
+                var path = FolderDialog.Select(this, T("选择存放目录", "Choose destination folder"));
                 if (path != null) folder.Text = path;
             });
             form.Children.Add(PickerRow(folder, selectFolder)); form.Children.Add(Gap(12));
-            var error = Text("", 13, Attention); error.TextWrapping = TextWrapping.Wrap;
-            form.Children.Add(error); form.Children.Add(Gap(8));
-            var cancel = Button(T("取消", "Cancel"), "library-task-cancel", popup.Close);
-            cancel.IsCancel = true;
-            bool busy = false;
-            string outcome = "";
-            Button save = Button(restoring ? T("恢复", "Restore") : T("创建", "Create"), "library-task-submit", async () => {
-                busy = true; form.IsEnabled = false;
-                error.Text = restoring ? T("正在核对备份并恢复文件…", "Verifying and restoring the backup…") : T("正在创建资料库…", "Creating the library…");
-                try
+            string parent = BackScreen();
+            var cancel = Button(T("取消", "Cancel"), "library-task-cancel", () => Navigate(parent));
+            var save = Button(restoring ? T("恢复", "Restore") : T("创建", "Create"), "library-task-submit", () => Run(async () => {
+                Report(restoring ? T("正在核对备份并恢复文件…", "Verifying and restoring the backup…") : T("正在创建资料库…", "Creating the library…"));
+                await pipe.Request(operation, new { name = formName, parent = formPath, archive = formArchive });
+                Record job;
+                do
                 {
-                    await pipe.Request(operation, new { name = input.Text, parent = folder.Text, archive = archive.Text.Trim() });
-                    Record job;
-                    do
-                    {
-                        await Task.Delay(240);
-                        job = await pipe.Request("library-job");
-                    } while (job.String("state") == "working");
-                    if (job.String("state") != "complete") throw new InvalidOperationException(job.String("error"));
-                    outcome = job.String("warning");
-                    if (outcome.Length == 0)
-                        outcome = (restoring ? T("已恢复副本 ", "Restored copy: ") : T("已创建资料库 ", "Created library: ")) + job.String("path");
-                    busy = false; popup.DialogResult = true;
-                }
-                catch (Exception failure)
-                {
-                    busy = false; form.IsEnabled = true; error.Text = failure.Message;
-                }
-            }, "blue");
-            popup.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs args) { args.Cancel = busy; };
+                    await Task.Delay(350);
+                    if (closed) return;
+                    job = await pipe.Request("library-job");
+                } while (job.String("state") == "working");
+                if (job.String("state") != "complete") throw new InvalidOperationException(job.String("error"));
+                string outcome = job.String("warning");
+                if (outcome.Length == 0)
+                    outcome = (restoring ? T("已恢复副本 ", "Restored copy: ") : T("已创建资料库 ", "Created library: ")) + job.String("path");
+                await ReturnTo("libraries", outcome);
+            }), "blue");
+            Action availability = () => {
+                formName = input.Text; formPath = folder.Text.Trim(); formArchive = archive.Text.Trim();
+                save.IsEnabled = !string.IsNullOrWhiteSpace(formName) && formPath.Length > 0 && (!restoring || formArchive.Length > 0);
+            };
+            input.TextChanged += delegate { availability(); };
+            archive.TextChanged += delegate { availability(); };
+            folder.TextChanged += delegate { availability(); };
+            availability();
             save.IsDefault = true;
+            form.Children.Add(FormButtons(cancel, save));
+            body.Children.Add(WrapCard(form));
+            input.Loaded += delegate { input.Focus(); };
+            return body;
+        }
+
+        static StackPanel FormButtons(Button cancel, Button save)
+        {
             var buttons = Row(); buttons.HorizontalAlignment = HorizontalAlignment.Right;
             buttons.Children.Add(cancel); buttons.Children.Add(Space(8)); buttons.Children.Add(save);
-            form.Children.Add(buttons);
-            popup.Loaded += delegate { input.Focus(); };
-            if (popup.ShowDialog() == true) Run(async () => { await Refresh(); Report(outcome); });
+            return buttons;
         }
 
         static Grid PickerRow(TextBox field, Button pick)
