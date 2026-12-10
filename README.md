@@ -5,32 +5,32 @@
   </picture>
 </p>
 
-<p align="center">把模型、图纸、视频和网页组件收进自己的素材库，在浏览器里预览、查版本，或共享给局域网里的同事。</p>
+<p align="center">在自己的文件目录中管理模型、图纸、视频和网页组件，在浏览器里预览、查版本，或共享给局域网里的同事。</p>
 
 <p align="center">
-  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.5/LanCove-1.8.5-Windows-x64-Setup.exe"><img src="./docs/images/download-windows.svg" alt="下载 Windows x64 安装包（.exe）" width="204"></a>
+  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.6/LanCove-1.8.6-Windows-x64-Setup.exe"><img src="./docs/images/download-windows.svg" alt="下载 Windows x64 安装包（.exe）" width="204"></a>
   &nbsp;
-  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.5/lancove-1.8.5-linux.tar.gz"><img src="./docs/images/download-linux.svg" alt="下载 Linux 服务端（.tar.gz）" width="164"></a>
+  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.6/lancove-1.8.6-linux.tar.gz"><img src="./docs/images/download-linux.svg" alt="下载 Linux 服务端（.tar.gz）" width="164"></a>
 </p>
 
-<p align="center"><a href="https://github.com/rutther/lan-cove/releases/tag/v1.8.5">1.8.5 发行说明</a> · <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.5/SHA256SUMS.txt">SHA-256 校验文件</a></p>
+<p align="center"><a href="https://github.com/rutther/lan-cove/releases/tag/v1.8.6">1.8.6 发行说明</a> · <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.6/SHA256SUMS.txt">SHA-256 校验文件</a></p>
 
 ## 看一版作品用了哪些文件
 
-在「树状全览」里按素材「部件引线与图形」筛选。作品《活动尺钩》的 **V003** 引用素材 **V1**，**V004** 引用素材 **V2**。展开 V2，就能看到这一版实际用到的 `graphics.css`、`graphics.js` 等文件。
+在「树状全览」里按资产「部件引线与图形」筛选。作品《活动尺钩》的 **V003** 引用该资产的 **V1**，**V004** 引用 **V2**。展开 V2，就能看到这一版实际用到的 `graphics.css`、`graphics.js` 等文件。
 
 ![作品依赖树：《活动尺钩》V003 引用「部件引线与图形」V1，V004 引用 V2，右侧已展开 V2 的五个引用文件](./docs/images/work-dependencies.png)
 
-## 按资产组浏览素材
+## 按资产组浏览文件
 
-![览库实际界面：左侧按资产组导航，右侧预览输送机模型、俯视图和动作视频](./docs/images/library-grid.png)
+![览库 1.8.6 的全部资产：左侧按文件目录和资产组浏览，右侧按文件大小排列输送机、执行器和传感器](./docs/images/library-grid.png)
 
 ## 开始使用
 
-- **Windows**　双击安装包，完成后从开始菜单打开「览库」。在「当前资料库」确认库名后点「打开资料库」。从设置或托盘选「软件更新」可打开独立更新窗口。
+- **Windows**　双击安装包，完成后从开始菜单启动览库。点「打开览库」即可查看这个 Windows 账号已登记目录中的资产和场景。点「管理目录」可以添加目录或查看离线位置。在「查看更新」里检查版本。
 - **Linux**　解压后进入目录，运行 `./asset-team`，在浏览器打开终端显示的地址。需要 Python 3.10 或以上版本及 sqlite3 模块。[Linux 部署说明](docs/release/linux.md)
 
-新建一个资产组，点「新建素材」添加文件。之后用「上传新版本」更新同一件素材，就能在详情页查看新旧版本。
+新建一个资产组，点「新建资产」添加文件。之后用「上传新版本」更新同一项资产，就能在详情页查看新旧版本。
 
 ## 在一个库里协作
 

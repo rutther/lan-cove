@@ -5,6 +5,7 @@ import os
 import socket
 import sqlite3
 import sys
+import threading
 import webbrowser
 import zipfile
 from pathlib import Path
@@ -19,13 +20,22 @@ from .web import create_app
 from .scene_import import REQUEST_LIMIT as SCENE_IMPORT_REQUEST_LIMIT
 
 
+def windows_local_appdata():
+    import ctypes
+    location = ctypes.create_unicode_buffer(32768)
+    if ctypes.windll.shell32.SHGetFolderPathW(None, 0x001c, None, 0, location) or not location.value:
+        raise OSError("无法取得当前 Windows 用户的本地应用数据目录。")
+    return Path(location.value)
+
+
 def app_home():
     if sys.platform=="win32":
-        return Path(os.environ.get("LOCALAPPDATA",Path.home()))/"AssetTeam"
+        location = os.environ.get("LOCALAPPDATA")
+        return (Path(location) if location else windows_local_appdata()) / "AssetTeam"
     return Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local"/"share"))/"asset-team"
 
 
-def make_server(root,host,port,shared,*,lan_browse=False,updater=None):
+def make_server(root,host,port,shared,*,lan_browse=False,updater=None,activity_tracker=None):
     try:
         ip=ipaddress.ip_address(host)
     except ValueError:
@@ -37,6 +47,8 @@ def make_server(root,host,port,shared,*,lan_browse=False,updater=None):
     if updater:
         updater.bind_library(root,host,port,shared,lan_browse)
     app=create_app(root,shared=shared,host=host,lan_browse=lan_browse,updater=updater)
+    if activity_tracker is not None:
+        app.wsgi_app = activity_tracker.middleware(app.wsgi_app)
     # Waitress parses the loop timeout as integer seconds. Its default blocks until I/O.
     options=dict(threads=6,channel_timeout=180,max_request_body_size=SCENE_IMPORT_REQUEST_LIMIT,
                  clear_untrusted_proxy_headers=True)
@@ -73,12 +85,13 @@ def make_server(root,host,port,shared,*,lan_browse=False,updater=None):
             server.task_dispatcher.shutdown()
             raise
     server.library_config = app.config
+    def network_busy():
+        listeners = (server, server.console) if server.console else (server,)
+        return any(channel.request or channel.requests or channel.total_outbufs_len
+                   for listener in listeners for channel in list(listener.active_channels.values()))
+    server.network_busy = network_busy
     if updater:
-        def network_busy():
-            listeners = (server, server.console) if server.console else (server,)
-            return any(channel.request or channel.requests or channel.total_outbufs_len
-                       for listener in listeners for channel in list(listener.active_channels.values()))
-        updater.network_busy = network_busy
+        updater.network_busy = server.network_busy
         updater.verify_restart(root,int(server.effective_port))
     return server,app.extensions["library"],f"http://{host}:{server.effective_port}/"
 
@@ -155,7 +168,12 @@ def main(argv=None, *, resuming=False):
             from .desktop import run
             run(background=getattr(args,"background",False));return 0
         if args.command=="restore":
-            print(restore(args.archive,args.target));return 0
+            from . import known_libraries
+            from .desktop_service import read_identity
+            restored = restore(args.archive, args.target)
+            known_libraries.remember(app_home(), restored, read_identity(restored), opened=False, reinstate=True)
+            print(restored)
+            return 0
         if args.command=="backup":
             if not (args.data_dir/"library.sqlite3").is_file():
                 raise Problem("所选目录内没有资料库。")
@@ -168,7 +186,7 @@ def main(argv=None, *, resuming=False):
         shared=args.team or args.lan_browse
         from .updates import Updater
         updater = Updater(app_home())
-        from .desktop_service import check_remembered, startup_library
+        from .desktop_service import DesktopService, check_remembered, startup_library
         from . import known_libraries
         if args.data_dir is None:
             args.data_dir,_ = startup_library(updater.home)
@@ -177,6 +195,10 @@ def main(argv=None, *, resuming=False):
             if entry:
                 check_remembered(args.data_dir,entry)
         server,lib,url=make_server(args.data_dir,args.host,args.port,shared,lan_browse=args.lan_browse,updater=updater)
+        host = DesktopService(updater.home / "desktop.json", updater)
+        host.server, host.lib, host.thread = server, lib, threading.current_thread()
+        server.library_config["DESKTOP_CATALOGS"] = host
+        updater.network_busy = lambda: server.network_busy() or host.views_busy()
         if not updater.recovery_error:
             from .update_recovery import identity
             try:
@@ -188,7 +210,6 @@ def main(argv=None, *, resuming=False):
                        "--port", str(server.effective_port)]
             updater.finish = lambda: os.execv(sys.executable, command)
         elif sys.platform=="win32" and updater.base:
-            import threading
             stop=threading.Event()
             updater.finish=stop.set
         updater.schedule()
@@ -206,9 +227,13 @@ def main(argv=None, *, resuming=False):
                 while server_thread.is_alive() and not stop.wait(.5):
                     pass
             finally:
+                host.close_views()
                 retire(server,server_thread)
         else:
-            server.run()
+            try:
+                server.run()
+            finally:
+                host.close_views()
     except (Problem,OSError,sqlite3.Error,zipfile.BadZipFile,ValueError,json.JSONDecodeError) as e:
         message=f"无法完成操作 · {e}"
         pending=locals().get("updater")

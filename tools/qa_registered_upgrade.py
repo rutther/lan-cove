@@ -1,4 +1,4 @@
-"""Exercise published Windows installations against an unpublished 1.8.5 Setup.
+"""Exercise published Windows installations against an unpublished 1.8.6 Setup.
 
 Run in a fresh disposable Windows guest. --verify-only never launches an installer.
 """
@@ -23,8 +23,10 @@ from contextlib import closing
 from urllib.request import Request, urlopen
 
 
-TARGET = "1.8.5"
+TARGET = "1.8.6"
 RELEASES = {
+    "1.8.5": ("2a0f48850ae1945b834fd35e312fe00803b71c52791af314531a5251808cf93d",
+              "13a3a80f3288659335ba591d504b4a563c9a5999870065c169ebae037359fd0a"),
     "1.8.4": ("f1ff8bcec41c9a29b782fb824daf03cff25e969ad78805e286bd7c7ad1a64bb2",
               "4e3c2df07e47efaacd32d9e8b074a93000efff956936ee5a360ba8b22b5d32d6"),
     "1.8.1": ("9342fea69c2de653743a6dc9a5fe2f7d38cd2325993a7156802ba847c1431fda",
@@ -36,6 +38,7 @@ RELEASES = {
 }
 REG = r"Software\AssetTeam\Installer"
 SERVER_BUNDLES = {
+    "1.8.5": "7fd754d340a8124878ce8eb8c8bd4aaae9a883dce00de385c8aa5d73077b91b9",
     "1.8.4": "8dda354d3ed7dc0b49e5b50c6122daad180d5e6e68c00b1e9943ca706db5e40b",
     "1.8.1": "4bb59e44bdf7514d6b0ebad8d5417c98f13b7f3767edbd22ed4987375fc88383",
     "1.8.2": "5049162f75f2297f9ebc6a1d2012690f33f17856954815360e9c0b61e683331d",
@@ -424,7 +427,7 @@ def run(args, evidence):
         stop_fixture(otherport, other, old, exe)
     def start_update():
         return handoff(args.candidate, evidence["candidate_sha256"], old, primary, exe, mainport, desktop)
-    if old == "1.8.4":
+    if old in ("1.8.4", "1.8.5"):
         # Test the published preflight inside the real primary process; its own
         # one-file parent/child PIDs must be distinguished from the other service.
         def live_check():
@@ -436,12 +439,12 @@ def run(args, evidence):
                 return json.load(response)["preflight"]
         blocked = live_check()
         require(blocked["state"] == "blocked" and any(not o["managed"] for o in blocked["owners"]),
-                "Published 1.8.4 failed to detect the separate running old library")
+                f"Published {old} failed to detect the separate running old library")
         ready(mainport, primary, old)
         release_external()
         deadline = time.monotonic() + 25
         while live_check()["state"] != "ready":
-            require(time.monotonic() < deadline, "Published 1.8.4 could not release its preflight block")
+            require(time.monotonic() < deadline, f"Published {old} could not release its preflight block")
             time.sleep(.3)
         # The isolated copy of the official worker is outside the old server PID.
         # Retire that controlled process so the real second preflight sees a free EXE.
@@ -455,7 +458,7 @@ def run(args, evidence):
         setup, receipt = handoff(args.candidate, evidence["candidate_sha256"], old,
                                  primary, exe, mainport, desktop, primary_stopped=True)
         code = setup.wait(timeout=180)
-        retry = {"button": "published 1.8.4 preflight recheck"}
+        retry = {"button": f"published {old} preflight recheck"}
     else:
         setup, receipt = start_update()
         code, cancel = interact(setup, release_external, "cancel")

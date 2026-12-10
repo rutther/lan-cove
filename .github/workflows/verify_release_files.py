@@ -6,7 +6,7 @@ import re
 
 
 def verify(folder, setup_digest):
-    version = "1.8.5"
+    version = "1.8.6"
     setup = f"LanCove-{version}-Windows-x64-Setup.exe"
     expected = {setup, f"asset_team-{version}-py3-none-any.whl", f"lancove-{version}-linux.tar.gz"}
     expected.update(f"asset-team-{version}-{suffix}" for suffix in

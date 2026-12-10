@@ -9,7 +9,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .cli import make_server
-from . import known_libraries
+from . import known_libraries, local_catalogs, maintenance
+from .library import Problem
 
 
 def read_identity(path):
@@ -45,36 +46,33 @@ def startup_library(home):
     """Resolve the same default for the desktop and an unqualified serve command."""
     home = Path(home)
     entries = known_libraries.entries(home)
-    failure = ""
-    for record in entries:
-        if not record["opened"] or not record["root"]:
-            continue
-        path = Path(record["root"])
+    # Preserve the last explicit choice. An online registered folder can still
+    # host the local homepage when every previously opened drive is unplugged.
+    preferred = None
+    prefs = home / "desktop.json"
+    if prefs.is_file():
         try:
-            check_remembered(path, record)
+            record = json.loads(prefs.read_text(encoding="utf-8-sig"))
+            if isinstance(record, dict) and isinstance(record.get("root"), str):
+                preferred = Path(record["root"])
+        except (OSError, ValueError):
+            pass  # The durable directory registry also contains listener settings.
+    def priority(row):
+        path = Path(row["root"])
+        return (not row["opened"], -row["last_used_ns"], path != preferred,
+                path not in (home / "Library", home / "MediaLibrary"))
+    failure = ""
+    for row in sorted((r for r in entries if r["root"]), key=priority):
+        path = Path(row["root"])
+        try:
+            check_remembered(path, row)
         except (ValueError, OSError, sqlite3.Error) as exc:
             if not failure:
                 failure = f"{path} · {exc}"
             continue
-        return path, record
-    prefs = home / "desktop.json"
-    if prefs.exists():
-        record = json.loads(prefs.read_text(encoding="utf-8-sig"))
-        if not isinstance(record, dict) or (not isinstance(record.get("root"), str) or not Path(record["root"]).is_absolute()):
-            raise ValueError("启动设置缺少资料库位置，请选择已有库。")
-        path = Path(record["root"])
-        match = next((row for row in entries if row["root"] and Path(row["root"]) == path), None)
-        if not match or not match["opened"]:
-            check_remembered(path, match or record)
-            return path, match or record
-    if any(row["opened"] for row in entries):
-        raise ValueError("曾打开的资料库尚未就绪，请连接原磁盘或选择已有库。" + (" " + failure if failure else ""))
-    for name in ("Library", "MediaLibrary"):
-        path = home / name
-        if (path / "library.sqlite3").is_file():
-            return path, read_identity(path)
-    if entries:
-        raise ValueError("请选择要打开的已有资料库。")
+        return path, row
+    if entries or prefs.exists():
+        raise ValueError("已登记的文件目录暂时不可用，请连接原磁盘。" + (" " + failure if failure else ""))
     path = home / "Library"
     if path.exists() and any(path.iterdir()):
         raise ValueError("默认目录缺少资料库数据库，请确认原目录。")
@@ -109,6 +107,59 @@ class DesktopService:
         self.shared = False
         self.lan_browse = True
         self.bookmark_error = ""
+        self.local_views = {}
+        self.view_lock = threading.Lock()
+        self.closing = False
+
+    def registered_directory(self, key):
+        return local_catalogs.registered_directory(self.preferences.parent, key)
+
+    def open_local_view(self, key):
+        """Keep the shared listener and its saved startup preferences intact."""
+        with self.view_lock:
+            if self.closing:
+                raise Problem("览库正在退出。", 409)
+            saved = self.registered_directory(key)
+            if not saved or not local_catalogs.describe(saved):
+                raise Problem("库目录不可用或已更换，请在桌面设置中检查。", 409)
+            path = Path(saved["root"])
+            if self.running and self.lib.root == path:
+                return self.server.admin_url
+            if key not in self.local_views:
+                server, lib, url = make_server(path, "127.0.0.1", 0, False, activity_tracker=self.updater)
+                thread = threading.Thread(target=server.run, name="LAN-COVE local library", daemon=True)
+                try:
+                    identity = check_remembered(path, saved)
+                    if not saved["instance_id"]:
+                        known_libraries.remember(self.preferences.parent, path, identity, opened=False)
+                    server.library_config["DESKTOP_CATALOGS"] = self
+                    thread.start()
+                except BaseException:
+                    retire(server, thread)
+                    raise
+                self.local_views[key] = server, thread, lib
+            return self.local_views[key][0].admin_url
+
+    def forget_directory(self, key):
+        with self.view_lock:
+            saved = self.registered_directory(key)
+            if not saved:
+                raise Problem("文件目录未登记。", 404)
+            if self.running and Path(saved["root"]) == self.lib.root:
+                raise Problem("该目录正在提供服务。", 409)
+            view = self.local_views.get(key)
+            if view and (view[0].network_busy() or maintenance.has_active_job(view[2])):
+                raise Problem("请等目录中的操作完成后再移除。", 409)
+            known_libraries.forget(self.preferences.parent, saved["root"])
+            if view:
+                retire(view[0], view[1])
+                self.local_views.pop(key)
+        return {}
+
+    def views_busy(self):
+        with self.view_lock:
+            return any(server.network_busy() or maintenance.has_active_job(lib)
+                       for server, _, lib in self.local_views.values())
 
     @property
     def running(self):
@@ -161,6 +212,7 @@ class DesktopService:
             # A temporary listener during update recovery must not replace the saved address.
             remember = remember and not (self.updater and self.updater.recovery_error)
             thread = threading.Thread(target=server.run, name="Asset Team HTTP", daemon=True)
+            server.library_config["DESKTOP_CATALOGS"] = self
             try:
                 identity = read_identity(path)
                 thread.start()
@@ -179,6 +231,7 @@ class DesktopService:
         self.server, self.thread, self.lib = server, thread, lib
         self.url, self.shared, self.host, self.identity = url, shared, host, identity
         self.lan_browse = lan_browse
+        self.closing = False
         if previous[0]:
             retire(*previous)
         if remember:
@@ -218,7 +271,15 @@ class DesktopService:
         except (OSError, sqlite3.Error):
             self.bookmark_error = "当前库已打开，未能写入已知资料库列表。"
 
+    def close_views(self):
+        with self.view_lock:
+            self.closing = True
+            views, self.local_views = self.local_views, {}
+        for server, thread, _ in views.values():
+            retire(server, thread)
+
     def close(self):
+        self.close_views()
         if self.server:
             retire(self.server, self.thread)
             self.server = self.thread = None

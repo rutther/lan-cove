@@ -1,5 +1,5 @@
 import {$,api,escape as h,enc,fmt,date,notify,folderPath,folderTrail,folderOptions,copy,versionLabel} from "./common.js";
-import {assetForm,groupForm,versionForm,decision,locationForm,manageTags,saveFilter,moveForm} from "./forms.js";
+import {destinationForm,assetForm,groupForm,versionForm,decision,locationForm,manageTags,saveFilter,moveForm} from "./forms.js";
 import {groupTree,groupColors,toggleBranch} from "./groups.js";
 import {mountOverview,overviewMarkup} from "./overview.js";
 
@@ -90,6 +90,14 @@ function filters(edit={},replace=false) {
 }
 const active = v=>v?' aria-current="page"':"";
 const sceneList="#/?kind=scene";
+const localAssets="#/local-assets",localScenes="#/local-scenes";
+let directorySummaries=[];
+function localCollection(){
+  const path=location.hash.split("?")[0];
+  if(!info?.local_directories || directorySummaries.length<2)return null;
+  if(path===localScenes)return "scenes";
+  return path===localAssets || !location.hash || location.hash==="#/" ? "assets" : null;
+}
 function sceneCollection(params){
   return params.get("kind")==="scene"&&params.get("trash")!=="1";
 }
@@ -131,10 +139,13 @@ function sceneNavigation(selected, inScenes) {
     return '<li style="--level:'+level+';--group-color:'+colors.get(g.id)+'"><div class="tree-row'+(inScenes&&selected===g.id?' selected':'')+'">'+toggle+link+'</div>'+nested+'</li>';
   }
   const create=info.can_manage?'<a class="rail-create" href="'+sceneEditorHref(inScenes&&groups.has(selected)?selected:null)+'" aria-label="在场景组中新建场景">＋ 新建场景</a>':'';
+  const emptyScope=!info.counts.scene && info.library_name
+    ? '<div class="scene-library-note"><span>'+h('“'+info.library_name+'”中没有可见场景。')+'</span>'+
+      (info.desktop_settings?btn("查看其他库","desktop-settings","quiet"):"")+'</div>' : "";
   return '<section class="nav-section scene-section" aria-labelledby="scene-section-title"><div class="nav-heading"><h2 id="scene-section-title">场景组</h2>'+create+'</div>'+
-    scopeRow("scope-scenes","全部",info.counts.scene||0,groupLink(null),inScenes&&!selected)+
+    scopeRow("scope-scenes",info.local_directories&&directorySummaries.length>1?"此目录的场景":"全部",info.counts.scene||0,groupLink(null),inScenes&&!selected)+
     scopeRow("scope-scenes-unassigned","未分组",direct.unassigned||0,groupLink("unassigned"),inScenes&&selected==="unassigned")+
-    '<ul class="group-tree scene-tree" aria-label="场景目录">'+(children.get(null)||[]).map(g=>branch(g,0)).join('')+'</ul></section>';
+    '<ul class="group-tree scene-tree" aria-label="场景目录">'+(children.get(null)||[]).map(g=>branch(g,0)).join('')+'</ul>'+emptyScope+'</section>';
 }
 function sceneEditorHref(folder) {
   return "/library-ui/scene.html"+(folder?"?folder="+enc(folder):"");
@@ -142,12 +153,186 @@ function sceneEditorHref(folder) {
 function scopeRow(id,label,count,href,selected,folder){
   return '<a class="nav-item" id="'+id+'"'+(folder===undefined?'':' data-scope="'+h(folder)+'"')+' href="'+h(href)+'"'+active(selected)+'><span>'+h(label)+'</span><small>'+count+'</small></a>';
 }
+function localNav(collection){
+  const total=field=>{
+    const verified=directorySummaries.filter(row=>row[field]!=null);
+    if(!verified.length)return "—";
+    return verified.reduce((sum,row)=>sum+row[field],0)+(verified.length<directorySummaries.length?"+":"");
+  };
+  return '<section class="nav-section"><div class="nav-heading"><h2>所有文件目录</h2></div>'+
+    scopeRow("scope-local-assets","全部资产",total("asset_count"),localAssets,collection==="assets")+
+    scopeRow("scope-local-scenes","全部场景",total("scene_count"),localScenes,collection==="scenes")+'</section>';
+}
+
+let localIndexTime=0;
+function directoryHref(collection, source, folder, query, sort=route().params.get("sort")) {
+  const params=new URLSearchParams();
+  if(source)params.set("source",source);
+  if(folder)params.set("folder",folder);
+  if(query)params.set("q",query);
+  if(sort && sort!=="new")params.set("sort",sort);
+  return (collection==="scenes"?localScenes:localAssets)+(params.size?"?"+params:"");
+}
+
+function directoryBranches(directories, collection, source, folder, query) {
+  return ["assets","scenes"].map(kind=>{
+    const scenes=kind==="scenes";
+    const trees=directories.filter(d=>d.key && (!scenes || d.scene_count)).map(dir=>{
+      const prefix=kind+"-"+dir.key+"-";
+      const all=dir.folders||[];
+      const used=new Set();
+      if(scenes){
+        for(const item of dir.items||[])if(item.kind==="scene" && !used.has(item.folder_id)){
+          for(const group of folderTrail({folders:all},item.folder_id))used.add(group.id);
+        }
+      }
+      const folders=all.filter(g=>!scenes||used.has(g.id)).map(g=>({...g,id:prefix+g.id,parent:g.parent?prefix+g.parent:null}));
+      const selected=collection===kind && source===dir.key;
+      const scope=directoryHref(kind,dir.key,null,query);
+      return '<section class="local-source'+(scenes?' scene-tree':'')+'"><a class="nav-item" href="'+h(scope)+'"'+active(selected&&!folder)+'><span translate="no">'+
+        h(dir.name)+'</span><small>'+h((scenes?dir.scene_count:dir.asset_count)??"—")+'</small></a>'+
+        groupTree({folders},selected&&folder?prefix+folder:null,id=>directoryHref(kind,dir.key,id.slice(prefix.length),query))+'</section>';
+    }).join("");
+    const create=scenes?btn("＋ 新建场景","local-create-scene","quiet rail-create"):btn("＋ 新建资产组","local-create-group","quiet rail-create");
+    return '<section class="nav-section"><div class="nav-heading"><h2>'+(scenes?"场景组":"资产组")+'</h2>'+create+'</div>'+trees+'</section>';
+  }).join("");
+}
+
+const sortControl='<select id="sort" class="filter" aria-label="排序"><option value="new">最近更新</option><option value="name">按名称</option><option value="old">最早更新</option><option value="size-desc">文件大小：从大到小</option><option value="size-asc">文件大小：从小到大</option></select>';
+
+async function directoryList(collection,params,token){
+  const previous=directorySummaries;
+  if(Date.now()-localIndexTime>3000 || !previous.some(d=>Array.isArray(d.items))){
+    const {directories}=await api("/desktop/directories?items=assets");
+    if(token!==generation)return;
+    directorySummaries=directories;
+    localIndexTime=Date.now();
+  }
+  const directories=directorySummaries;
+  const scenes=collection==="scenes", source=params.get("source"), folder=params.get("folder");
+  const query=(params.get("q")||"").trim(), needle=query.toLocaleLowerCase();
+  input.value=query;
+  const sourceRecord=directories.find(d=>d.key===source);
+  const title=sourceRecord?.folders?.find(g=>g.id===folder)?.name || sourceRecord?.name || (scenes?"全部场景":"全部资产");
+  $("#nav").innerHTML=localNav(!source?collection:null)+directoryBranches(directories,collection,source,folder,query);
+  $("#library-identity").hidden=true;
+  const items=[], groups=[], byId=new Map();
+  const sources=directories.filter(d=>!source||source===d.key);
+  for(const dir of sources){
+    if(dir.asset_count==null)continue;
+    const catalog={folders:dir.folders||[]};
+    groups.push({id:dir.key,name:dir.name,parent:null});
+    for(const g of catalog.folders)groups.push({...g,id:dir.key+"/"+g.id,parent:g.parent?dir.key+"/"+g.parent:dir.key});
+    for(const item of dir.items||[]){
+      if(scenes && item.kind!=="scene")continue;
+      const trail=folderTrail(catalog,item.folder_id);
+      if(folder&&!trail.some(g=>g.id===folder))continue;
+      if(needle&&![dir.name,item.name,item.filename||"",...(item.filenames||[]),...(item.tags||[]),...trail.map(g=>g.name)].some(s=>s.toLocaleLowerCase().includes(needle)))continue;
+      const id=dir.key+"/"+item.id;
+      const entry={...item,id,assetId:item.id,source:dir.key,kind:item.kind||"other",
+        folder:item.folder_id?dir.key+"/"+item.folder_id:dir.key,path:[dir.name,...trail.map(g=>g.name)].join(" / "),
+        href:"#/from/"+enc(dir.key)+"/"+enc(item.id)};
+      items.push(entry);
+      byId.set(id,entry);
+    }
+  }
+  const sort=params.get("sort")||"new";
+  const compareText=new Intl.Collator(document.documentElement.lang||"zh-CN",{numeric:true}).compare;
+  items.sort((a,b)=>{
+    if(sort==="size-desc" || sort==="size-asc"){
+      const size=(a.bytes??0)-(b.bytes??0);
+      if(size)return sort==="size-desc"?-size:size;
+    }else if(sort!=="name"){
+      const time=(a.modified||"").localeCompare(b.modified||"");
+      if(time)return sort==="old"?time:-time;
+    }
+    return compareText(a.name,b.name)||compareText(a.path,b.path)||a.id.localeCompare(b.id);
+  });
+  const mode=views[collection], count=items.length+(scenes?" 个场景":" 项资产");
+  const scoped=sourceRecord?.asset_count!=null?btn("管理此目录","local-manage","secondary"):"";
+  const actions=scenes?btn("导入场景","local-import")+btn("新建场景","local-create-scene","primary"):btn("＋ 新建资产","new","primary");
+  const switcher='<div class="view-switch">'+[["tree","树状全览","tree-glyph"],["grid","网格视图","grid-glyph"],["list","列表视图","list-glyph"]].map(([value,name,icon])=>
+    '<button type="button" data-act="'+value+'" aria-label="'+name+'" aria-pressed="'+(mode===value)+'"><i class="'+icon+'"></i></button>').join("")+'</div>';
+  const offline=sources.filter(d=>d.asset_count==null).map(d=>h(d.name)).join("、");
+  main.innerHTML='<header class="catalog-page-header"><div class="page-head"><h1>'+h(title)+'</h1><div class="actions">'+scoped+actions+'</div></div></header>'+
+    '<div class="catalog-controls"><div class="toolbar result-bar"><strong id="result-count" role="status">'+count+'</strong><div class="controls">'+sortControl+switcher+'</div></div></div>'+
+    (offline?'<p role="status">目录离线或暂时无法读取 · '+offline+'</p>':'')+
+    (items.length===0?'<div class="empty"><h2>没有匹配的结果</h2></div>':mode==="tree"?overviewMarkup(items.length,items.length):
+    '<div class="'+(mode==="grid"?"gallery local-gallery":"local-list")+'">'+items.map(item=>directoryItem(item,mode)).join("")+'</div>');
+  $("#sort").value=sort;
+  if(mode==="tree"&&items.length){
+    overview=mountOverview($(".asset-graph-shell"),{types:info.types,folders:groups,features:info.features},items,
+      folder&&source?source+"/"+folder:source,title,!needle&&!scenes,{
+        active:()=>false,
+        async loadWorks(){
+          const rows=[];
+          for(const dir of sources.filter(d=>d.has_dependencies)){
+            let cursor=["",""];
+            do{
+              if(token!==generation)return [];
+              const page=await api("/desktop/directories/"+enc(dir.key)+"/open","POST",{dependencies:cursor});
+              for(const row of page.dependencies.items){
+                rows.push({...row,asset:dir.key+"/"+row.asset,source:dir.key,origin:new URL(page.url).origin});
+              }
+              cursor=page.dependencies.next;
+            }while(cursor);
+          }
+          return rows;
+        },
+        async loadAsset(id){
+          const item=byId.get(id);
+          const result=await api("/desktop/directories/"+enc(item.source)+"/open","POST",{asset:item.assetId});
+          return {...result.asset,baseUrl:new URL(result.url).origin};
+        }
+      });
+  }
+}
+
+function directoryItem(item,mode){
+  const kind=info.types[item.kind]||item.kind;
+  const thumb=item.version&&(item.preview||item.kind==="image")
+    ? '<img loading="lazy" alt="" src="/api/v1/desktop/directories/'+enc(item.source)+'/covers/'+enc(item.version)+'">'
+    : '<div class="art-txt">'+h((item.filename||"").split(".").pop()?.toUpperCase()||kind)+'</div>';
+  const version=item.number?"V"+item.number:"";
+  const text='<span translate="no">'+h(item.name)+'</span>';
+  const path='<span translate="no" title="'+h(item.path)+'">'+h(item.path)+'</span>';
+  const body=mode==="grid"?'<div class="card-art">'+thumb+'<span class="format">'+h(kind)+'</span></div>'+
+    '<div class="card-info"><div class="card-name"><h2>'+text+'</h2><b class="card-version">'+version+'</b></div><p class="card-meta">'+path+'<span>'+fmt(item.bytes)+'</span></p></div>'
+    :'<div class="list-name"><div class="mini-art">'+thumb+'</div><strong>'+text+'</strong></div>'+path+'<span>'+h(kind)+'</span><span>'+version+'</span><span>'+fmt(item.bytes)+'</span>';
+  return '<a class="'+(mode==="grid"?"asset-card":"list-row")+'" href="'+h(item.href)+'" data-item="'+h(item.assetId)+'">'+body+'</a>';
+}
+
+function createInDirectory(action){
+  const params=route().params;
+  const selected=params.get("source")||directorySummaries.find(d=>d.current)?.key;
+  destinationForm(directorySummaries,selected,async key=>{
+    const {url}=await api("/desktop/directories/"+enc(key)+"/open","POST",{});
+    const folder=key===params.get("source")?params.get("folder"):null;
+    if(action==="scene")location.assign(new URL(sceneEditorHref(folder),url));
+    else{
+      const address=new URL(url);
+      address.searchParams.set("new",action);
+      const scope=new URLSearchParams({scope:"directory"});
+      if(action==="import")scope.set("kind","scene");
+      if(folder)scope.set("folder",folder);
+      address.hash="/?"+scope;
+      location.assign(address);
+    }
+  });
+}
+
+function newAsset(){
+  if(localCollection())createInDirectory("asset");
+  else assetForm(info,route().params.get("folder"),null,afterAsset);
+}
+
 function sidebar(p, query=p) {
   const group=p.get("folder"),trash=p.get("trash")==="1";
   const nav=$("#nav"),focus=nav.contains(document.activeElement)?document.activeElement.id:"";
   const href=id=>scopeHref(query,id);
   const scenes=sceneCollection(p);
-  nav.innerHTML='<section class="nav-section asset-section" aria-labelledby="asset-section-title"><div class="nav-heading"><h2 id="asset-section-title">资产组</h2>'+
+  $("#library-identity").hidden=!info.library_name;
+  nav.innerHTML=(info.local_directories&&directorySummaries.length>1?localNav(null):"")+'<section class="nav-section asset-section" aria-labelledby="asset-section-title"><div class="nav-heading"><h2 id="asset-section-title">资产组</h2>'+
     (info.can_group?'<button type="button" class="quiet rail-create" data-act="group"><span aria-hidden="true">＋</span> 新建资产组</button>':'')+'</div>'+
     scopeRow("scope-all","全部",Object.values(info.counts).reduce((a,b)=>a+b,0),href(null),!trash&&!group&&!scenes,"")+
     (info.features?.includes("folder_scopes")?scopeRow("scope-unassigned","未分组",info.unassigned||0,href("unassigned"),!trash&&!scenes&&group==="unassigned","unassigned"):"")+
@@ -329,7 +514,7 @@ async function list(p,token) {
     '<div class="toolbar result-bar"><div class="result-summary"><strong id="result-count" role="status">'+result.total+(scenes?' 个场景':' 项资产')+'</strong>'+
     (hasChildren?(scopeTools?'<label class="include-subgroups"><input id="include-children" type="checkbox" '+(direct?"":"checked")+'>'+(scenes?'显示下级目录的场景':'包含子组')+'</label>':'<span>含子组</span>'):"")+'</div><div class="controls">'+
     (!trash && result.items.length>0?'<button class="secondary small pick-toggle" type="button" data-act="pick" aria-pressed="'+picking+'">'+(picking?"取消选择":scenes?"选择场景":"选择资产")+'</button>':"")+
-    '<select id="sort" class="filter" aria-label="排序"><option value="new">最近更新</option><option value="name">按名称</option><option value="old">最早更新</option><option value="size-desc">文件大小：从大到小</option><option value="size-asc">文件大小：从小到大</option></select>'+
+    sortControl+
     '<div class="view-switch"><button type="button" class="tree-view-switch" data-act="tree" aria-label="树状全览" title="树状全览" aria-pressed="'+(modality==="tree")+'"><i class="tree-glyph" aria-hidden="true"></i><span>树状全览</span></button><button type="button" data-act="grid" aria-label="网格视图" aria-pressed="'+(modality==="grid")+'"><i class="grid-glyph"></i></button><button type="button" data-act="list" aria-label="列表视图" aria-pressed="'+(modality==="list")+'"><i class="list-glyph"></i></button></div></div></div></div>'+
     (tree||picking?'<div class="selection-bar"'+(picking?"":" hidden")+'><button type="button" class="secondary small" id="download-picked" data-act="download-picked" title="打包下载所选资产的当前版本文件" disabled>下载 ZIP</button><label><input type="checkbox" id="pick-all">'+(tree?"选中全部结果":"选中本页")+'</label><span id="pick-count" role="status"></span>'+(info.can_manage!==false && info.features?.includes("batch_move")?'<button type="button" class="primary small" id="move-picked" data-act="move" disabled>移动到资产组</button>':"")+'</div>':"")+
     (tree?overviewMarkup(result.items.length,result.total):
@@ -536,6 +721,7 @@ async function hydrateViewer(container,v,f) {
   }
 }
 async function render(refresh=false) {
+  if(refresh)localIndexTime=0;
   overview?.dispose();
   overview=undefined;
   const token=++generation;
@@ -560,6 +746,8 @@ async function render(refresh=false) {
         location.replace(currentUrl);
         return;
       }
+      directorySummaries=data.local_directories?(await api("/desktop/directories")).directories:[];
+      if(token!==generation)return;
       info=data;
       const version=$("#product-version");
       version.textContent=versionLabel(data);
@@ -615,8 +803,16 @@ async function render(refresh=false) {
         }
       }
     }
+    const from=location.hash.match(/^#\/from\/([^/]+)\/([^/?]+)$/);
+    if(from){
+      const {url}=await api("/desktop/directories/"+enc(decodeURIComponent(from[1]))+"/open","POST",{});
+      if(token===generation)location.replace(url+assetLink(decodeURIComponent(from[2])));
+      return;
+    }
     const r=route();
-    if(r.id){
+    if(localCollection()){
+      await directoryList(localCollection(),r.params,token);
+    }else if(r.id){
       lastList=history.state?.assetList||lastList;
       if(!history.state?.assetList)history.replaceState({assetList:lastList},"");
       await detail(r,token);
@@ -659,7 +855,7 @@ document.addEventListener("click",async e=>{
     if(link.closest(".scene-section,.group-ancestors") && !link.hasAttribute("data-scope")){
       clearTimeout(debounce);debounce=null;
     }
-    if(link.hasAttribute("data-scope")){
+    if(link.hasAttribute("data-scope") && !link.closest(".local-source")){
       e.preventDefault();
       const p=route().id?new URLSearchParams(lastList.split("?")[1]||""):route().params;
       if(sceneCollection(p)){
@@ -695,7 +891,18 @@ document.addEventListener("click",async e=>{
         if(info.can_manage && sceneCollection(r.params))await import("/library-ui/scene-import.js").then(({openSceneImport})=>openSceneImport(info,b,()=>render(true)));
         break;
       }
-      case "new":assetForm(info,r.params.get("folder"),null,afterAsset);break;
+      case "new":newAsset();break;
+      case "local-create-scene":createInDirectory("scene");break;
+      case "local-import":createInDirectory("import");break;
+      case "local-create-group":createInDirectory("group");break;
+      case "local-manage":{
+        const {url}=await api("/desktop/directories/"+enc(r.params.get("source"))+"/open","POST",{});
+        const scope=new URLSearchParams({scope:"directory"});
+        if(localCollection()==="scenes")scope.set("kind","scene");
+        if(r.params.get("folder"))scope.set("folder",r.params.get("folder"));
+        location.assign(url+"#/?"+scope);
+        break;
+      }
       case "edit":assetForm(info,null,current,afterAsset);break;
       case "version":versionForm(info,current,afterAsset);break;
       case "group":groupForm(info,null,afterFolder);break;
@@ -710,7 +917,15 @@ document.addEventListener("click",async e=>{
       case "location":locationForm(info);break;
       case "desktop-settings":
         await api("/desktop/settings","POST",{});
-        notify("已打开桌面设置，选择资料库后点「应用」。");break;
+        notify("已打开桌面资料库列表。");break;
+      case "open-directory":{
+        b.disabled=true;
+        try {
+          const {url}=await api("/desktop/directories/"+enc(b.dataset.library)+"/open","POST",{});
+          location.assign(url+(b.dataset.item?assetLink(b.dataset.item):(localCollection()==="scenes"?sceneList:"#/?scope=directory")));
+        }finally{b.disabled=false;}
+        break;
+      }
       case "tags":manageTags(info,()=>render(true));break;
       case "save-filter":saveFilter(r.params,()=>render(true));break;
       case "pick":
@@ -755,7 +970,7 @@ document.addEventListener("click",async e=>{
         if(version?.id===v && selected?.ordinal===f)$("#work-copy").textContent=result.path;
         notify("已生成可用原名打开的文件副本");break;}
       case "tree":case "grid":case "list":{
-        const collection=sceneCollection(r.params)?"scenes":"assets";
+        const collection=localCollection()||(sceneCollection(r.params)?"scenes":"assets");
         views[collection]=act;
         try { sessionStorage.setItem(viewKey(collection),act); } catch { /* Optional persistence. */ }
         await render();
@@ -799,11 +1014,23 @@ main.addEventListener("change",e=>{
   }
   if(id==="include-children")filters({include_children:e.target.checked?null:"0"});
   if(id==="extension")filters({extension:value.trim().toLowerCase().replace(/^\./,"")});
+  if(id==="sort"&&localCollection()){
+    const params=route().params;
+    location.hash=directoryHref(localCollection(),params.get("source"),params.get("folder"),input.value.trim(),value);
+    return;
+  }
   if(id==="folder"||id==="kind"||id==="sort")filters({[id]:value});
   if(id==="add-tag" && value)filters({tag:[...route().params.getAll("tag"),value]});
 
 });
-input.addEventListener("input",()=>{clearTimeout(debounce);debounce=setTimeout(()=>{debounce=null;filters({q:input.value.trim()},true);},150);});
+input.addEventListener("input",()=>{clearTimeout(debounce);debounce=setTimeout(()=>{
+  debounce=null;
+  if(localCollection()){
+    const query=input.value.trim();
+    const params=route().params;
+    history.replaceState(null,"",directoryHref(localCollection(),params.get("source"),params.get("folder"),query));render();
+  }else filters({q:input.value.trim()},true);
+},150);});
 document.addEventListener("pointerdown",event=>{
   const sheet=main.querySelector(".filter-disclosure[open]");
   if(sheet&&!sheet.contains(event.target))sheet.open=false;
@@ -817,16 +1044,38 @@ document.addEventListener("keydown",e=>{
   if((e.key.toLowerCase()==="k"&&(e.ctrlKey||e.metaKey))||(!typing&&e.key==="/")){
     e.preventDefault();input.focus();input.select();
   }else if(!typing && e.key.toLowerCase()==="n" && !e.altKey && !e.ctrlKey && !e.metaKey && info && info.can_manage!==false){
-    e.preventDefault();assetForm(info,route().params.get("folder"),null,afterAsset);
+    e.preventDefault();newAsset();
   }else if(e.key==="Escape" && !$("#library-sidebar").hidden && (narrowScreen.matches || $("#library-sidebar").contains(e.target))){
     setNavigation(false,true);navSwitch.focus();
   }else if(e.key==="Escape" && route().id){location.hash=lastList;}
 });
 window.addEventListener("hashchange",()=>render());
+let checkingDirectories=false;
+async function refreshDirectoryAvailability(){
+  if(checkingDirectories||document.hidden||!info?.local_directories||$("#editor").open)return;
+  checkingDirectories=true;
+  const token=generation;
+  try{
+    const {directories}=await api("/desktop/directories");
+    if(token!==generation)return;
+    const signature=rows=>JSON.stringify(rows.map(d=>[d.key,d.name,d.asset_count,d.scene_count]));
+    if(signature(directories)!==signature(directorySummaries)){
+      directorySummaries=directories;
+      localIndexTime=0;
+      await render();
+    }
+  }catch{ /* Retry after a drive or the local service becomes available again. */ }
+  finally{checkingDirectories=false;}
+}
+window.addEventListener("focus",refreshDirectoryAvailability);
+window.setInterval(refreshDirectoryAvailability,10000);
 render().then(()=>{
   const url=new URL(location.href);
-  if(url.searchParams.get("new")!=="asset")return;
+  const action=url.searchParams.get("new");
+  if(!["asset","group","import"].includes(action))return;
   url.searchParams.delete("new");
   history.replaceState(null,"",url);
-  if(info && (info.can_manage || info.can_create))assetForm(info,route().params.get("folder"),null,afterAsset);
+  if(action==="import"&&info?.can_manage)main.querySelector('[data-act="scene-import"]')?.click();
+  else if(action==="group"&&info?.can_group)groupForm(info,route().params.get("folder"),afterFolder);
+  else if(action==="asset"&&info && (info.can_manage || info.can_create))newAsset();
 });

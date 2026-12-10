@@ -39,6 +39,12 @@ def build(staging, output, version, makensis):
         shutil.copytree(staging, base / "payload")
         data = base / "payload"
         (data / "使用说明.md").rename(data / "README.md")
+        # The locator has no user-specific paths. Keep it during ordinary uninstall.
+        recovery_locator = "folder-recovery.json"
+        (data / recovery_locator).write_text(
+            '{"format":"lancove.directory-locator/1","scope":"current-user",'
+            '"folder":"LocalAppData","relative":"AssetTeam/directory-history-v1.json",'
+            '"backup":"LanCove/Recovery/directory-history-v1.json"}\n', encoding="ascii")
         package = base / "setup.msi"
         # Supersede earlier installers with this display version, including local 1.8.1 previews.
         revision = "-r2" if version in {"1.1.7", "1.8.1"} else ""
@@ -105,7 +111,7 @@ def build(staging, output, version, makensis):
                 continue
             folder = install if file.parent == data else notices
             component = "FileComponent" + str(i)
-            folder.start_component(component, feature, 0, file.name, guid(file.relative_to(data).as_posix()))
+            folder.start_component(component, feature, 16 if file.name == recovery_locator else 0, file.name, guid(file.relative_to(data).as_posix()))
             file_id = folder.add_file(file.name, str(file))
             if file.name == "AssetTeam.exe":
                 m.add_data(db, "Registry", [

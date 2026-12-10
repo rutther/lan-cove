@@ -34,7 +34,7 @@ function graphData(info, items, scope, label, showEmptyGroups) {
   for (const item of items) {
     const parent = folders.get(item.folder) || unassigned;
     parent.children.push({
-      key:"asset-"+item.id,type:"asset",id:item.id,name:item.name,color:parent.color,children:[],
+      key:"asset-"+item.id,type:"asset",id:item.id,href:item.href,name:item.name,color:parent.color,children:[],
       note:info.types[item.kind]+(item.number?" · V"+item.number:" · 待上传")+" · "+fmt(item.bytes)
     });
   }
@@ -74,16 +74,16 @@ function workTree(rows, items, info) {
     if(!asset)continue;
     referenced.add(asset.id);
     const color=palette.get(asset.folder)||defaultColor;
-    const work=branch(root,"work-"+row.work_id,row.work_name,defaultColor,"/works/#"+enc(row.work_id));
-    const snap=branch(work,"snap-"+row.snapshot_id,"V"+String(row.seq).padStart(3,"0"),work.color,work.href+"/"+enc(row.snapshot_id));
+    const origin=row.origin||"", prefix=row.source?row.source+"/":"";
+    const work=branch(root,"work-"+prefix+row.work_id,row.work_name,defaultColor,origin+"/works/#"+enc(row.work_id));
+    const snap=branch(work,"snap-"+prefix+row.snapshot_id,"V"+String(row.seq).padStart(3,"0"),work.color,work.href+"/"+enc(row.snapshot_id));
     snap.seq=row.seq;
-    const version=branch(snap,snap.key+"-"+row.version_id,asset.name,color,"#/a/"+enc(asset.id)+"?v="+enc(row.version_id));
+    const version=branch(snap,snap.key+"-"+row.version_id,asset.name,color,(origin?origin+"/":"")+"#/a/"+enc(asset.assetId||asset.id)+"?v="+enc(row.version_id));
     version.assetId=asset.id;
     version.note="资产 V"+row.num;
+    const fileUrl=origin+(row.external_part?"/api/v2/content/"+enc(row.version_id)+"/"+row.external_part.split("/").map(enc).join("/"):"/api/v1/versions/"+enc(row.version_id)+"/files/"+row.ordinal);
     version.children.push({type:"file",key:version.key+"-"+row.mount,name:row.mount.split("/").at(-1),title:row.mount,
-      download:row.external_part?"/api/v2/content/"+enc(row.version_id)+"/"+row.external_part.split("/").map(enc).join("/"):"/api/v1/versions/"+enc(row.version_id)+"/files/"+row.ordinal,
-      note:row.external_part?"外部原件":"引用文件",color,href:row.external_part?
-        "/api/v2/content/"+enc(row.version_id)+"/"+row.external_part.split("/").map(enc).join("/"):version.href+"&f="+row.ordinal,children:[]});
+      download:fileUrl, note:row.external_part?"外部原件":"引用文件",color,href:row.external_part?fileUrl:version.href+"&f="+row.ordinal,children:[]});
   }
   root.children.sort((a,b)=>a.name.localeCompare(b.name,"zh-CN"));
   root.note=root.children.length+" 部作品";
@@ -96,7 +96,7 @@ function workTree(rows, items, info) {
     const remaining=items.filter(item=>!referenced.has(item.id));
     root.children.push({type:"group",key:"without-work",name:"暂无作品引用",note:remaining.length+" 项资产",
       color:defaultColor,children:remaining.map(item=>({type:"file",key:"unlinked-"+item.id,assetId:item.id,name:item.name,
-        note:info.types[item.kind],color:palette.get(item.folder)||defaultColor,href:"#/a/"+enc(item.id),children:[]}))});
+        note:info.types[item.kind],color:palette.get(item.folder)||defaultColor,href:item.href||"#/a/"+enc(item.id),children:[]}))});
   }
   return root;
 }
@@ -128,9 +128,9 @@ function arrange(root, collapsed, selected, asset, versionId) {
         name:"V"+version.num,note:version.files.length+" 个文件",color:node.color,
         title:version.note,canExpand:version.files.length>0,
         children:version.id===versionId?version.files.map(file=>({
-          download:"/api/v1/versions/"+enc(version.id)+"/files/"+file.ordinal,
+          download:(asset.baseUrl||"")+"/api/v1/versions/"+enc(version.id)+"/files/"+file.ordinal,
           type:"file",key:"file-"+version.id+"-"+file.ordinal,name:file.name,note:fmt(file.size),
-          href:"#/a/"+enc(node.id)+"?v="+enc(version.id)+"&f="+file.ordinal,color:node.color,children:[]
+          href:(asset.baseUrl?asset.baseUrl+"/":"")+"#/a/"+enc(asset.id||node.id)+"?v="+enc(version.id)+"&f="+file.ordinal,color:node.color,children:[]
         })):[]
       }));
     }
@@ -374,7 +374,7 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
     status.textContent="正在读取「"+point.name+"」的版本…";
     repaint(key);
     try {
-      const record=await api("/assets/"+enc(point.id));
+      const record=selection.loadAsset?await selection.loadAsset(point.id):await api("/assets/"+enc(point.id));
       if(req!==requestId || !shell.isConnected)return;
       selected=point.id;asset=record;versionId=record.versions[0]?.id||null;loading=null;
       status.textContent=record.versions.length?"":"「"+record.name+"」尚未上传版本。";
@@ -431,17 +431,22 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
   repaint(null,true);
   modes.hidden=!info.features?.includes("dependency_tree");
   async function loadWorks(){
-      const rows=[];
-      let cursor=null;
-      do{
-        const params=cursor?new URLSearchParams({snapshot:cursor[0],mount:cursor[1]}):"";
-        const response=await fetch("/api/v2/dependency-tree?"+params,{cache:"no-store"});
-        if(disposed)return;
-        if(!response.ok)throw new Error("作品依赖读取失败。");
-        const page=await response.json();
-        rows.push(...page.items);
-        cursor=page.next;
-      }while(cursor&&!disposed);
+      let rows;
+      if(selection.loadWorks){
+        rows=await selection.loadWorks();
+      }else{
+        rows=[];
+        let cursor=null;
+        do{
+          const params=cursor?new URLSearchParams({snapshot:cursor[0],mount:cursor[1]}):"";
+          const response=await fetch("/api/v2/dependency-tree?"+params,{cache:"no-store"});
+          if(disposed)return;
+          if(!response.ok)throw new Error("作品依赖读取失败。");
+          const page=await response.json();
+          rows.push(...page.items);
+          cursor=page.next;
+        }while(cursor&&!disposed);
+      }
       if(disposed)return;
       worksRoot=workTree(rows,items,info);
       indexBranch(worksRoot);

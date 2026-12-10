@@ -209,7 +209,7 @@ def run(background=False):
     draft_identity = {}
     tray = None
     busy = False
-    updater.desktop_busy = lambda: busy or (service.running and maintenance.has_active_job(service.lib))
+    updater.desktop_busy = lambda: busy or (service.running and maintenance.has_active_job(service.lib)) or service.views_busy()
     exiting = False
     commands = queue.SimpleQueue()
     restore_result = queue.SimpleQueue()
@@ -312,7 +312,7 @@ def run(background=False):
     badge.grid(row=0,column=0,sticky="w")
     name_label=ttk.Label(hero,textvariable=current_name,style="ActiveName.TLabel",anchor="w",width=1)
     name_label.grid(row=1,column=0,sticky="ew")
-    open_button=ttk.Button(hero,text="打开当前库",style="Primary.TButton",command=lambda: browse())
+    open_button=ttk.Button(hero,text="打开览库",style="Primary.TButton",command=lambda: browse())
     open_button.grid(row=0,column=1,rowspan=2,sticky="e",padx=(8,0))
     path_label=ttk.Label(hero,textvariable=current_path,style="HeroMeta.TLabel",anchor="w",width=1)
     path_label.grid(row=2,column=0,columnspan=2,sticky="ew")
@@ -537,6 +537,8 @@ def run(background=False):
                 update_log.exception("Could not open the Windows settings window")
         if page == "updates":
             switch_page("updates")
+        elif page == "libraries":
+            switch_page("library")
         win.deiconify(); win.lift(); win.focus_force()
 
     def browse():
@@ -749,8 +751,8 @@ def run(background=False):
                     identity=read_identity(dest)
                 # A completed copy remains available even when the current library stays open.
                 warning=None
-                try: known_libraries.remember(home,dest,identity,opened=False)
-                except OSError as exc: warning=str(exc)
+                try: known_libraries.remember(home,dest,identity,opened=False,reinstate=True)
+                except (OSError,sqlite3.Error) as exc: warning=str(exc)
                 restore_result.put((dest,identity,restoring,None,warning))
             except Exception as exc:
                 restore_result.put((dest,{},restoring,str(exc),None))
@@ -846,6 +848,28 @@ def run(background=False):
             raise OSError("系统未能启动默认浏览器。")
         service.note_opened()
 
+    def browse_directory(request):
+        url = service.open_local_view(request.get("key"))
+        if not webbrowser.open(url + "#/?scope=directory"):
+            raise OSError("系统未能启动默认浏览器。")
+        return {}
+
+    def register_directory(request):
+        path = Path(request.get("path", ""))
+        if not path.is_absolute():
+            raise ValueError("请选择资料库的完整路径。")
+        saved = known_libraries.at_path(home, path) or {}
+        expected = request.get("instance_id") or saved.get("instance_id")
+        identity = check_remembered(path, {"instance_id": expected})
+        if not identity.get("instance_id"):
+            from .library import Library
+            with Library(path).connect() as db:
+                identity = dict(db.execute("SELECT name,library_id,instance_id FROM library_identity").fetchone())
+        known_libraries.remember(home, path, identity, opened=False, reinstate=True, replaces=request.get("previous_path"))
+        if not service.running:
+            native_open({"path": str(path), "instance_id": identity["instance_id"]})
+        return {}
+
     def native_library_task(request, restoring):
         if busy:
             raise Problem("请等待当前操作完成，再应用更改。", 409)
@@ -888,6 +912,8 @@ def run(background=False):
     workspace = DesktopWorkspace(service, preference, native_interfaces, {
         "open-library": native_open, "network": native_network, "language": native_language,
         "open-browser": native_browse, "update": native_update,
+        "browse-directory": browse_directory, "register-directory": register_directory,
+        "forget-directory": lambda request: service.forget_directory(request.get("key")),
         "create-library": lambda request: native_library_task(request, False),
         "restore-library": lambda request: native_library_task(request, True),
         "library-job": lambda _: dict(native_job),
@@ -900,7 +926,7 @@ def run(background=False):
             show(); messagebox.showinfo(tr("正在更新"), tr("更新完成后服务会自动重启。"), parent=win); return
         if busy:
             show(); messagebox.showinfo(tr("正在恢复备份"), tr("恢复完成后即可退出。"), parent=win); return
-        if service.running and maintenance.has_active_job(service.lib):
+        if (service.running and maintenance.has_active_job(service.lib)) or service.views_busy():
             show()
             messagebox.showinfo(tr("资料库与存储"), tr("请等待存储作业完成，或先暂停作业。"), parent=win)
             return
@@ -941,6 +967,7 @@ def run(background=False):
             action = commands.get()
             if action == OPEN:browse()
             elif action == MANAGE:show()
+            elif action == "libraries":show("libraries")
             elif action == COPY:copy_address()
             elif action == CHECK:show("updates")
             elif action == EXIT:close()
@@ -975,7 +1002,7 @@ def run(background=False):
                 messagebox.showinfo(tr("览库"), tr("已有实例正在启动，请稍后从通知区域打开。"), parent=win)
             tray.close(); win.destroy(); return
         tray.install()
-        updater.open_settings = lambda: commands.put(MANAGE)
+        updater.open_settings = lambda: commands.put("libraries")
         updater.open_update_window = lambda: commands.put(CHECK)
         updater.finish = lambda: commands.put(EXIT)
         updater.schedule()

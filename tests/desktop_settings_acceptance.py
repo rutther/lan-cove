@@ -106,7 +106,7 @@ def accept(profile, images):
             assert service.running and service.lib.root == original.root
             assert any(text.endswith("工厂资料库") for text in texts()) and "网络设置草稿" not in texts()
             capture("settings-library-zh")
-            click("打开当前库")
+            click("打开览库")
             desktop.webbrowser.open.assert_called_once_with(service.server.admin_url)
             with patch.object(win, "clipboard_clear") as clear, patch.object(win, "clipboard_append") as append:
                 click("复制访问地址")

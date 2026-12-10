@@ -91,6 +91,19 @@ def lookup(db, table, key):
     return dict(row)
 
 
+def managed_object_path(db, standard, digest):
+    from .storage import mounted
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='storage_roots'").fetchone():
+        for row in db.execute("SELECT * FROM storage_roots WHERE purpose='managed'"):
+            try:
+                path = mounted(row) / "objects" / digest[:2] / digest
+            except Problem:
+                continue
+            if path.is_file():
+                return path
+    return standard
+
+
 class Library:
     def __init__(self, root, *, restoring=False):
         self.root = Path(root).resolve()
@@ -153,18 +166,8 @@ class Library:
         standard=self.blobs / digest[:2] / digest
         if standard.is_file():
             return standard
-        from .storage import mounted
         with self.connect() as db:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='storage_roots'").fetchone():
-                return standard
-            for row in db.execute("SELECT * FROM storage_roots WHERE purpose='managed'"):
-                try:
-                    path=mounted(row)/"objects"/digest[:2]/digest
-                except Problem:
-                    continue
-                if path.is_file():
-                    return path
-        return standard
+            return managed_object_path(db, standard, digest)
 
     def store(self, stream):
         fd, temp = tempfile.mkstemp(dir=self.blobs, prefix=".incoming-")

@@ -27,7 +27,7 @@ def worker(path,key,point):
         if point=="switched" and self.name==".asset-library-"+key:os._exit(74)
         return result
     Path.rename=rename
-    maintenance.execute(lib,key)
+    maintenance.execute(lib,key,home=lib.root.parent / "profile")
 
 
 def run(backup,out):
@@ -46,7 +46,7 @@ def run(backup,out):
                 db.execute("UPDATE maintenance_jobs SET state='running' WHERE id=?",(key,))
             crash=subprocess.run([sys.executable,__file__,"--worker",str(lib.root),key,stage])
             assert crash.returncode==74,(stage,crash.returncode)
-            maintenance.execute(lib,key)
+            maintenance.execute(lib,key,home=lib.root.parent / "profile")
             with lib.connect() as db:
                 record=maintenance.describe(db,key)
                 assert record["state"]=="committed",(stage,record)

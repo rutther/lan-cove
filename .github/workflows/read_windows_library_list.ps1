@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][long]$WindowHandle,
     [Parameter(Mandatory=$true)][string]$Fixture,
     [Parameter(Mandatory=$true)][string]$Evidence
@@ -51,14 +51,15 @@ foreach ($item in $expect.records) {
     }
     $observed += [ordered]@{ root = $label.Current.Name; instance_id = $item.instance_id; action = $control }
 }
-Invoke-Control ("switch-" + $expect.switch_to)
+Invoke-Control $expect.browse
+Invoke-Control "home-back"
 Wait-VisibleControl $idProperty 'library-list' | Out-Null
-Wait-VisibleControl $pathProperty $expect.destination | Out-Null
+Wait-VisibleControl $pathProperty $expect.current | Out-Null
 $result = [ordered]@{
     native_process = $window.Current.ProcessId
     window_handle = $WindowHandle
     records = $observed
-    selected_instance = $expect.switch_to
-    active_path_after_click = $expect.destination
+    browse_control = $expect.browse
+    primary_path_after_click = $expect.current
 }
 [System.IO.File]::WriteAllText($Evidence, ($result | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))

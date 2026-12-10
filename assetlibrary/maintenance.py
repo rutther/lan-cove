@@ -1,15 +1,13 @@
 """Local storage maintenance. Hold a durable write barrier while moving a library."""
 import json
-import logging
 import os
-import sqlite3
 import threading
 import time
 from pathlib import Path
 import shutil
 import zipfile
 
-from . import storage
+from . import known_libraries, storage
 from .backup import backup_file,restore,read_snapshot
 from .library import Library, Problem, digest_stream, ident, lookup, now
 from .production import ProductionError,canonical
@@ -23,7 +21,6 @@ CREATE TABLE IF NOT EXISTS write_barrier(singleton INTEGER PRIMARY KEY CHECK(sin
 TABLES=("maintenance_jobs","write_barrier")
 _threads={}
 _guard=threading.Lock()
-LOG=logging.getLogger(__name__)
 
 
 def usage(lib,db):
@@ -75,9 +72,9 @@ def has_active_job(lib):
         return any(root==str(lib.root) for root,_ in _threads)
 
 
-def change_job(lib,key,actor,action):
+def change_job(lib,key,actor,action, *, home=None):
     if action in ("execute","resume"):
-        return start(lib,key,actor)
+        return start(lib,key,actor,home=home)
     if action not in ("pause","cancel"):
         raise Problem("未知操作。")
     with _guard, lib.connect(write=True,maintenance=True) as db:
@@ -132,6 +129,7 @@ def preflight(lib,db,data,actor):
             raw=data.get("archive","")
             if not isinstance(raw,str) or not Path(raw).is_absolute() or not Path(raw).is_file():raise Problem("找不到这个 ZIP，请填写本机已有文件的完整路径。")
             options["archive"]=str(Path(raw).resolve())
+            options["restore_instance_id"]=ident()
             required=backup_size(raw)
         else:
             required=usage(lib,db)["managed_bytes"]+lib.database.stat().st_size
@@ -182,7 +180,7 @@ def directory_report(lib):
     return {"objects_verified":len(expected),"snapshots":versions,"external_members":external}
 
 
-def execute(lib,key):
+def execute(lib,key, *, home=None):
     try:
         with lib.connect() as db:job=describe(db,key)
         kind=job["kind"];opts=job["options"]
@@ -214,9 +212,22 @@ def execute(lib,key):
             result={"freed":freed,"changed":kept}
         if kind=="backup":
             backup_file(lib,opts["target"],progress);result={"archive":opts["target"]}
-        if kind=="restore":
-            restored=Library(restore(opts["archive"],opts["target"]))
-            result=directory_report(restored)
+        if kind in ("restore", "migrate") and home is None:
+            from .cli import app_home
+            home = app_home()
+        if kind == "restore":
+            from .desktop_service import read_identity
+            dest = Path(opts["target"])
+            instance_id = opts.get("restore_instance_id")
+            if dest.exists():
+                # Only resume a copy produced by this job, never adopt an unrelated directory.
+                if not instance_id or read_identity(dest).get("instance_id") != instance_id:
+                    raise Problem("恢复目的地已被其他目录占用。", 409)
+            else:
+                restore(opts["archive"], dest, instance_id=instance_id)
+            result = directory_report(Library(dest))
+            known_libraries.remember(home, dest, read_identity(dest), opened=False, reinstate=True)
+            result["active_root"] = str(dest)
         if kind=="migrate":
             dest=Path(opts["target"])
             archive=dest.parent/(".asset-move-"+key+".zip")
@@ -257,20 +268,17 @@ def execute(lib,key):
             with lib.connect(write=True,maintenance=True) as db:
                 db.execute("UPDATE write_barrier SET retired=1 WHERE operation_id=?",(key,))
             result.update(active_root=str(dest),old_read_only=True)
-            from .cli import app_home
-            pref=app_home()/"desktop.json"
+            pref=Path(home)/"desktop.json"
+            updated = None
             if pref.is_file():
                 saved=json.loads(pref.read_text("utf8"))
                 if Path(saved.get("root","")).resolve()==lib.root and saved.get("library_id")==source_id:
-                    from . import known_libraries
                     updated=dict(saved,root=str(dest),instance_id=identity["instance_id"])
                     temporary=pref.with_suffix(".migration.tmp")
                     temporary.write_text(json.dumps(updated,ensure_ascii=False),encoding="utf8")
                     os.replace(temporary,pref)
-                    try:
-                        known_libraries.remember(pref.parent,dest,dict(identity),network=updated)
-                    except (OSError,sqlite3.Error):
-                        LOG.exception("Could not update the library history after migration")
+            known_libraries.remember(home, dest, dict(identity), opened=updated is not None,
+                                     network=updated, replaces=lib.root, reinstate=True)
         set_stage(lib,key,"committed","done",result)
     except Exception as err:
         with lib.connect(write=True,maintenance=True) as db:
@@ -282,7 +290,7 @@ def execute(lib,key):
         with _guard:_threads.pop((str(lib.root),key),None)
 
 
-def start(lib,key,actor):
+def start(lib,key,actor, *, home=None):
     with _guard:
         token=(str(lib.root),key)
         with lib.connect(write=True,maintenance=True) as db:
@@ -295,7 +303,7 @@ def start(lib,key,actor):
             barrier=db.execute("SELECT * FROM write_barrier").fetchone()
             if barrier and barrier["operation_id"]!=key:raise Problem("原库处于迁移保护状态。",409)
             db.execute("UPDATE maintenance_jobs SET state='running' WHERE id=?",(key,))
-        thread=threading.Thread(target=execute,args=(lib,key),daemon=True)
+        thread=threading.Thread(target=execute,args=(lib,key),kwargs={"home":home},daemon=True)
         _threads[token]=thread;thread.start()
         return {"id":key,"state":"running"}
 

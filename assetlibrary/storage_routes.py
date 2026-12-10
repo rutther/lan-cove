@@ -3,7 +3,7 @@ import hashlib
 import os
 import shutil
 from pathlib import Path
-from flask import g, request, send_file
+from flask import current_app, g, request, send_file
 
 from . import storage
 from .library import Problem, lookup, digest_stream
@@ -39,7 +39,9 @@ def register(api,lib,shared,write):
         from .catalog_routes import object_body
         data=object_body()
         action=data.get("action")
-        result=maintenance.change_job(lib,key,g.actor["id"],action)
+        service = current_app.config.get("DESKTOP_CATALOGS")
+        home = service.preferences.parent if service else None
+        result=maintenance.change_job(lib,key,g.actor["id"],action,home=home)
         return result,202 if action in ("execute","resume") else 200
 
     @api.get("/roots")

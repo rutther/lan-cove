@@ -4,7 +4,7 @@ import logging
 import threading
 from pathlib import Path
 
-from . import __version__, known_libraries, maintenance, storage
+from . import __version__, known_libraries, local_catalogs, maintenance, storage
 from .library import Problem
 
 LOG = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ class DesktopWorkspace:
             raise Problem("当前资料库已改变。请刷新页面后再操作。", 409)
         return self.service.lib
 
-    def snapshot(self):
+    def snapshot(self, *, library_counts=False):
         service = self.service
         root = service.lib.root if service.running else None
         current = None
@@ -48,13 +48,14 @@ class DesktopWorkspace:
         records = []
         for saved in known_libraries.entries(self.home):
             path = Path(saved["root"]) if saved["root"] else None
-            try:
-                available = bool(path and (path / "library.sqlite3").is_file())
-            except OSError:
-                available = False
-            records.append({"name": saved["name"], "root": saved["root"], "library_id": saved["library_id"],
-                            "instance_id": saved["instance_id"], "available": available,
-                            "current": path == root if root is not None else False})
+            summary = local_catalogs.describe(saved) if path else {}
+            record = {"name": saved["name"], "root": saved["root"], "library_id": saved["library_id"],
+                      "key": local_catalogs.catalog_key(saved["root"]) if path else "",
+                      "instance_id": saved["instance_id"], "available": "asset_count" in summary,
+                      "current": path == root if root is not None else False}
+            if library_counts:
+                record.update(summary)
+            records.append(record)
         return {"version": __version__, "language": self.preference.language, "current": current,
                 "libraries": records, "interfaces": self.interfaces(),
                 "warning": service.bookmark_error or (self.notice() if current is None else "")}
@@ -106,7 +107,7 @@ class DesktopWorkspace:
             if job is None or job["id"] != request.get("job"):
                 raise Problem("作业状态已变化，请重新检查。", 409)
             self.preparing.pop(key, None)
-            maintenance.change_job(lib, job["id"], "lead", request.get("action"))
+            maintenance.change_job(lib, job["id"], "lead", request.get("action"), home=self.home)
         job = maintenance.maintenance_status(lib, kind, "lead")
         if job is None:
             return {}
@@ -121,7 +122,7 @@ class DesktopWorkspace:
 
     def dispatch(self, operation, request):
         if operation == "snapshot":
-            return self.snapshot()
+            return self.snapshot(library_counts=request.get("library_counts") is True)
         if operation == "storage":
             return self.storage(request)
         if operation in ("storage-work-start", "storage-work-status", "storage-work-act"):

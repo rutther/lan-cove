@@ -129,7 +129,7 @@ class Tray:
                 if address:
                     gui.AppendMenu(menu, wc.MF_STRING | wc.MF_DISABLED, 0, address)
                 active = wc.MF_STRING if address else wc.MF_GRAYED
-                gui.AppendMenu(menu, active, OPEN, self.text("打开资料库"))
+                gui.AppendMenu(menu, active, OPEN, self.text("打开览库"))
                 gui.AppendMenu(menu, active, COPY, self.text("复制访问地址"))
                 gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
                 gui.AppendMenu(menu, wc.MF_STRING, MANAGE, self.text("设置"))

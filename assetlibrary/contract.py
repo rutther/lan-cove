@@ -30,7 +30,7 @@ def contract():
     info=obj({"version":string,"ingest_guide":string,"ingest_summary":string,"root":nullable,"local":{"type":"boolean"},"folders":array(visible_folder),
               "tags":array(obj({"id":string,"name":string,"count":integer})),"saved":array(obj({"id":string,"name":string,"query":string})),"types":{"type":"object"},"counts":{"type":"object"},"trash":integer,
               "unassigned":integer,"scene_limit":integer,"scene_counts":{"type":"object","additionalProperties":integer},"features":array(string)})
-    for name in ("local","development_checkout","desktop_settings","access_key","restricted_folders","can_download","can_create","can_group","can_upload","can_manage","guest"):
+    for name in ("local","development_checkout","desktop_settings","local_directories","access_key","restricted_folders","can_download","can_create","can_group","can_upload","can_manage","guest"):
         info["properties"][name]={"type":"boolean"}
     info["properties"].update(instance_id=string,library_name=nullable,member_name=string,
         counts={"type":"object","additionalProperties":integer},types={"type":"object","additionalProperties":string})
@@ -93,6 +93,17 @@ def contract():
     lang={"enum":["en","zh-CN"]}
     schemas["Language"]=obj({"language":{"enum":["en","zh-CN",None]}},["language"])
     endpoint("/desktop/settings","post","打开本机桌面设置","Opened")
+    directory_item = obj({"id":string,"name":string,"folder":nullable,"folder_id":nullable,"kind":string,
+                          "filename":nullable,"version":nullable,"number":{"type":["integer","null"]},
+                          "preview":nullable,"bytes":{"type":["integer","null"]},"modified":string,"tags":array(string),"filenames":array(string)},["id","name"])
+    directory = obj({"key":nullable, "name":string, "root":string, "current":{"type":"boolean"},
+                     "asset_count":integer, "scene_count":integer, "has_dependencies":{"type":"boolean"}, "folders":array(visible_folder),
+                     "items":array(directory_item)},["key","name","current"])
+    schemas["Directories"] = obj({"directories":array(directory)},["directories"])
+    schemas["LocalAddress"] = obj({"url":string,"dependencies":obj({"items":array({"type":"object"}),"next":{"type":["array","null"],"items":string}}),"asset":obj({"id":string,"name":string,"versions":array(version)})},["url"])
+    endpoint("/desktop/directories","get","查看本机文件目录和可用内容","Directories",query={"items":{"enum":["assets","scenes"]}})
+    endpoint("/desktop/directories/{id}/open","post","在本机打开已登记目录","LocalAddress",body=json_body(obj({"asset":string,"dependencies":array(string)})))
+    endpoint("/desktop/directories/{id}/covers/{version}","get","读取已登记目录的版本预览图",media="image/*")
     endpoint("/desktop/language","get","读取桌面语言偏好","Language")
     endpoint("/desktop/language","post","保存桌面语言偏好","Language",body=json_body(obj({"language":lang},["language"])))
     checked_file=obj({"name":string,"hash":string,"size":integer},["name","hash","size"])

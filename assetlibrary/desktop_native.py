@@ -37,7 +37,7 @@ class NativeSettings:
             return
         self.close()
         args = [str(self.executable), "--private-pipe"]
-        if page == "updates":
+        if page in ("updates", "libraries"):
             args.append(page)
         process = subprocess.Popen(
             args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

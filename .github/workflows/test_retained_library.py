@@ -139,11 +139,13 @@ def open_installed_settings(exe):
 
 
 def verify_native_history(workspace, window, current, destination, fixtures, name):
-    case = {"pid": window["pid"], "destination": str(destination), "switch_to": fixtures[destination]["identity"][1]}
+    from assetlibrary.local_catalogs import catalog_key
+    case = {"pid": window["pid"], "current": str(current), "destination": str(destination),
+            "browse": "browse-" + catalog_key(str(destination)), "target_id": fixtures[destination]["identity"][1]}
     case["records"] = []
     for path, snapshot in fixtures.items():
         instance_id = snapshot["identity"][1]
-        action = None if path == current else ("switch-" if path.is_dir() else "locate-") + instance_id
+        action = "browse-" + catalog_key(str(path)) if path.is_dir() else "locate-" + instance_id
         case["records"].append({"root": str(path), "instance_id": instance_id, "action": action})
     fixture_file = workspace / f"{name}-fixture.json"
     evidence_file = workspace / f"{name}-native.json"
@@ -155,9 +157,26 @@ def verify_native_history(workspace, window, current, destination, fixtures, nam
     qa.require(result.returncode == 0, "Installed settings automation failed:\n" +
                result.stderr.decode(errors="replace") + result.stdout.decode(errors="replace"))
     report = json.loads(evidence_file.read_text(encoding="utf-8"))
-    qa.require(report["records"] == case["records"] and report["selected_instance"] == case["switch_to"],
+    qa.require(report["records"] == case["records"] and report["browse_control"] == case["browse"],
                "The installed settings returned different retained library rows")
     return report
+
+
+def check_browsed_folder(exe, path, instance):
+    import psutil
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        pids = {p.pid for p in psutil.process_iter(["exe"]) if p.info["exe"] and Path(p.info["exe"]) == exe}
+        for conn in psutil.net_connections(kind="tcp4"):
+            if conn.pid not in pids or conn.status != psutil.CONN_LISTEN or conn.laddr.ip != "127.0.0.1":
+                continue
+            try:
+                if qa.library_info(conn.laddr.port, path, qa.TARGET)["instance_id"] == instance:
+                    return conn.laddr.port
+            except (OSError, KeyError, RuntimeError, ValueError):
+                pass
+        time.sleep(.25)
+    raise RuntimeError(f"Browsing did not open a loopback listener for {path}")
 
 
 def active_listener(profile, root, identity):
@@ -203,7 +222,7 @@ def exercise(args, evidence):
     port = 8786
     with socket.socket() as endpoint:
         endpoint.bind(("127.0.0.1", port))
-    if old != qa.TARGET:
+    if old not in ("1.8.5", qa.TARGET):
         establish_legacy_selection(exe, library, port, old)
     others = {}
     offline = workspace / "Offline Library"
@@ -267,14 +286,16 @@ def exercise(args, evidence):
         window = open_installed_settings(exe)
         secondary = next(path for path in others if path != offline)
         evidence["library_list"] = verify_native_history(workspace, window, library, secondary, fixtures, "disconnected")
-        active_listener(qa.HOME, secondary, others[secondary]["identity"])
+        check_browsed_folder(exe, secondary, others[secondary]["identity"][1])
+        active_listener(qa.HOME, library, before["identity"])
         qa.require(qa.inventory(secondary) == others[secondary], "Switching to the retained library changed its files")
         qa.require(not offline.exists(), "Viewing the offline entry recreated its directory")
         away.rename(offline)
-        evidence["library_reconnected"] = verify_native_history(workspace, window, secondary, offline, fixtures, "reconnected")
-        active_port = active_listener(qa.HOME, offline, others[offline]["identity"])
+        evidence["library_reconnected"] = verify_native_history(workspace, window, library, offline, fixtures, "reconnected")
+        check_browsed_folder(exe, offline, others[offline]["identity"][1])
+        active_port = active_listener(qa.HOME, library, before["identity"])
         qa.require(qa.inventory(offline) == others[offline], "Reconnecting the previously offline library changed its files")
-        qa.stop_fixture(active_port, offline, qa.TARGET, exe)
+        qa.stop_fixture(active_port, library, qa.TARGET, exe)
         evidence["reconnected_and_verified"] = True
     else:
         qa.stop_fixture(port, library, qa.TARGET, exe)

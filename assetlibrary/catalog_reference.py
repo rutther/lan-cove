@@ -31,6 +31,9 @@ TITLES = {
     ("GET", "/versions/{version}/open/{ordinal}"): "Open an isolated web preview",
     ("GET", "/view/{version}/{ordinal}/{relative}"): "Read a relative resource in an isolated preview",
     ("POST", "/desktop/settings"): "Open settings on the host computer",
+    ("GET", "/desktop/directories"): "List registered folders on the host computer",
+    ("GET", "/desktop/directories/{id}/covers/{version}"): "Read a version cover from a registered folder",
+    ("POST", "/desktop/directories/{id}/open"): "Open a registered folder on a loopback address",
     ("GET", "/desktop/language"): "Read the desktop language preference",
     ("POST", "/desktop/language"): "Save the desktop language preference",
     ("POST", "/scene-import/matches"): "Check which imported assets can be reused",
@@ -60,6 +63,9 @@ SCOPES = {
     ("GET", "/view/{version}/{ordinal}/{relative}"): DOWNLOAD,
     ("POST", "/versions/{version}/files/{ordinal}/export"): ("仅在单机资料库模式可用。", "Available in single-computer library mode."),
     ("POST", "/desktop/settings"): DESKTOP,
+    ("GET", "/desktop/directories"): DESKTOP,
+    ("GET", "/desktop/directories/{id}/covers/{version}"): DESKTOP,
+    ("POST", "/desktop/directories/{id}/open"): DESKTOP,
     ("GET", "/desktop/language"): ("本机负责人或已登录团队成员。仅桌面管理入口返回已设置的值，其他可读会话返回 null。",
                                     "Local owner or signed-in team member. Only the desktop management endpoint can return the saved preference; other readable sessions return null."),
     ("POST", "/desktop/language"): DESKTOP,
@@ -67,7 +73,7 @@ SCOPES = {
 }
 # These handlers perform a direct action or read-only preflight.
 UNKEYED_WRITES = {
-    "/desktop/language", "/desktop/settings", "/scene-import/matches",
+    "/desktop/language", "/desktop/settings", "/desktop/directories/{id}/open", "/scene-import/matches",
     "/versions/{version}/files/{ordinal}/export",
 }
 
@@ -95,7 +101,7 @@ FILE = {"name":"notes.txt","size":len(CONTENT),"digest":DIGEST,"ordinal":0,"type
 ITEM = {**FIELDS,"versions":[{"id":VERSION,"num":1,"note":"","created":STAMP,"entry_ordinal":None,"files":[FILE]}]}
 PLAN = {"sceneIndices":[0],"extraModelKeys":[],"sceneDestination":{"mode":"original"},"assetDestination":{"mode":"original"}}
 OWNER_INFO = {
-    "version":__version__,"local":True,"root":"D:/Example/Library","desktop_settings":True,
+    "version":__version__,"local":True,"root":"D:/Example/Library","desktop_settings":True,"local_directories":True,
     "development_checkout":False,"instance_id":"d"*32,"library_name":"Studio library","member_name":"Studio owner",
     "access_key":False,"restricted_folders":False,"guest":False,"can_manage":True,"can_create":True,
     "can_group":True,"can_upload":True,"can_download":True,"ingest_guide":"/llms.txt",
@@ -105,11 +111,12 @@ OWNER_INFO = {
     "scene_limit":scenes.MAX_INSTANCES,"scene_counts":{},"counts":{"text":1},"trash":0,"unassigned":0,
     "features":["folder_scopes","batch_move","folder_colors","dependency_tree"],
 }
-KEY_INFO = {**OWNER_INFO,"local":False,"root":None,"desktop_settings":False,"library_name":None,
+KEY_INFO = {**OWNER_INFO,"local":False,"root":None,"desktop_settings":False,"local_directories":False,"library_name":None,
             "member_name":"Studio viewer","access_key":True,"restricted_folders":True,"can_manage":False,
             "can_create":False,"can_group":False,"can_upload":False,"can_download":False,
             "features":["folder_scopes","batch_move","folder_colors"]}
 REQUESTS = {
+    ("POST","/desktop/directories/{id}/open"): {},
     ("POST","/folders"):{"name":"Studio","parent":None,"color":GROUP["color"]},
     ("PATCH","/folders/{id}"):{"previous":{"name":"Studio","parent":None,"color":GROUP["color"]},"name":"Studio A"},
     ("POST","/filters"):{"name":"Studio texts","query":"kind=text&tag=studio"},
@@ -140,6 +147,8 @@ PAYLOADS = {
     "/scene-import/matches":("使用包中固定身份、成员名、大小及 SHA-256 查找可复用版本。","Use the pinned package identity, member names, lengths and SHA-256 digests to check for reuse."),
 }
 RESPONSES = {
+    "Directories":{"directories":[{"key":"d"*64,"name":"Studio","current":True,"asset_count":1,"scene_count":0}]},
+    "LocalAddress":{"url":"http://127.0.0.1:49152/"},
     "Info":OWNER_INFO,"Id":{"id":FOLDER},"Folder":GROUP,"Asset":ITEM,
     "Page":{"items":[{**FIELDS,"bytes":len(CONTENT)}],"total":1,"offset":0,"limit":48},
     "SceneUsage":{"items":[{"id":"f"*32,"name":"Studio scene","version":1,"count":2}],"unreadable":0},
@@ -191,7 +200,7 @@ def describe_details(identity,op):
     op["security"]=[{},{"OwnerSession":[]},{"TeamSession":[]}]
     if scoped:
         op["security"].append({"FolderSession":[]})
-    if identity==("GET","/openapi.json") or path in ("/desktop/settings","/versions/{version}/files/{ordinal}/export") or identity==("POST","/desktop/language"):
+    if identity==("GET","/openapi.json") or path.startswith("/desktop/directories") or path in ("/desktop/settings","/versions/{version}/files/{ordinal}/export") or identity==("POST","/desktop/language"):
         op["security"]=[{}]
     is_public=path=="/openapi.json"
     if not is_public:
@@ -205,7 +214,7 @@ def describe_details(identity,op):
             p["example"]={"id":FOLDER if path.startswith("/folders") else ASSET,"version":VERSION,"ordinal":0,"relative":"index.html"}[p["name"]]
         if p["in"]=="query":
             examples={"q":"studio","folder":FOLDER,"extension":"txt","include_children":"1","kind":"text","tag":["studio"],
-                      "sort":"new","trash":"0","limit":48,"offset":0,"original":"1","inline":"0","check":"1"}
+                      "sort":"new","trash":"0","limit":48,"offset":0,"original":"1","inline":"0","check":"1","items":"scenes"}
             p["example"]=examples[p["name"]]
             notes={
                 "original":("1 使用 Version.transfer_files 的 ordinal 读取已登记的外部原件；服务器核验大小及 SHA-256。默认读取 Version.files。",

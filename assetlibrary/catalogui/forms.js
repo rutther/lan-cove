@@ -41,6 +41,12 @@ function filePayload(data,fd) {
 function tagNames(s) {
   return [...new Set(String(s||"").split(/[,，、;\n]/).map(x=>x.trim()).filter(Boolean))];
 }
+export function destinationForm(directories,selected,done) {
+  const options=directories.filter(dir=>dir.key && dir.asset_count!=null).map(dir=>
+    '<option translate="no" value="'+h(dir.key)+'"'+(dir.key===selected?' selected':'')+'>'+h(dir.name)+' · '+h(dir.root||dir.key.slice(0,8))+'</option>');
+  show("选择保存目录",field("文件目录",'<select name="source" required>'+options.join("")+'</select>'),"继续",data=>done(data.get("source")));
+}
+
 export function assetForm(info,folder,item,done) {
   const edit=!!item;
   const types=Object.entries(info.types).filter(([k])=>item?.kind==="scene" ? k==="scene" : k!=="scene").map(([k,n])=>'<option value="'+k+'" '+(item?.kind===k?"selected":"")+'>'+h(n)+'</option>').join("");

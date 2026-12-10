@@ -153,18 +153,7 @@ def register(app, lib, shared):
     def dependency_tree():
         """Read frozen file references without touching media bytes on disk."""
         with lib.connect() as db:
-            rows = db.execute("""SELECT w.id AS work_id,w.name AS work_name,s.id AS snapshot_id,
-                       s.seq,v.asset,v.id AS version_id,v.num,m.ordinal,m.mount,
-                       CASE WHEN EXISTS(SELECT 1 FROM external_members e WHERE e.version_id=v.id)
-                       THEN (SELECT json_extract(j.value,'$.part_key') FROM json_each(s.manifest,'$.files') j
-                         WHERE json_extract(j.value,'$.mount')=m.mount AND json_extract(j.value,'$.source_kind')='referenced')
-                       END AS external_part
-                FROM snapshot_members m JOIN work_versions s ON s.id=m.snapshot_id
-                JOIN works w ON w.id=s.work_id JOIN versions v ON v.id=m.version_id
-                WHERE (s.id,m.mount)>(?,?) ORDER BY s.id,m.mount LIMIT 501""",
-                (request.args.get("snapshot",""),request.args.get("mount",""))).fetchall()
-            return {"items":[dict(r) for r in rows[:500]],
-                    "next": [rows[499]["snapshot_id"],rows[499]["mount"]] if len(rows)>500 else None}
+            return snapshots.dependency_page(db, request.args.get("snapshot", ""), request.args.get("mount", ""))
 
     @api.get("/impact")
     def impact():

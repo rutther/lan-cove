@@ -118,7 +118,7 @@ def run_case(profile, target, scale, locale):
         try:
             win.deiconify()
             win.update()
-            capture("library", widget("打开当前库"))
+            capture("library", widget("打开览库"))
             press(widget("网络访问"), "space")
             press(widget("局域网共享"), "space")
             assert not services[0].shared

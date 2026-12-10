@@ -103,6 +103,16 @@
 #library-sidebar .scene-tree .tree-link::before {border-radius:50%}
 #library-sidebar .scene-tree .scene-scope {justify-content:flex-start}
 .scene-tree .scene-scope small {flex:none;margin-inline-start:auto;color:var(--muted)}
+.scene-library-note {display:grid;justify-items:start;gap:4px;margin:5px 9px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.scene-library-note button.quiet {padding:3px 0;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.local-scene-library {padding:16px 0;border-top:1px solid var(--line)}
+.local-scene-library header {display:flex;gap:12px;justify-content:space-between;align-items:center}
+.local-scene-library h2 {margin:0 0 8px;font-size:16px}
+.local-scene-library h2 small,.local-scene-library p {color:var(--muted)}
+.local-scene-library ul {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:8px;padding:0;list-style:none}
+.local-scene-library li button {display:grid;gap:4px;width:100%;height:100%;padding:8px 10px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--rail);text-align:start;overflow-wrap:anywhere}
+.local-scene-library li button:hover {background:var(--hover)}
+.local-scene-library li small {color:var(--muted)}
 .catalog-page-header {margin-bottom:8px}
 .catalog-page-header .group-ancestors {gap:7px;margin:0 0 5px}
 .catalog-page-header .group-ancestors a {min-width:0;color:var(--muted);text-decoration:none}

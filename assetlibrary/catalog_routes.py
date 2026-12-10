@@ -13,7 +13,7 @@ from urllib.parse import parse_qsl, quote, urlencode
 
 from flask import Blueprint, g, jsonify, redirect, request, send_file, send_from_directory
 
-from . import __version__, DEVELOPMENT_CHECKOUT, catalog, team, access_keys, scenes, scene_import
+from . import __version__, DEVELOPMENT_CHECKOUT, catalog, team, access_keys, scenes, scene_import, local_catalogs
 from .agent_discovery import agent_discovery
 from .library import Problem, digest_stream, field, ident, lookup, now
 
@@ -139,6 +139,55 @@ def register_catalog(app,lib,shared,updater=None):
         return (callable(getattr(updater,"open_settings",None)) and g.actor["role"]=="lead"
                 and access_keys.local_owner_request() and (local or request.environ.get("SERVER_PORT")==app.config.get("OWNER_PORT")))
 
+    def desktop_catalogs():
+        if (g.actor["role"] == "lead" and access_keys.local_owner_request()
+                and (local or request.environ.get("SERVER_PORT") == app.config.get("OWNER_PORT"))):
+            return app.config.get("DESKTOP_CATALOGS")
+
+    @api.get("/desktop/directories")
+    def desktop_directories():
+        desktop = desktop_catalogs()
+        if desktop is None:
+            raise Problem("请在服务电脑上查看本机各库。", 403)
+        items = request.args.get("items")
+        if items not in (None, "assets", "scenes"):
+            raise Problem("请选择资产或场景。", 400)
+        return {"directories": local_catalogs.directories(desktop.preferences.parent, lib.root, items=items)}
+
+    @api.post("/desktop/directories/<key>/open")
+    def open_local_scene_library(key):
+        desktop = desktop_catalogs()
+        if desktop is None:
+            raise Problem("请在服务电脑上查看本机各库。", 403)
+        data = request.get_json(silent=True) or {}
+        if not isinstance(data, dict) or ("asset" in data and not isinstance(data["asset"], str)):
+            raise Problem("请选择要浏览的资产。", 400)
+        cursor = data.get("dependencies")
+        if "dependencies" in data and (not isinstance(cursor, list) or len(cursor) != 2 or
+                                       not all(isinstance(value, str) for value in cursor)):
+            raise Problem("作品依赖分页参数无效。", 400)
+        result = {"url": desktop.open_local_view(key)}
+        saved = desktop.registered_directory(key)
+        if not saved:
+            raise Problem("文件目录未登记。", 404)
+        if "asset" in data:
+            result["asset"] = local_catalogs.versions(saved, data["asset"])
+        if cursor is not None:
+            from .snapshots import dependency_page
+            with local_catalogs.saved_index(saved) as db:
+                result["dependencies"] = dependency_page(db, *cursor)
+        return result
+
+    @api.get("/desktop/directories/<key>/covers/<version>")
+    def local_directory_cover(key, version):
+        desktop = desktop_catalogs()
+        if desktop is None:
+            raise Problem("请在服务电脑上查看本机各目录。", 403)
+        saved = desktop.registered_directory(key)
+        if not saved:
+            raise Problem("文件目录未登记。", 404)
+        return send_cover(local_catalogs.cover_path(saved, version))
+
     @api.post("/desktop/settings")
     def open_desktop_settings():
         if not desktop_settings_available():
@@ -234,7 +283,8 @@ def register_catalog(app,lib,shared,updater=None):
                 "can_group":g.actor["role"]=="lead" or bool(g.access and g.access["can_group"]),
                 "can_upload":g.actor["role"]=="lead" or bool(g.access and g.access["can_upload"]),
                 "version":__version__,"development_checkout":DEVELOPMENT_CHECKOUT,"library_name":library_name,"instance_id":instance_id,
-                "desktop_settings":desktop_settings_available(),"folders":folders,"tags":tags,"types":{k:v[0] for k,v in catalog.MEDIA.items()},
+                "desktop_settings":desktop_settings_available(),"local_directories":desktop_catalogs() is not None,
+                "folders":folders,"tags":tags,"types":{k:v[0] for k,v in catalog.MEDIA.items()},
                 "scene_limit":scenes.MAX_INSTANCES,"scene_counts":scene_counts,"counts":counts,"trash":trash,"saved":saved,"root":str(lib.root) if local else None,"local":local,
                 "can_manage":g.actor["role"]=="lead","member_name":g.actor["name"],"guest":g.actor["role"]=="guest",
                 "unassigned":unassigned,"features":["folder_scopes","batch_move","folder_colors"]+
@@ -568,10 +618,15 @@ def register_catalog(app,lib,shared,updater=None):
                 raise Problem("此封面使用了原文件，此密钥无原件读取权限。",403)
         if not v["preview"]:
             raise Problem("此版本没有封面。",404)
-        path=lib.path(v["preview"])
-        with path.open("rb") as stream:
-            from .web import image_type
-            typ=image_type(stream.read(12))
+        return send_cover(lib.path(v["preview"]))
+
+    def send_cover(path):
+        from .web import image_type
+        try:
+            with path.open("rb") as stream:
+                typ=image_type(stream.read(12))
+        except OSError:
+            raise Problem("此版本的封面不可用。", 404) from None
         if not typ: raise Problem("封面格式无效。",415)
         return send_file(path,mimetype=typ)
 

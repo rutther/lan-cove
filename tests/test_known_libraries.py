@@ -66,7 +66,7 @@ class HistoryTest(unittest.TestCase):
             check_remembered(c, located)
         self.assertEqual(startup_library(self.home)[0], a)
 
-    def test_private_profile_pre_identity_library_is_only_migrated_on_selection(self):
+    def test_legacy_profile_folder_resolves_without_creating_or_modifying_an_index(self):
         root = self.home / "Example-0.1.0"
         root.mkdir()
         with closing(sqlite3.connect(root / "library.sqlite3")) as conn:
@@ -79,8 +79,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual([(row["source"], row["name"], row["opened"]) for row in records],
                          [("discovered", "Example-0.1.0", False)])
         self.assertEqual(check_remembered(root, records[0]), {"name": "Example-0.1.0"})
-        with self.assertRaisesRegex(ValueError, "已有资料库"):
-            startup_library(self.home)
+        self.assertEqual(startup_library(self.home)[0], root)
         with closing(sqlite3.connect(root / "library.sqlite3")) as conn:
             self.assertFalse(conn.execute("SELECT 1 FROM sqlite_schema WHERE name='library_identity'").fetchone())
 
@@ -157,7 +156,7 @@ class HistoryTest(unittest.TestCase):
 
     def test_source_checkout_serve_is_registered_and_resume_does_not_promote(self):
         root, info = self.library("standalone")
-        server = SimpleNamespace(admin_url="http://127.0.0.1:8786/", run=lambda: None)
+        server = SimpleNamespace(admin_url="http://127.0.0.1:8786/", library_config={}, run=lambda: None)
         def run():
             return cli.main(["serve", "--data-dir", str(root), "--no-browser"])
         with (patch.object(cli, "app_home", return_value=self.home),

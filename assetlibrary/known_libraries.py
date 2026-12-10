@@ -6,6 +6,7 @@ import sqlite3
 import time
 from contextlib import closing, contextmanager
 from pathlib import Path
+from . import directory_history
 
 LOCAL = {"shared": False, "bind": "127.0.0.1", "port": 8786, "lan_browse": False}
 ID = ("library_id", "instance_id")
@@ -37,10 +38,56 @@ def _network(row):
     return {key: row.get(key, fallback) for key, fallback in LOCAL.items()}
 
 
+def _history_connection(home):
+    path = home / "library-history.sqlite3"
+
+    def connect():
+        db = sqlite3.connect(path, timeout=10)
+        try:
+            db.execute("SELECT name FROM sqlite_schema LIMIT 1").fetchone()
+        except BaseException:
+            db.close()
+            raise
+        return db
+
+    def corrupt(exc):
+        code = getattr(exc, "sqlite_errorcode", None)
+        if code is None:  # Python 3.10 does not expose SQLite's numeric code.
+            return str(exc) in ("file is not a database", "database disk image is malformed")
+        return (code & 255) in (sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT)
+
+    try:
+        return connect()
+    except sqlite3.DatabaseError as exc:
+        if not corrupt(exc):
+            raise
+    # Recheck after acquiring the repair lock. Another process may have recovered it.
+    with (home / "directory-history-repair.lock").open("a+b") as lock:
+        lock.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            return connect()
+        except sqlite3.DatabaseError as exc:
+            if not corrupt(exc):
+                raise
+        backup = home / ("history-damaged-" + str(time.time_ns()))
+        backup.mkdir()
+        for suffix in ("-wal", "-shm", "-journal", ""):
+            source = Path(str(path) + suffix)
+            if source.exists():
+                source.rename(backup / source.name)
+        return connect()
+
+
 @contextmanager
 def _catalog(home):
     home.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(home / "library-history.sqlite3", timeout=10)) as db:
+    with closing(_history_connection(home)) as db:
         db.row_factory = sqlite3.Row
         db.execute("""CREATE TABLE IF NOT EXISTS libraries (
             key TEXT PRIMARY KEY, root TEXT NOT NULL, name TEXT NOT NULL, library_id TEXT NOT NULL,
@@ -48,7 +95,15 @@ def _catalog(home):
             network TEXT NOT NULL, native INTEGER NOT NULL)""")
         db.execute("CREATE TABLE IF NOT EXISTS migration (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         with db:
+            db.execute("BEGIN IMMEDIATE")
+            files = directory_history.merge(db, directory_history.destinations(home))
             yield db
+            db.execute("""INSERT OR IGNORE INTO directory_changes
+                          SELECT key, 1, 0 FROM libraries""")
+        # Commit first. Serialize snapshot publication with all other registry writers.
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            directory_history.sync(db, files)
 
 
 def _legacy(home):
@@ -69,6 +124,11 @@ def _legacy(home):
         root = row.get("root")
         network = LOCAL
         origin = "legacy"
+        if path.parent == home / "known-libraries" and row.get("format") == "lancove.directory/1":
+            if (_absolute(root) and isinstance(row.get("name"), str) and all(isinstance(row.get(k), str) for k in ID)
+                    and type(row.get("last_used_ns")) is int and 0 <= row["last_used_ns"] < (1 << 63)):
+                rows.append((_key(root), root, row, row["last_used_ns"], "retained", _network(row)))
+            continue
         if path.name == "desktop.json":
             if path.parent == home:
                 network, origin = _network(row), "desktop"
@@ -205,13 +265,25 @@ def _import(db, home, candidate=None):
         existing.add(key)
 
 
-def remember(home, root, identity, *, opened=True, source="desktop", network=None):
+def remember(home, root, identity, *, opened=True, source="desktop", network=None, reinstate=False, replaces=None):
     """Record a successful explicit open, or retain an unopened/automatically restored bookmark."""
     if not _identity(identity):
         raise ValueError("资料库身份记录缺失。")
     root = str(Path(root).resolve())
     with _catalog(Path(home)) as db:
         _import(db, Path(home))
+        key = _key(root)
+        prior = db.execute("SELECT removed FROM directory_changes WHERE key=?", (key,)).fetchone()
+        if prior and prior[0] and not (opened or reinstate):
+            return
+        if replaces and _key(replaces) != key:
+            old_key = _key(replaces)
+            old = db.execute("SELECT library_id FROM libraries WHERE key=?", (old_key,)).fetchone()
+            if old and old[0] and old[0] != identity["library_id"]:
+                raise ValueError("原目录属于另一个项目。")
+            if old:
+                directory_history.mark(db, old_key, removed=True)
+        before = db.execute("SELECT * FROM libraries WHERE key=?", (key,)).fetchone()
         db.execute("""INSERT INTO libraries VALUES (?,?,?,?,?,?,?,?,1)
             ON CONFLICT(key) DO UPDATE SET name=excluded.name, library_id=excluded.library_id,
             instance_id=excluded.instance_id, last_used_ns=CASE WHEN excluded.last_used_ns>0
@@ -220,6 +292,18 @@ def remember(home, root, identity, *, opened=True, source="desktop", network=Non
             network=CASE WHEN ? THEN excluded.network ELSE libraries.network END, native=1""",
             (_key(root), root, identity["name"], identity["library_id"], identity["instance_id"],
              time.time_ns() if opened else 0, source, json.dumps(_network(network or {})), network is not None or source == "serve"))
+        if (prior and prior[0]) or before != db.execute("SELECT * FROM libraries WHERE key=?", (key,)).fetchone():
+            directory_history.mark(db, key)
+
+
+def forget(home, root):
+    """Remove registration only. Keep files and suppress stale recovery records."""
+    key = _key(Path(root).resolve())
+    with _catalog(Path(home)) as db:
+        _import(db, Path(home))
+        if not db.execute("SELECT 1 FROM libraries WHERE key=?", (key,)).fetchone():
+            raise ValueError("文件目录未登记。")
+        directory_history.mark(db, key, removed=True)
 
 
 def entries(home, *, candidate=None):
@@ -227,9 +311,10 @@ def entries(home, *, candidate=None):
     with _catalog(home) as db:
         _import(db, home, candidate)
         result = []
-        for row in db.execute("""SELECT * FROM libraries l WHERE root != '' OR NOT EXISTS (
+        for row in db.execute("""SELECT * FROM libraries l WHERE NOT EXISTS (
+                SELECT 1 FROM directory_changes c WHERE c.key=l.key AND c.removed=1) AND (root != '' OR NOT EXISTS (
                 SELECT 1 FROM libraries located WHERE located.root != '' AND located.library_id=l.library_id
-                AND located.instance_id=l.instance_id)
+                AND located.instance_id=l.instance_id))
                 ORDER BY last_used_ns DESC, lower(name), key"""):
             result.append(dict(root=row["root"], name=row["name"], library_id=row["library_id"],
                 instance_id=row["instance_id"], opened=row["last_used_ns"]>0, last_used_ns=row["last_used_ns"],

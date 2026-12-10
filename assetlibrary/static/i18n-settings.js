@@ -1,4 +1,8 @@
 window.LanCoveI18n.register({
+  "文件目录": "Folders",
+  "重装恢复": "After reinstallation",
+  "在本机首页一起浏览各目录的资产和场景，可按来源目录或分组查看。": "Browse assets and scenes from all registered folders on this computer. Filter by folder or group.",
+  "览库会保存已登记目录。磁盘离线时保留登记；重新连接后可继续浏览。": "LAN-COVE remembers registered folders while their drives are offline. Reconnect a drive to browse it again.",
   "我的资料库": "My libraries",
   "桌面和独立服务用过的库会列在一起。升级或重新安装后，仍可从列表打开。": "Libraries used in the desktop app and standalone service appear in one list, including after upgrades or reinstalls.",
   "检查时只显示版本。开始下载后，才显示进度。": "Version checks show the release status. Download progress appears once a download starts.",

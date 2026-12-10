@@ -130,7 +130,7 @@ def backup_file(lib, target, progress=None):
         Path(temp).unlink(missing_ok=True)
 
 
-def restore(archive_path, target):
+def restore(archive_path, target, *, instance_id=None):
     target = Path(target).resolve()
     if target.exists():
         raise Problem("恢复到的新目录已经存在，请换一个目录名。")
@@ -179,7 +179,7 @@ def restore(archive_path, target):
                 for table in ("owner_credentials","owner_sessions","access_sessions","access_attempts","access_flags","access_branches","access_keys"):
                     db.execute("DELETE FROM "+table)
                 db.execute("UPDATE library_identity SET instance_id=?,name=CASE WHEN name='library' THEN ? ELSE name END",
-                           (ident(),target.name))
+                           (instance_id or ident(),target.name))
         if target.exists():
             raise Problem("恢复目的地已经被使用。")
         for attempt in range(6):

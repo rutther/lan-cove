@@ -107,13 +107,15 @@ class DesktopSwitchTest(unittest.TestCase):
         self.assertEqual(self.info()["library_id"],identity["library_id"])
         self.assertEqual({Path(r["root"]).name for r in known_libraries.entries(self.root)},{"original","factory"})
         self.service.close()
-        path.rename(self.root / "disconnected")
+        detached = self.root / "disconnected-drive"
+        detached.mkdir()
+        path.rename(detached / "factory")
         # A disconnected last-used library remains first in history. Startup uses the next accessible one.
         self.assertEqual(startup_library(self.root)[0], self.root / "original")
         self.assertEqual(known_libraries.entries(self.root)[0]["root"], str(path))
-        (self.root / "original").rename(self.root / "also-disconnected")
+        (self.root / "original").rename(detached / "original")
         self.service.preferences.unlink()
-        with self.assertRaisesRegex(ValueError,"曾打开"):
+        with self.assertRaisesRegex(ValueError,"原磁盘"):
             startup_library(self.root)
         self.assertFalse((self.root / "Library").exists())
 

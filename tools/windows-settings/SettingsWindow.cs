@@ -20,7 +20,7 @@ namespace LanCoveSettings
             if (args.Length < 1 || args.Length > 2 || args[0] != "--private-pipe") return;
             var app = new Application();
             using (var pipe = new WorkspacePipe(app.Dispatcher))
-                app.Run(new SettingsWindow(pipe, args.Length == 2 && args[1] == "updates" ? "updates" : "home"));
+                app.Run(new SettingsWindow(pipe, args.Length == 2 && (args[1] == "updates" || args[1] == "libraries") ? args[1] : "home"));
         }
     }
 
@@ -48,7 +48,6 @@ namespace LanCoveSettings
             MaxHeight = SystemParameters.WorkArea.Height;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = White;
-            Icon = ImageResource("Icon.png");
             FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI");
             FontSize = 14;
             UseLayoutRounding = SnapsToDevicePixels = true;
@@ -75,7 +74,7 @@ namespace LanCoveSettings
             pipe.Activate += delegate(string destination) {
                 if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
                 Activate();
-                if (!working && destination == "updates" && screen != "updates") Navigate("updates");
+                if (!working && (destination == "updates" || destination == "libraries") && destination != screen) Navigate(destination);
                 else if (!working && screen == "home") Run(Refresh);
             };
             PreviewKeyDown += delegate(object sender, KeyEventArgs args) {
@@ -101,7 +100,7 @@ namespace LanCoveSettings
             menu.Items.Add(MenuItem("English", () => SetLanguage("en")));
             DockPanel.SetDock(languageButton, Dock.Right); header.Children.Add(languageButton);
             var brand = Row();
-            var icon = new Image { Source = Icon, Width = 23, Height = 23, Margin = new Thickness(0, 0, 9, 0) };
+            var icon = new Image { Source = ImageResource("Icon.png"), Width = 23, Height = 23, Margin = new Thickness(0, 0, 9, 0) };
             brand.Children.Add(icon);
             brand.Children.Add(Text(T("览库", "LAN-COVE"), 15, Black, true));
             if (snapshot.String("version").Length > 0) {
@@ -137,13 +136,13 @@ namespace LanCoveSettings
         {
             Run(async () => {
                 ChangeSnapshot(await pipe.Request("language", new { language = language }));
-                await Render();
+                if (screen == "libraries") await Refresh(); else await Render();
             });
         }
 
         async Task Refresh()
         {
-            ChangeSnapshot(await pipe.Request("snapshot"));
+            ChangeSnapshot(await pipe.Request("snapshot", new { library_counts = screen == "libraries" }));
             await Render();
         }
 
@@ -249,23 +248,21 @@ namespace LanCoveSettings
             var current = Current;
             var top = Box(White, 15, 22, Hairline);
             var details = new StackPanel();
-            details.Children.Add(WithIcon(T("当前资料库", "Current library"), "folder", Blue));
-            details.Children.Add(Gap(14));
-            details.Children.Add(Truncated(current.Exists ? current.String("name") : T("尚未打开资料库", "No library open"), 23, true));
-            details.Children.Add(Gap(9));
-            if (current.Exists)
+            details.Children.Add(WithIcon(T("文件目录", "Folders"), "folder", Blue));
+            var directories = snapshot.List("libraries").ToList();
+            foreach (var directory in directories.Take(3))
             {
-                var path = Box(White, 7, 9, Line);
-                path.Child = Truncated(current.String("root"), 14);
-                details.Children.Add(path);
-                details.Children.Add(Gap(12));
+                details.Children.Add(Gap(9));
+                details.Children.Add(Truncated(directory.String("name"), 15, true));
+                details.Children.Add(Truncated(directory.String("root"), 13));
             }
-            details.Children.Add(Button(T("资料库列表", "Library list"), "library-list", () => Navigate("libraries"), "black", glyph: "chooser", iconFirst: true));
+            details.Children.Add(Gap(12));
+            details.Children.Add(Button(T("管理目录", "Manage folders") + " (" + directories.Count + ")", "library-list", () => Navigate("libraries"), "black", glyph: "chooser", iconFirst: true));
             if (current.Exists)
             {
                 var columns = Split(0, 302, 22);
                 columns.Children.Add(details);
-                var open = Button(T("打开资料库", "Open library"), "open-browser", () => Run(async () => {
+                var open = Button(T("打开览库", "Open LAN-COVE"), "open-browser", () => Run(async () => {
                     await pipe.Request("open-browser", new { instance_id = current.String("instance_id") });
                 }), "white", glyph: "external", height: 36);
                 Add(columns, AddressCard(current, open), 0, 2);
@@ -349,9 +346,9 @@ namespace LanCoveSettings
 
         FrameworkElement Libraries()
         {
-            var content = Body(T("资料库", "Libraries"));
+            var content = Body(T("文件目录", "Folders"));
             var actions = new WrapPanel();
-            actions.Children.Add(Button(T("打开其他目录", "Open another folder"), "library-other", () => ChooseLibrary(), "black", glyph: "chooser", iconFirst: true));
+            actions.Children.Add(Button(T("添加已有目录", "Add an existing folder"), "library-other", () => ChooseLibrary(), "black", glyph: "chooser", iconFirst: true));
             var create = Button(T("新建资料库", "Create library"), "library-create", () => Navigate("create-library"), glyph: "folder", iconFirst: true);
             var restore = Button(T("从备份恢复", "Restore backup"), "library-restore", () => Navigate("restore-library"), glyph: "restore", iconFirst: true);
             create.Margin = restore.Margin = new Thickness(8, 0, 0, 0);
@@ -370,6 +367,12 @@ namespace LanCoveSettings
                 label.Children.Add(Truncated(saved.String("name"), 17, true));
                 label.Children.Add(Gap(4));
                 label.Children.Add(Truncated(path.Length > 0 ? path : T("目录待定位", "Folder needs locating"), 13));
+                if (saved.Number("scene_count") >= 0)
+                {
+                    label.Children.Add(Gap(4));
+                    label.Children.Add(Text(string.Format(T("{0} 项资产 · {1} 个场景", "Assets: {0} · Scenes: {1}"),
+                        saved.Number("asset_count"), saved.Number("scene_count")), 13, Muted));
+                }
                 if (!saved.Flag("current") && !saved.Flag("available"))
                 {
                     label.Children.Add(Gap(4));
@@ -377,12 +380,24 @@ namespace LanCoveSettings
                 }
                 row.Children.Add(label);
                 FrameworkElement action;
-                if (saved.Flag("current")) action = Pill(T("当前使用", "In use"), Soft, Black, true);
-                else if (path.Length == 0 || !saved.Flag("available"))
+                if (path.Length == 0 || !saved.Flag("available"))
                     action = Button(T("定位目录", "Locate folder"), "locate-" + id, () => ChooseLibrary(selected));
-                else action = Button(T("切换到此库", "Use this library"), "switch-" + id, () => OpenLibrary(path, id));
+                else action = Button(T("浏览目录", "Browse folder"), "browse-" + saved.String("key"), () => Run(async () => {
+                    await pipe.Request("browse-directory", new { key = selected.String("key") });
+                }));
                 action.HorizontalAlignment = HorizontalAlignment.Right;
-                Add(row, action, 0, 2);
+                var controls = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+                controls.Children.Add(action);
+                if (!saved.Flag("current") && path.Length > 0)
+                {
+                    controls.Children.Add(Gap(4));
+                    controls.Children.Add(Button(T("移除登记", "Unregister folder"), "forget-" + saved.String("key"), () => Run(async () => {
+                        await pipe.Request("forget-directory", new { key = selected.String("key") });
+                        await Refresh();
+                        Report(T("已移除目录登记，文件仍在原位置。", "Folder unregistered. Files remain in place."));
+                    })));
+                }
+                Add(row, controls, 0, 2);
                 content.Children.Add(WrapCard(row)); content.Children.Add(Gap(8));
             }
             return content;
@@ -391,7 +406,10 @@ namespace LanCoveSettings
         void ChooseLibrary(Record expected = null)
         {
             var folder = FolderDialog.Select(this, T("选择包含 library.sqlite3 的资料库目录", "Choose a library folder that contains library.sqlite3"));
-            if (folder != null) OpenLibrary(folder, expected == null ? "" : expected.String("instance_id"));
+            if (folder != null) Run(async () => {
+                await pipe.Request("register-directory", new { path = folder, instance_id = expected == null ? "" : expected.String("instance_id"), previous_path = expected == null ? "" : expected.String("root") });
+                await Refresh();
+            });
         }
 
         void OpenLibrary(string folder, string id)
