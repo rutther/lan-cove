@@ -30,6 +30,11 @@ def verify(folder, setup_digest):
         print(f"{digest}  {name}")
     if entries[setup] != setup_digest.lower():
         raise ValueError("Setup is different from the executable used by the registered Windows tests")
+    # setup.nsi stores its MSI uncompressed. The separate MSI must be the
+    # same package that was exercised through the Setup executable.
+    msi = folder / f"asset-team-{version}-windows-x64.msi"
+    if msi.read_bytes() not in (folder / setup).read_bytes():
+        raise ValueError("The separate MSI differs from the MSI embedded in Setup")
 
 
 if __name__ == "__main__":
