@@ -992,10 +992,7 @@ def run(background=False):
         try:
             if retry and service.running:
                 record = json.loads(updater.receipt_path.read_text(encoding="utf8"))
-                if service.lib.root != Path(record["root"]).resolve():
-                    raise ValueError("这个位置的资料库已更换。请重新选择要打开的库。")
-                check_remembered(service.lib.root, record["identity"])
-                updater.verify_restart(service.lib.root, int(service.server.effective_port))
+                service.retry_update(record)
                 sync_status()
                 return
 
@@ -1011,7 +1008,8 @@ def run(background=False):
             if type(port) != int or not 1 <= port <= 65535:
                 port = 8786
             service.activate(initial, shared, settings["bind"] if shared else "127.0.0.1",
-                             remember=not offline, user_opened=False, preferred_port=port, lan_browse=settings.get("lan_browse", True) is True)
+                             remember=not offline, user_opened=False, preferred_port=port,
+                             lan_browse=settings.get("lan_browse", True) is True, strict_port=retry)
             sync_status()
             reset()
             if offline:

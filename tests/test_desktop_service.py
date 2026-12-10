@@ -1,4 +1,5 @@
 import json
+import socket
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,7 @@ from urllib.request import ProxyHandler, build_opener
 
 from assetlibrary import known_libraries
 from assetlibrary.desktop_service import DesktopService, check_remembered, startup_library
+from assetlibrary import update_recovery, updates
 
 
 class DesktopSwitchTest(unittest.TestCase):
@@ -40,6 +42,44 @@ class DesktopSwitchTest(unittest.TestCase):
         self.assertEqual(self.service.url, url)
         self.assertEqual(self.info(), previous)
         self.assertEqual(self.service.preferences.read_bytes(), preferences)
+
+    def test_update_retry_returns_to_original_port_without_saving_fallback(self):
+        self.service.close()
+        root = self.root / "original"
+        identity = update_recovery.identity(root)
+        updater = updates.Updater(self.root)
+        updater.desktop = True
+        self.service.updater = updater
+        folder = self.root / "updates" / "checkpoint"
+        folder.mkdir(parents=True)
+        with socket.socket() as blocker:
+            blocker.bind(("127.0.0.1", 0))
+            blocker.listen()
+            port = blocker.getsockname()[1]
+            self.service.save_preferences(identity, root, False, "127.0.0.1", port, False)
+            preferences = self.service.preferences.read_bytes()
+            updater.bind_library(root, "127.0.0.1", port, False, False)
+            updates.snapshot(root, self.root, folder)
+            record = dict(to=updater.current, status="pending", root=str(root), identity=identity,
+                          launch=updater.launch.copy(), checkpoint=str(folder))
+            update_recovery.atomic_json(folder / "checkpoint.json", record)
+            update_recovery.atomic_json(updater.receipt_path, record)
+            self.service.activate(root, False, "127.0.0.1", preferred_port=port, lan_browse=False, user_opened=False)
+            fallback = self.service.url
+            self.assertNotEqual(int(self.service.server.effective_port), port)
+            self.assertEqual(self.service.preferences.read_bytes(), preferences)
+            self.assertTrue(updater.status()["recovery"])
+            with self.assertRaises(OSError):
+                self.service.retry_update(record)
+            self.assertEqual(self.service.url, fallback)
+            self.assertTrue(updater.status()["recovery"])
+            self.assertEqual(self.service.preferences.read_bytes(), preferences)
+        self.service.retry_update(record)
+        self.assertEqual(self.service.url, f"http://127.0.0.1:{port}/")
+        self.assertEqual(self.info()["instance_id"], identity["instance_id"])
+        self.assertEqual(json.loads(updater.receipt_path.read_text(encoding="utf8"))["status"], "verified")
+        self.assertFalse(updater.status()["recovery"])
+        self.assertEqual(startup_library(self.root)[1]["port"], port)
 
     def test_switch_separates_libraries_and_network_access(self):
         original = self.info()

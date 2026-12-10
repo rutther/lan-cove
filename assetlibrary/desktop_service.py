@@ -149,6 +149,7 @@ class DesktopService:
         # Construct the replacement before retiring the current library. make_server updates
         # the updater binding, so restore its old listener as well if the handover fails.
         old_busy = self.updater.network_busy if self.running and self.updater else None
+        old_recovery_error = self.updater.recovery_error if old_busy else ""
         try:
             try:
                 server, lib, url = make_server(path, host, preferred_port, shared, lan_browse=lan_browse, updater=self.updater)
@@ -157,6 +158,8 @@ class DesktopService:
                 if strict_port or not occupied:
                     raise
                 server, lib, url = make_server(path, host, 0, shared, lan_browse=lan_browse, updater=self.updater)
+            # A temporary listener during update recovery must not replace the saved address.
+            remember = remember and not (self.updater and self.updater.recovery_error)
             thread = threading.Thread(target=server.run, name="Asset Team HTTP", daemon=True)
             try:
                 identity = read_identity(path)
@@ -170,6 +173,7 @@ class DesktopService:
             if self.running and self.updater:
                 self.updater.bind_library(self.lib.root, self.host, int(self.server.effective_port), self.shared, self.lan_browse)
                 self.updater.network_busy = old_busy
+                self.updater.recovery_error = old_recovery_error
             raise
         previous = self.server, self.thread
         self.server, self.thread, self.lib = server, thread, lib
@@ -179,6 +183,30 @@ class DesktopService:
             retire(*previous)
         if remember:
             self.note_opened(opened=user_opened)
+
+    def retry_update(self, record):
+        root = self.lib.root
+        check_remembered(root, record["identity"])
+        if not root.samefile(record["root"]):
+            raise ValueError("请选择更新前的资料库："+record["root"])
+        launch = record["launch"]
+        port = int(self.server.effective_port)
+        if (self.host, port, self.shared) == (launch["host"], launch["port"], launch["shared"]):
+            self.updater.verify_restart(root, port)
+        else:
+            # Binding the replacement refreshes recovery state. Keep the provisional listener
+            # closed to library requests until the new address is verified or the old state is restored.
+            with self.updater.activity:
+                self.updater.draining = True
+            try:
+                self.activate(root, launch["shared"], launch["host"], preferred_port=launch["port"],
+                              lan_browse=launch["lan_browse"], strict_port=True, remember=False)
+            finally:
+                with self.updater.activity:
+                    self.updater.draining = False
+        if not self.updater.recovery_error:
+            self.save_preferences(self.identity, root, self.shared, self.host, self.server.effective_port, self.lan_browse)
+            self.note_opened(opened=False)
 
     def note_opened(self, *, opened=True):
         if not self.running:
