@@ -15,6 +15,7 @@ from werkzeug.local import LocalProxy
 from flask import Blueprint, g, jsonify, redirect, request, send_file, send_from_directory
 
 from . import __version__, DEVELOPMENT_CHECKOUT, catalog, team, access_keys, scenes, scene_import, local_catalogs
+from . import recycle
 from .agent_discovery import agent_discovery
 from .library import Problem, digest_stream, field, ident, lookup, now
 
@@ -300,7 +301,7 @@ def register_catalog(app,lib,shared,updater=None):
                 "folders":folders,"tags":tags,"types":{k:v[0] for k,v in catalog.MEDIA.items()},
                 "scene_limit":scenes.MAX_INSTANCES,"scene_counts":scene_counts,"counts":counts,"trash":trash,"saved":saved,"root":str(lib.root) if local else None,"local":local,
                 "can_manage":g.actor["role"]=="lead","member_name":g.actor["name"],"guest":g.actor["role"]=="guest",
-                "unassigned":unassigned,"features":["folder_scopes","batch_move","folder_colors"]+
+                "unassigned":unassigned,"features":["folder_scopes","batch_move","folder_colors","batch_trash"]+
                 (["dependency_tree"] if local or g.actor["role"]=="lead" else [])+
                 (["shared_directories"] if getattr(g,"shared_rows",None) is not None else [])}
 
@@ -457,6 +458,27 @@ def register_catalog(app,lib,shared,updater=None):
             if g.access and not g.access["can_download"] and access_keys.original_cover(db,item["preview"]):
                 item["preview"]=None
             return item
+
+    @api.post("/trash/preview")
+    def trash_preview():
+        with lib.connect() as db:
+            return recycle.preview(lib, db, object_body())[0]
+
+    @api.post("/trash")
+    def trash_batch():
+        data = object_body()
+        return write(data, [], lambda db: recycle.apply(lib, db, data))
+
+    @api.get("/trash/folders")
+    def trash_folders():
+        if g.actor["role"] != "lead":
+            raise Problem("仅管理员可查看已删除的资产组。", 403)
+        with lib.connect() as db:
+            return {"items": recycle.groups(db)}
+
+    @api.post("/trash/folders/<key>/restore")
+    def restore_folder(key):
+        return write({}, [], lambda db: recycle.restore(db, key))
 
     @api.post("/assets/move")
     def move():

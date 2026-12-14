@@ -56,7 +56,12 @@ def run(args):
                 errors = []
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 def switch(lang, dialog=False):
-                    menu = page.locator(("dialog[open] > " if dialog else ".studio-header > ") + "[data-lc-language]")
+                    if dialog:
+                        expect(page.locator("dialog [data-lc-language]")).to_have_count(0)
+                        page.evaluate("lang => window.LanCoveI18n.setLanguage(lang)", lang)
+                        expect(page.locator("html")).to_have_attribute("lang", lang)
+                        return
+                    menu = page.locator(".studio-header > [data-lc-language]")
                     menu.locator("summary").focus()
                     menu.locator("summary").press("Enter")
                     menu.locator(f'button[lang="{lang}"]').press("Enter")

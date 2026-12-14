@@ -24,6 +24,7 @@ def check(server_python,chrome):
                 expect(owner.get_by_role("heading",name="访问密钥")).to_be_visible()
                 owner.get_by_role("button",name="＋ 新建密钥",exact=True).click()
                 dialog=owner.locator("#issue")
+                expect(dialog.locator("[data-lc-language]")).to_have_count(0)
                 dialog.get_by_label("名称",exact=True).fill("采购试用")
                 dialog.get_by_label("上传文件和新版本").check()
                 dialog.get_by_label("新建资产",exact=True).check()

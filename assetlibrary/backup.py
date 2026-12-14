@@ -30,7 +30,7 @@ def read_snapshot(path):
             expected.update(dict.fromkeys(TABLES,"table"))
             expected.update(dict.fromkeys(INDEXES,"index"))
             # Opening older catalog backups adds these optional tables.
-            for name in ("quick_filters","folder_colors","imported_scene_models","imported_scene_versions","scene_model_files",
+            for name in ("recycled_groups","quick_filters","folder_colors","imported_scene_models","imported_scene_versions","scene_model_files",
                          "imported_selection_assets","scene_origins","imported_selection_version","imported_model_version","scene_source_identity"):
                 if name not in actual:
                     expected.pop(name)

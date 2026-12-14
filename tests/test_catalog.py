@@ -60,6 +60,8 @@ class CatalogTest(unittest.TestCase):
         def files():
             return [("scene.json", json.dumps({"format":"asset-team.scene/1", "instances":items}).encode())]
         scene = self.upload("/assets", {"kind":"scene", "name":"工位"}, files())
+        review = self.req("POST", "/trash/preview", json={"items":[{"id":model["id"],"rev":model["rev"]}]})
+        self.assertEqual(review["items"], [{"id":scene["id"],"name":"工位","version":1,"count":2}])
         path = "/assets/"+scene["id"]+"/versions"
         rev = {"rev":scene["rev"]}
         first = scene["versions"][0]["id"]
@@ -417,6 +419,55 @@ class CatalogTest(unittest.TestCase):
         self.req("PATCH",path,json={"color":"#111111","previous":dict(previous,color=None)})
         self.req("DELETE",path)
         self.assertEqual(self.req("GET","/info")["folders"],[])
+
+    def test_reviewed_batch_trash_is_atomic_and_retryable(self):
+        a, b = [self.upload("/assets", {"name":name}, [(name+".txt", b"x")]) for name in ("A", "B")]
+        items = [{"id":r["id"], "rev":r["rev"]} for r in (a, b)]
+        plan = self.req("POST", "/trash/preview", json={"items":items})
+        self.assertCountEqual(plan["names"], ["A", "B"])
+        self.req("POST", "/trash/preview", 400, json={"items":items*2})
+        self.req("POST", "/trash", 409, json={"items":items[:1], "token":plan["token"]})
+        self.assertEqual(self.req("GET", "/info")["trash"], 0)
+        data = {"items":items, "token":plan["token"]}
+        for _ in range(2):
+            result = self.req("POST", "/trash", json=data, headers=H|{"Idempotency-Key":"review-1"})
+            self.assertEqual(result, {"count":2, "archive":None})
+        self.assertEqual(self.req("GET", "/info")["trash"], 2)
+
+    def test_group_archive_conflicts_backup_and_independent_restores(self):
+        parent = self.req("POST", "/folders", 201, json={"name":"A","color":"#123abc"})["id"]
+        child = self.req("POST", "/folders", 201, json={"name":"B","parent":parent})["id"]
+        target = {"folder":parent}
+        preview = self.req("POST", "/trash/preview", json=target)
+        a,b,c = [self.upload("/assets", {"name":name,"folder":child}, [(name+".txt", b"text")])
+                 for name in ("one", "two", "three")]
+        self.req("DELETE", "/assets/"+c["id"], json={"rev":c["rev"]})
+        self.req("POST", "/trash", 409, json={**target,"token":preview["token"]})
+        plan = self.req("POST", "/trash/preview", json=target)
+        self.assertEqual((plan["groups"],plan["count"],plan["subgroups"]), (2,2,["B"]))
+        receipt = self.req("POST", "/trash", json={**target,"token":plan["token"]})
+        url = "/trash/folders/"+receipt["archive"]+"/restore"
+        self.assertEqual(self.req("GET", "/info")["folders"], [])
+        self.assertEqual(self.req("GET", "/trash/folders")["items"][0]["count"], 2)
+        archive = self.root/"recycled.zip"
+        with archive.open("wb") as stream:
+            write_snapshot(self.lib, stream)
+        copy = create_app(restore(archive, self.root/"restored")).test_client()
+        self.assertEqual(copy.post(BASE+url, headers=H,json={}).json, {"id":parent})
+        self.assertEqual(copy.get(BASE+"/assets?folder="+parent).json["total"], 2)
+        self.req("POST", "/assets/"+a["id"]+"/restore", json={"rev":a["rev"]+1})
+        other = self.req("POST", "/folders", 201, json={"name":"A"})["id"]
+        self.req("POST", url, 409, json={})
+        self.assertEqual(self.req("GET", "/trash/folders")["items"][0]["id"], receipt["archive"])
+        self.req("DELETE", "/folders/"+other)
+        self.assertEqual(self.req("POST", url, json={}), {"id":parent})
+        by_id = {r["id"]:r for r in self.req("GET", "/info")["folders"]}
+        self.assertEqual(by_id[child]["parent"], parent)
+        self.assertEqual(by_id[parent]["color"].lower(), "#123abc")
+        self.assertIsNone(self.req("GET","/assets/"+a["id"])["folder"])
+        self.assertEqual(self.req("GET","/assets/"+b["id"])["folder"], child)
+        self.assertEqual(self.req("GET","/assets?trash=1&folder="+child)["items"][0]["id"], c["id"])
+        self.assertFalse(self.req("GET", "/trash/folders")["items"])
 
     def test_group_scopes_and_atomic_move(self):
         group=self.req("POST","/folders",201,json={"name":"设备"})["id"]

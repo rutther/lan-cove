@@ -1,5 +1,5 @@
-import {$,api,escape as h,enc,fmt,date,notify,folderPath,folderTrail,folderOptions,copy,versionLabel} from "./common.js";
-import {destinationForm,assetForm,groupForm,versionForm,decision,locationForm,manageTags,saveFilter,moveForm} from "./forms.js";
+import {$,api,escape as h,enc,fmt,date,notify,folderPath,folderTrail,folderOptions,copy,versionLabel,newRequestKey} from "./common.js";
+import {destinationForm,assetForm,groupForm,versionForm,decision,locationForm,manageTags,saveFilter,moveForm,trashForm,trashedGroupsForm} from "./forms.js";
 import {groupTree,groupColors,toggleBranch} from "./groups.js";
 import {mountOverview,overviewMarkup} from "./overview.js";
 
@@ -404,7 +404,10 @@ function endSelection() {
   picked.clear();
 }
 function pickItem(box) {
-  if(box.checked)picked.set(box.dataset.pick,{id:box.dataset.pick,rev:Number(box.dataset.rev),name:box.dataset.name});
+  if(box.checked){
+    const item=selectionItems.find(item=>item.id===box.dataset.pick);
+    if(item)picked.set(item.id,item);
+  }
   else picked.delete(box.dataset.pick);
 }
 function showPickCount() {
@@ -412,9 +415,11 @@ function showPickCount() {
   const all=$("#pick-all");
   if(!all)return;
   const count=picked.size;
-  $("#pick-count").textContent="已选 "+count+" 件"+(count>100?" · 单次最多移动 100 件":"");
+  $("#pick-count").textContent="已选 "+count+" 件"+(count>1000?" · 单次最多删除 1000 件":count>100?" · 单次最多移动 100 件":"");
   const move=$("#move-picked");
   if(move)move.disabled=count===0 || count>100;
+  const remove=$("#trash-picked");
+  if(remove)remove.disabled=!count || count>1000 || downloading;
   $("#download-picked").disabled=count===0 || downloading;
   all.checked=total>0 && total===count;
   all.indeterminate=count>0 && count<total;
@@ -475,6 +480,9 @@ async function list(p,token) {
     if(!visible.size)endSelection();
   }
   const folder=p.get("folder"), trash=p.get("trash")==="1", narrowed=["q","kind","tag","extension"].some(x=>p.has(x));
+  const allowTrash=info.can_manage && info.features?.includes("batch_trash");
+  const archives=trash && allowTrash ? (await api("/trash/folders")).items : [];
+  if(token!==generation)return;
   const filtered=!!folder||(scenes?["q","tag","extension"].some(x=>p.has(x)):narrowed);
   const scopeTools=info.features?.includes("folder_scopes");
   const unassigned=scopeTools && folder==="unassigned";
@@ -497,7 +505,7 @@ async function list(p,token) {
   if(missingGroup)emptyTitle="请选择其他资产组";
   else if(scenes)emptyTitle=emptySearch?"没有匹配的场景":info.guest?"此共享范围内没有场景":"还没有三维场景";
   else if(emptySearch)emptyTitle="没有匹配的资产";
-  else if(trash)emptyTitle="回收站是空的";
+  else if(trash)emptyTitle=archives.length?"回收站中有已删除的资产组":"回收站是空的";
   else if(unassigned)emptyTitle="暂无未分组资产";
   else if(direct)emptyTitle=scenes?"本目录没有直接存放的场景":"本组没有直接归入的资产";
   else if(group)emptyTitle=scenes?"这个目录里没有场景":"这个资产组里没有资产";
@@ -516,6 +524,7 @@ async function list(p,token) {
   }).join('<span aria-hidden="true">›</span>')+'</nav>':"";
   const sceneActions=scenes&&info.can_manage?btn("导入场景","scene-import","secondary")+'<a class="primary" href="'+sceneEditorHref(group?.id)+'">新建场景</a>':"";
   main.innerHTML='<header class="catalog-page-header">'+trail+'<div class="page-head"><div class="scope-heading"><h1'+(group?' translate="no"':'')+'>'+h(title)+'</h1></div><div class="actions">'+
+    (archives.length?btn("恢复资产组","restore-group","secondary"):"")+
     (group && !trash && !scenes && info.can_group?btn("新建子组","child-group","secondary small"):"")+
     (trash||missingGroup?"":(group && !scenes?btn("编辑资产组","edit-group","quiet"):"")+sceneActions+(scenes?"":btn("＋ 新建资产","new","primary")))+'</div></div></header>'+
     '<div class="catalog-controls"><details class="filter-disclosure"><summary>筛选'+(filtered?' · 已启用':'')+'</summary><section class="catalog-filters" aria-label="资产筛选"><div class="facet-fields">'+
@@ -531,7 +540,9 @@ async function list(p,token) {
     (!trash && result.items.length>0?'<button class="secondary small pick-toggle" type="button" data-act="pick" aria-pressed="'+picking+'">'+(picking?"取消选择":scenes?"选择场景":"选择资产")+'</button>':"")+
     sortControl+
     '<div class="view-switch"><button type="button" class="tree-view-switch" data-act="tree" aria-label="树状全览" title="树状全览" aria-pressed="'+(modality==="tree")+'"><i class="tree-glyph" aria-hidden="true"></i><span>树状全览</span></button><button type="button" data-act="grid" aria-label="网格视图" aria-pressed="'+(modality==="grid")+'"><i class="grid-glyph"></i></button><button type="button" data-act="list" aria-label="列表视图" aria-pressed="'+(modality==="list")+'"><i class="list-glyph"></i></button></div></div></div></div>'+
-    (tree||picking?'<div class="selection-bar"'+(picking?"":" hidden")+'><button type="button" class="secondary small" id="download-picked" data-act="download-picked" title="打包下载所选资产的当前版本文件" disabled>下载 ZIP</button><label><input type="checkbox" id="pick-all">'+(tree?"选中全部结果":"选中本页")+'</label><span id="pick-count" role="status"></span>'+(info.can_manage!==false && info.features?.includes("batch_move")?'<button type="button" class="primary small" id="move-picked" data-act="move" disabled>移动到资产组</button>':"")+'</div>':"")+
+    (tree||picking?'<div class="selection-bar"'+(picking?"":" hidden")+'><button type="button" class="secondary small" id="download-picked" data-act="download-picked" title="打包下载所选资产的当前版本文件" disabled>下载 ZIP</button><label><input type="checkbox" id="pick-all">'+(tree?"选中全部结果":"选中本页")+'</label><span id="pick-count" role="status"></span>'+
+      (info.can_manage!==false && info.features?.includes("batch_move")?'<button type="button" class="primary small" id="move-picked" data-act="move" disabled>移动到资产组</button>':"")+
+      (allowTrash&&!trash?'<button type="button" class="secondary small" id="trash-picked" data-act="trash-picked" disabled>'+trashIcon+'删除</button>':"")+'</div>':"")+
     (tree?overviewMarkup(result.items.length,result.total):
     result.items.length?(modality!=="list"?'<div class="gallery">'+result.items.map(card).join("")+'</div>':'<div class="list-head"><b>资产名称</b><span>资产组</span><span>类型</span><span>版本</span><span title="当前版本可见文件大小">文件大小</span><span></span></div>'+result.items.map(listRow).join("")):
       '<div class="empty">'+icon+'<h2>'+emptyTitle+'</h2>'+
@@ -539,8 +550,14 @@ async function list(p,token) {
         ? '<p class="help">当前资料库：'+h(info.library_name)+'</p>'+(info.desktop_settings?btn("选择其他资料库","desktop-settings"):"") : "")+
       (emptySearch?btn("重置筛选条件","clear"):direct?btn("查看子组资产","show-children"):trash||scenes?"":btn("新建资产","new","primary"))+'</div>')+
     (result.total>result.limit?'<div class="pagination">'+(result.offset?btn("上一页","prev"):"")+'第 '+(1+Math.floor(result.offset/result.limit))+' 页 / '+Math.ceil(result.total/result.limit)+' 页'+(result.offset+result.limit<result.total?btn("下一页","next"):"")+'</div>':"")+
-    (emptyGroup?'<div class="ranges">'+btn("删除空组","delete-group","quiet danger")+'</div>':"");
+    (emptyGroup?'<div class="ranges">'+btn(allowTrash?"删除资产组":"删除空组","delete-group","quiet danger")+'</div>':"");
   $("#sort").value=p.get("sort")||"new";
+  const restoreButton=main.querySelector('[data-act="restore-group"]');
+  if(restoreButton)restoreButton.onclick=()=>trashedGroupsForm(archives,async key=>{
+    const result=await api("/trash/folders/"+enc(key)+"/restore","POST",{},newRequestKey());
+    await refreshTrash(listHash(new URLSearchParams({scope:"directory",folder:result.id})));
+    notify("资产组已恢复");
+  });
   if(picking)showPickCount();
   if(filtersOpen)main.querySelector(".filter-disclosure").open=true;
   if(focus)document.getElementById(focus)?.focus({preventScroll:true});
@@ -747,6 +764,7 @@ async function hydrateViewer(container,v,f) {
   }
 }
 async function render(refresh=false) {
+  closeGroupMenu();
   if(refresh)localIndexTime=0;
   overview?.dispose();
   overview=undefined;
@@ -875,6 +893,92 @@ async function afterFolder(f) {
   const dest=listHash(new URLSearchParams({folder:f.id}));
   if(dest===location.hash)await render();else location.hash=dest;
 }
+const trashIcon='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/></svg>';
+async function refreshTrash(hash) {
+  clearTimeout(debounce);debounce=null;
+  endSelection();
+  if(hash)history.replaceState(null,"",hash);
+  await render(true);
+}
+async function reviewTrash(folder=null) {
+  if(!info.can_manage || !info.features?.includes("batch_trash"))return;
+  const token=generation, group=folder && info.folders.find(f=>f.id===folder);
+  if(folder && !group)return;
+  const target=group?{folder}:{items:[...picked.values()].map(({id,rev})=>({id,rev}))};
+  const plan=await api("/trash/preview","POST",target);
+  if(token!==generation || document.querySelector("dialog[open]"))return;
+  if(!group && (!picking || picked.size!==target.items.length || target.items.some(i=>picked.get(i.id)?.rev!==i.rev)))return;
+  const key=newRequestKey();
+  const activeFolder=route().params.get("folder");
+  const leave=group && folderTrail(info,activeFolder).some(f=>f.id===folder);
+  trashForm(plan,group && folderPath(info,folder),async()=>{
+    await api("/trash","POST",{...target,token:plan.token},key);
+    await refreshTrash(leave?listHash(editedParams(route().params,{folder:group.parent,offset:null})):null);
+    notify(group?"资产组已移入回收站":"已将 "+plan.count+" 项资产移入回收站");
+  });
+}
+
+// The menu always acts on the row that opened it, independent of the current filter.
+let groupMenu;
+function closeGroupMenu(returnFocus=false) {
+  if(!groupMenu)return;
+  const {element,trigger}=groupMenu;
+  groupMenu=null;
+  element.remove();
+  trigger.setAttribute("aria-expanded","false");
+  if(returnFocus)trigger.focus({preventScroll:true});
+}
+function openGroupMenu(trigger,event) {
+  const group=info.folders.find(f=>f.id===trigger.dataset.groupMenu);
+  if(!group || !info.can_manage)return;
+  if(groupMenu?.trigger===trigger && !event){closeGroupMenu(true);return;}
+  closeGroupMenu();
+  const menu=document.createElement("div");
+  menu.className="group-menu";
+  menu.setAttribute("role","menu");
+  menu.setAttribute("aria-label",group.name);
+  menu.innerHTML='<button role="menuitem" type="button" data-option="new">新建子组</button>'+
+    '<button role="menuitem" type="button" data-option="edit">编辑资产组</button>'+
+    '<button role="menuitem" type="button" data-option="trash">'+trashIcon+'删除资产组</button>';
+  document.body.append(menu);
+  groupMenu={element:menu,trigger};
+  trigger.setAttribute("aria-expanded","true");
+  const rect=trigger.getBoundingClientRect();
+  const x=rect.right+6, y=event?.clientY || rect.bottom;
+  menu.style.left=Math.max(6,Math.min(x,innerWidth-menu.offsetWidth-8))+"px";
+  menu.style.top=Math.max(6,Math.min(y,innerHeight-menu.offsetHeight-8))+"px";
+  menu.querySelector("button").focus({preventScroll:true});
+  menu.onkeydown=e=>{
+    const buttons=[...menu.querySelectorAll("button")];
+    if(e.key==="Tab"){closeGroupMenu(true);return;}
+    if(!["ArrowUp","ArrowDown","Escape"].includes(e.key))return;
+    e.preventDefault();e.stopPropagation();
+    if(e.key==="Escape"){closeGroupMenu(true);return;}
+    buttons[(buttons.indexOf(e.target)+(e.key==="ArrowUp"?-1:1)+buttons.length)%buttons.length].focus();
+  };
+  menu.onclick=async e=>{
+    const option=e.target.closest("button")?.dataset.option;
+    if(!option)return;
+    e.stopPropagation();
+    closeGroupMenu(true);
+    if(option==="edit")groupForm(info,group.parent,afterFolder,group);
+    if(option==="new")groupForm(info,group.id,afterFolder,null,true);
+    if(option==="trash")try{await reviewTrash(group.id);}catch(err){notify(err.message);}
+  };
+}
+$("#nav").addEventListener("contextmenu",e=>{
+  const trigger=e.target.closest(".tree-row")?.querySelector("[data-group-menu]");
+  if(trigger){e.preventDefault();openGroupMenu(trigger,e);}
+});
+$("#nav").addEventListener("click",e=>{
+  const trigger=e.target.closest("[data-group-menu]");
+  if(trigger){e.stopPropagation();openGroupMenu(trigger);}
+});
+document.addEventListener("pointerdown",e=>{
+  if(groupMenu && !groupMenu.element.contains(e.target) && !groupMenu.trigger.contains(e.target))closeGroupMenu();
+});
+window.addEventListener("resize",()=>closeGroupMenu());
+window.addEventListener("scroll",()=>closeGroupMenu(),true);
 document.addEventListener("click",async e=>{
   const link=e.target.closest("a");
   if(link?.closest("#library-sidebar") && narrowScreen.matches)setNavigation(false,true);
@@ -985,6 +1089,9 @@ document.addEventListener("click",async e=>{
         }
         break;
       }
+      case "trash-picked":
+        if(picking && picked.size)await reviewTrash();
+        break;
       case "move":
         if(picked.size)moveForm(info,[...picked.values()],async()=>{endSelection();await render(true);});
         break;
@@ -1022,6 +1129,7 @@ document.addEventListener("click",async e=>{
           await afterAsset(await api("/assets/"+a.id+"/versions/"+v.id+"/restore","POST",{rev:a.rev}));});break;}
       case "delete-group":{
         const group=r.params.get("folder");
+        if(info.features?.includes("batch_trash")){await reviewTrash(group);break;}
         const parent=info.folders.find(f=>f.id===group)?.parent;
         decision("删除空组","删除「"+folderPath(info,group)+"」？","删除空组",async()=>{await api("/folders/"+group,"DELETE");info=await api("/info");filters({folder:parent});notify("空组已删除");});break;}
     }
@@ -1063,11 +1171,11 @@ input.addEventListener("input",()=>{clearTimeout(debounce);debounce=setTimeout((
 document.addEventListener("pointerdown",event=>{
   const sheet=main.querySelector(".filter-disclosure[open]");
   if(sheet&&!sheet.contains(event.target))sheet.open=false;
-  if(narrowScreen.matches && !$("#library-sidebar").hidden && !event.target.closest("#nav-switch,#library-sidebar,dialog"))setNavigation(false,true);
+  if(narrowScreen.matches && !$("#library-sidebar").hidden && !event.target.closest("#nav-switch,#library-sidebar,dialog,.group-menu"))setNavigation(false,true);
 });
 document.addEventListener("keydown",e=>{
   const sheet=main.querySelector(".filter-disclosure[open]");
-  if($("#editor").open)return;
+  if(document.querySelector("dialog[open]"))return;
   if(e.key==="Escape" && sheet){sheet.open=false;sheet.querySelector("summary").focus();return;}
   const typing=e.target.closest("input,select,textarea,[contenteditable]");
   if((e.key.toLowerCase()==="k"&&(e.ctrlKey||e.metaKey))||(!typing&&e.key==="/")){
@@ -1081,7 +1189,7 @@ document.addEventListener("keydown",e=>{
 window.addEventListener("hashchange",()=>render());
 let checkingDirectories=false;
 async function refreshDirectoryAvailability(){
-  if(checkingDirectories||document.hidden||!info||(!directoryEndpoint(info)&&!info.guest)||$("#editor").open)return;
+  if(checkingDirectories||document.hidden||!info||(!directoryEndpoint(info)&&!info.guest)||document.querySelector("dialog[open]"))return;
   checkingDirectories=true;
   const token=generation;
   try{

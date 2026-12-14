@@ -7,7 +7,6 @@
 [data-lc-language] button[aria-pressed=true]::after{content:"✓";float:right}
 [data-lc-language] button:hover,[data-lc-language] button:focus-visible{background:var(--active,Highlight);color:var(--ink,HighlightText)}
 [data-lc-language] button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
-dialog>[data-lc-language]{position:absolute;right:50px;top:8px}
 body>[data-lc-language]{position:fixed;top:12px;right:12px}
 @media(max-width:700px){[data-lc-language]>summary{width:30px;min-width:30px;height:30px}.studio-header:has([data-lc-language]){column-gap:5px}}
 [data-lc-language]>summary{display:flex!important;align-items:center;justify-content:center;gap:4px;width:auto;padding-inline:6px!important;white-space:nowrap}

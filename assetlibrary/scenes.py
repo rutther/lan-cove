@@ -98,6 +98,13 @@ def scene_usage(lib, db, asset):
     if not db.execute("""SELECT 1 FROM versions v JOIN files f ON f.version=v.id
                           WHERE v.asset=? AND lower(f.name) LIKE '%.glb' LIMIT 1""",(asset,)).fetchone():
         return dict(items=[],unreadable=0)
+    return affected_scenes(lib, db, {asset})
+
+
+def affected_scenes(lib, db, assets):
+    """Read each scene version only once, even for large groups."""
+    if not assets:
+        return dict(items=[], unreadable=0)
     rows = db.execute("""SELECT a.id,a.name,v.num,f.digest FROM media m JOIN assets a ON a.id=m.asset
                       JOIN versions v ON v.asset=m.asset JOIN files f ON f.version=v.id AND f.ordinal=0
                       WHERE m.kind='scene' AND m.deleted IS NULL ORDER BY a.name,v.num DESC""")
@@ -105,7 +112,7 @@ def scene_usage(lib, db, asset):
     for row in rows:
         try:
             data = json.loads(lib.path(row["digest"]).read_bytes())
-            count = sum(item["asset"] == asset for item in data["instances"])
+            count = sum(item["asset"] in assets for item in data["instances"])
         except (OSError, KeyError, TypeError, ValueError):
             unreadable += 1
             continue

@@ -73,8 +73,20 @@ def contract():
     endpoint("/tags/{id}","delete","移除标签及其关联")
     endpoint("/assets","get","查询素材","Page",query={"q":string,"extension":string,"folder":{"type":"string","description":"资产组 ID，或 unassigned 查未分组素材"},
              "include_children":{"enum":["0","1"],"default":"1","description":"0 只查所选组，1 同时查子组"},"kind":{"enum":list(catalog.MEDIA)},"tag":array(string),"sort":{"enum":["new","name","old","size-desc","size-asc"]},"trash":{"enum":["0","1"]},"limit":{"type":"integer","minimum":1,"maximum":100},"offset":integer})
-    schemas["MoveResult"]=obj({"folder":nullable,"moved":integer,"unchanged":integer},["folder","moved","unchanged"])
     move_items=array(obj({"id":string,"rev":integer},["id","rev"]))|{"minItems":1,"maxItems":100}
+    trash_items = {**move_items, "maxItems":1000}
+    target = obj({"folder":string, "items":trash_items})
+    target["oneOf"] = [{"required":["folder"]}, {"required":["items"]}]
+    schemas["TrashPlan"] = obj({**schemas["SceneUsage"]["properties"], "token":string,
+        "groups":integer, "count":integer, "scenes":integer, "grants":integer, "subgroups":array(string), "names":array(string)})
+    schemas["TrashReceipt"] = obj({"count":integer, "archive":nullable})
+    schemas["RecycledGroups"] = obj({"items":array(obj({"id":string,"name":string,"deleted":string,"count":integer}))})
+    endpoint("/trash/preview","post","核对删除范围及场景引用","TrashPlan", body=json_body(target))
+    endpoint("/trash","post","按已核对的范围移入回收站","TrashReceipt", body=json_body({
+        **target,"properties":{**target["properties"],"token":string},"required":["token"]}))
+    endpoint("/trash/folders","get","查看已删除的资产组","RecycledGroups")
+    endpoint("/trash/folders/{id}/restore","post","恢复资产组和随组删除的资产")
+    schemas["MoveResult"]=obj({"folder":nullable,"moved":integer,"unchanged":integer},["folder","moved","unchanged"])
     endpoint("/assets/move","post","一次移动所选素材，任一修订冲突时全部撤回","MoveResult",
              body=json_body(obj({"folder":nullable,"items":move_items},["folder","items"])))
     endpoint("/assets","post","创建素材，可同时导入首版","Asset",body=upload({"allOf":[ref("Metadata"),{"required":["name"]}]}),code=201)

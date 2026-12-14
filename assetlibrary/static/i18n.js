@@ -192,16 +192,13 @@
     repaint();
     observer = new MutationObserver(records => {
       for (const record of records) {
-        if (record.type==="attributes" && record.attributeName==="open") {
-          if(record.target.matches("dialog[open]")) addMenu(record.target);
-        } else if (record.type==="attributes") element(record.target);
+        if (record.type==="attributes") element(record.target);
         else if(record.type==="characterData") { if(language==="en") textNode(record.target); }
         else {
           if(language==="en") for(const node of record.addedNodes) scan(node);
-          if(record.target.matches?.("dialog[open]")) addMenu(record.target);
         }
       }
     });
-    observer.observe(document.documentElement, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:[...attributes,"open"]});
+    observer.observe(document.documentElement, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:attributes});
   });
 })();

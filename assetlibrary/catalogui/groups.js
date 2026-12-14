@@ -62,7 +62,9 @@ export function groupTree(info, selected, href) {
       const sublist = branch ? '<ul id="' + h(controls) + '"' + (open ? "" : " hidden") + '>' + entries(id, depth + 1) + '</ul>' : "";
       return '<li style="--level:' + depth + ';--group-color:' + colors.get(id) + '"><div class="tree-row' +
         (ancestors.has(id) ? " in-path" : "") + (id === selected ? " selected" : "") + '">' +
-        button + link + '</div>' + sublist + '</li>';
+        button + link + (info.can_manage && info.features?.includes("batch_trash")
+          ? '<button type="button" class="group-more" aria-label="资产组操作" title="资产组操作" aria-haspopup="menu" aria-expanded="false" data-group-menu="'+h(id)+'"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></svg></button>' : "") +
+        '</div>' + sublist + '</li>';
     }).join("");
   }
 

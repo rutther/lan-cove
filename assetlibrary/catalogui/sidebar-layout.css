@@ -176,3 +176,43 @@
   min-height: 180px;
   flex: 1 0 auto;
 }
+
+/* Group actions stay on the same row as their target. */
+#library-sidebar .group-more {
+  flex:none; align-self:center; display:grid; place-items:center;
+  width:26px; height:26px; min-height:0; padding:0; margin-left:2px;
+  background:transparent; border:0; border-radius:5px; color:var(--muted);
+}
+@media (hover:hover) {
+  #library-sidebar .tree-row:not(.selected,:hover,:focus-within) .group-more[aria-expanded=false] {opacity:0}
+}
+#library-sidebar .group-more:is(:hover,:focus-visible,[aria-expanded=true]) {background:var(--active);color:var(--ink)}
+.studio .group-menu {
+  position:fixed; z-index:500; min-width:158px; max-width:95vw;
+  background:var(--paper); border:1px solid var(--control-border,var(--line));
+  border-radius:9px; box-shadow:0 8px 26px #0003; padding:5px;
+}
+.studio .group-menu button {
+  display:flex; justify-content:flex-start; align-items:center; width:100%;
+  border:0; background:transparent; padding:8px 12px; color:var(--ink); font-size:14px; gap:8px;
+}
+.studio .group-menu button:is(:hover,:focus-visible) {background:var(--hover)}
+.studio .group-menu [data-option=trash] {margin-top:4px;box-shadow:0 -1px var(--line)}
+.studio #trash-picked, .studio .group-menu [data-option=trash] {color:var(--danger,#b92834)}
+.studio #trash-picked {display:inline-flex; align-items:center; gap:6px}
+.studio #trash-picked:hover:enabled,.studio .group-menu [data-option=trash]:is(:focus-visible,:hover) {
+  background:color-mix(in srgb,var(--danger,#b92834) 11%,var(--paper));
+}
+.studio #editor.trash-confirm {max-width:min(460px,94vw)}
+.trash-confirm .trash-scope {border-radius:7px; background:var(--surface); padding:14px 16px; overflow-wrap:anywhere}
+.trash-confirm .trash-scope strong {font-size:16px}
+.trash-confirm .trash-scope p {margin:6px 0 0}
+.trash-confirm .trash-names {font-size:13px;line-height:1.6;color:var(--muted);margin-top:6px;max-height:7em;overflow:auto;overflow-wrap:anywhere}
+.trash-confirm .trash-hint,.trash-confirm .trash-warning {font-size:14px;line-height:1.55;margin:12px 0 0}
+.trash-confirm .trash-warning {color:var(--danger,#b92834)}
+.studio .trash-confirm #confirm {background:#bd2935;border-color:#bd2935;color:white}
+.studio .trash-confirm #confirm:hover {background:#a31e29}
+.trash-entry {display:flex;align-items:center;gap:10px;padding:12px 6px;cursor:pointer;border-bottom:1px solid var(--line)}
+.trash-entry span {flex:1;overflow-wrap:anywhere}
+.trash-entry time,.trash-entry small {font-size:12px;color:var(--muted)}
+.trash-entry:hover {background:var(--hover)}

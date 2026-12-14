@@ -1,0 +1,91 @@
+.studio .trash-confirm .trash-list{display:grid;gap:4px;max-height:min(240px,32dvh);margin-top:12px;padding-top:9px;border-top:1px solid var(--line)}
+.trash-confirm .trash-list span{display:flex;align-items:center;gap:8px}
+.trash-confirm .trash-list span:before{content:"";width:4px;height:4px;border-radius:50%;background:var(--muted)}
+.studio .trash-confirm .trash-scope{margin-top:10px}
+.studio .trash-confirm .trash-hint{color:var(--muted)}
+.studio .group-menu button[data-option=trash]{margin-top:5px}
+.studio .group-menu button:not([data-option=trash]){padding-left:36px}
+.studio .group-menu button[data-option=new]:before{content:"+";position:absolute;margin-left:-23px;font-size:17px}
+.studio .group-menu button[data-option=edit]:before{content:"";position:absolute;margin-left:-18px;width:3px;height:11px;border:1px solid currentColor;transform:rotate(45deg);border-radius:2px}
+.studio .selection-bar{gap:10px;padding:9px 12px;border-radius:8px}
+.studio .selection-bar :is(#trash-picked,#move-picked){height:34px;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:600;border-radius:6px}
+.studio .selection-bar #trash-picked{background:var(--paper);color:var(--ink);border:1px solid color-mix(in srgb,var(--ink) 22%,transparent)}
+.studio .selection-bar #trash-picked:not(:disabled) svg{color:var(--danger)}
+.studio .selection-bar #trash-picked:hover:enabled{border-color:var(--danger);color:var(--danger);background:color-mix(in srgb,var(--danger) 9%,var(--paper))}
+.studio .selection-bar #trash-picked:active:enabled{background:color-mix(in srgb,var(--danger) 18%,var(--paper))}
+.studio .trash-confirm #confirm{color:white;background:#bc3028;border-color:transparent;box-shadow:none}
+.studio #chooser::backdrop{background:rgb(0 0 0 / .5)}
+.studio #chooser{width:min(584px,calc(100vw - 32px));box-shadow:0 18px 74px #0003;font-size:14px;max-height:calc(100dvh - 36px);overscroll-behavior:contain}
+.studio #chooser.groups{width:min(742px,calc(100vw - 32px))}
+.sheet :is(.sheetHead,.sheetFoot,.batchInfo,.groupTools,.drive,.libTitle,.node,.groupTools label,#dest,.folder,.node em){display:flex;align-items:center}
+.sheet svg{flex:none}
+.sheet button{cursor:pointer}
+.sheet .sheetHead{justify-content:space-between;gap:12px;padding:19px 24px 0}
+.sheet h2{font-size:20px;line-height:28px;font-weight:650;margin:0}
+.sheet .dismiss{background:none;border:0;border-radius:6px;display:grid;place-items:center;width:30px;height:30px;color:var(--muted);margin-right:-6px}
+.sheet .dismiss:hover{background:var(--active);color:var(--ink)}
+.sheet .sheetBody{padding:0 24px 24px}
+.sheet .lead,.sheet .batchInfo{font-size:13px;margin:5px 0 20px;line-height:1.6;color:var(--muted)}
+.sheet .batchInfo{gap:4px;flex-wrap:wrap}
+.sheet .batchInfo i{height:12px;border-left:1px solid var(--control-border);margin:0 6px}
+.sheet .batchInfo b{font-weight:600;color:var(--ink)}
+.sheet .sheetFoot{padding:15px 24px;gap:10px;justify-content:end;position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line)}
+.sheet .sheetFoot button{height:36px;padding:0 18px;font-size:14px;white-space:nowrap;border-radius:6px}
+.sheet .sheetFoot button:disabled{cursor:default;opacity:.45}
+.sheet #dest{margin-right:auto;font-size:13px;gap:4px;color:var(--muted);flex-wrap:wrap;overflow-wrap:anywhere}
+.sheet #dest span:last-child{color:var(--ink);font-weight:600}
+.sheet .groupTools{justify-content:space-between;margin:0 0 10px;gap:8px;flex-wrap:wrap}
+.sheet .groupTools strong{font-size:14px}
+.sheet .groupTools label{width:202px;height:32px;border:1px solid var(--line);border-radius:6px;gap:6px;padding:0 9px;color:var(--muted);background:var(--canvas)}
+.sheet #groupQuery{min-width:0;width:100%;border:0;background:transparent;outline:none;color:var(--ink);font-size:13px}
+.sheet .columns{background:var(--canvas);border:1px solid var(--line);border-radius:8px;display:flex;overflow:hidden;min-height:192px}
+.sheet .col{flex:1;min-width:0;max-height:min(320px,40dvh);overflow-y:auto;padding:5px}
+.sheet .col+.col{border-left:1px solid var(--line)}
+.sheet .level,.sheet .results p{font-size:12px;line-height:28px;padding:0 10px 4px;color:var(--muted)}
+.sheet .level{position:sticky;top:-5px;background:var(--canvas)}
+.sheet #upGroup{display:flex;align-items:center;gap:5px;min-height:28px;background:none;border:none;color:var(--muted)}
+.sheet .node{width:100%;text-align:left;background:none;color:var(--ink);border:1px solid transparent;padding:9px 9px;gap:8px;min-height:40px;border-radius:5px;line-height:1.45;font-size:14px;overflow-wrap:anywhere}
+.sheet .node em{margin-left:auto;color:var(--muted);gap:4px}
+.sheet .node.branch,.sheet .node:hover{background:var(--active)}
+.sheet .node[aria-pressed=true]{background:var(--action);color:var(--on-action);border-color:color-mix(in srgb,var(--ink) 22%,transparent);font-weight:600}
+.sheet .node[aria-pressed=true] :is(.folder,em){color:inherit!important}
+.sheet .node .folder svg{fill:color-mix(in srgb,currentColor 16%,transparent)}
+.sheet .node:focus-visible,.sheet .drive:has(:focus-visible),.sheet .groupTools label:focus-within,.studio #trash-picked:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.sheet .results .node{flex-wrap:wrap}
+.sheet .choices{display:grid;gap:9px}
+.sheet .drive{gap:13px;border:1px solid var(--line);border-radius:8px;padding:14px 16px;cursor:pointer;position:relative}
+.sheet .drive:hover{background:var(--hover);border-color:var(--control-border)}
+.sheet .drive input{position:absolute;opacity:0;width:1px;height:1px}
+.sheet .driveIcon{color:var(--muted);display:grid;place-items:center}
+.sheet .lib{min-width:0;overflow-wrap:anywhere}
+.sheet .libTitle{font-size:15px;font-weight:600;gap:10px;flex-wrap:wrap}
+.sheet .libTitle small{font-size:11px;border:1px solid var(--line);padding:1px 6px;border-radius:4px;color:var(--muted);font-weight:500;background:var(--paper)}
+.sheet .path{display:block;color:var(--muted);line-height:1.55;font-size:12.5px;margin-top:4px;overflow-wrap:anywhere}
+.sheet .radio{flex:0 0 19px;height:19px;display:grid;place-items:center;margin-left:auto;border-radius:50%;border:1px solid var(--control-border);color:transparent}
+.sheet .drive:has(:checked){border-color:var(--sel);background:color-mix(in srgb,var(--action) 8%,var(--paper));box-shadow:inset 0 0 0 .5px var(--sel)}
+.sheet{--sel:color-mix(in srgb,var(--action) 73%,var(--ink))}
+[data-accent=white] .sheet{--sel:var(--ink)}
+.sheet .drive:has(:checked) .radio{background:var(--action);color:var(--on-action);border-color:var(--sel)}
+.sheet .drive:has(:checked) .driveIcon{color:var(--sel)}
+@media(max-width:620px){.sheet .sheetBody{padding:0 14px 18px}.sheet .sheetHead{padding:14px 14px 0}.sheet .sheetFoot{padding:14px;flex-wrap:wrap}.sheet #dest:not(:empty){flex-basis:100%}.sheet .drive{gap:8px;padding:12px}.sheet .groupTools label{width:150px}.sheet .col+.col{border:0}.studio .selection-bar{flex-wrap:wrap}
+.sheet .col .node span[translate=no]{min-width:0}}
+.sheet .selectSpacer{height:16px}
+.sheet .columns.spaced .col{flex:0 0 33.333%}
+.sheet .columns.spaced:after{content:"";flex:1;border-left:1px solid var(--line);background:var(--rail)}
+.sheet .columns.spaced:has(.col:only-child) .col{flex:1}
+.sheet .columns.spaced:has(.col:only-child):after{display:none}
+.studio .branchPick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-radius:6px;border:1px solid var(--control-border);background:var(--canvas);min-height:40px;line-height:1.5;font-size:14px;font-weight:400;color:var(--ink);text-align:left;padding:8px 12px;overflow-wrap:anywhere}
+.studio .branchPick:not(:disabled):hover{border-color:var(--ink)}
+.studio .branchPick svg{color:var(--muted)}
+.studio .branchPick svg:last-child{margin-left:auto}
+.studio .branchPick:disabled{cursor:default;opacity:1;background:var(--surface);border:none}
+.studio #chooser{padding:0;min-width:0}
+.sheet .batchInfo,.sheet #dest span{overflow-wrap:anywhere;min-width:0}
+.sheet .choices .drive:has(:disabled){cursor:not-allowed;opacity:.65}
+.sheet .col[hidden]{display:none}
+.sheet .sheetError{margin:0 24px 12px;color:var(--danger)}
+.sheet .sheetFoot{z-index:1}
+.studio .selection-bar{flex-wrap:wrap}
+.sheet .col .node span[translate=no]{min-width:0}
+.studio .branchPick svg{flex:none}
+.studio .branchPick span{min-width:0}

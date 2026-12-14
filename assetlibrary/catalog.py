@@ -28,6 +28,8 @@ MEDIA = {
 LEGACY = {"component":"文档","cad":"模型","animation":"动画","document":"文档","model":"模型","drawing":"图像","image":"图像","video":"动画","audio":"其他","html":"文档","site":"其他","text":"文档","other":"其他"}
 LEGACY["scene"] = "模型"
 CATALOG_SCHEMA = """
+CREATE TABLE IF NOT EXISTS recycled_groups(
+ id TEXT PRIMARY KEY,name TEXT NOT NULL,deleted TEXT NOT NULL,contents TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS folders(id TEXT PRIMARY KEY,parent TEXT REFERENCES folders(id),name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS folder_colors(folder TEXT PRIMARY KEY REFERENCES folders(id) ON DELETE CASCADE,color TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS folder_names ON folders(COALESCE(parent,''),name COLLATE NOCASE);
@@ -55,7 +57,7 @@ CREATE INDEX IF NOT EXISTS imported_model_version ON imported_scene_models(versi
 CREATE TABLE IF NOT EXISTS imported_scene_versions(archive TEXT NOT NULL,idx INTEGER NOT NULL,version TEXT NOT NULL REFERENCES versions(id) ON DELETE CASCADE,PRIMARY KEY(archive,idx,version));
 CREATE TABLE IF NOT EXISTS quick_filters(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,query TEXT NOT NULL);
 """
-TABLES = "folders folder_colors media files scene_model_files tags labels search_docs search_terms catalog_requests quick_filters imported_scene_models imported_scene_versions imported_selection_assets scene_origins".split()
+TABLES = "recycled_groups folders folder_colors media files scene_model_files tags labels search_docs search_terms catalog_requests quick_filters imported_scene_models imported_scene_versions imported_selection_assets scene_origins".split()
 INDEXES = "folder_names media_folder label_tag term_asset imported_selection_version imported_model_version scene_source_identity".split()
 
 

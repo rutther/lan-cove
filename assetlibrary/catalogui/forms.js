@@ -1,9 +1,12 @@
+import {bindGroup,chooseGroup} from "./chooser.js";
+export {destinationForm} from "./chooser.js";
 import {groupColors} from "./groups.js";
-import {$,api,escape as h,folderOptions,folderPath,notify,newRequestKey} from "./common.js";
+import {$,api,escape as h,folderPath,notify,newRequestKey} from "./common.js";
 let submitAction;
 const field = (label,control) => '<label class="field"><span>'+h(label)+'</span>'+control+'</label>';
 const input = (name,value="",more="") => '<input name="'+name+'" value="'+h(value)+'" '+more+'>';
 function show(title,contents,button,action) {
+  $("#editor").classList.remove("trash-confirm");
   $("#dialog-title").textContent=title;
   $("#fields").innerHTML=contents;
   $("#error").hidden=true;
@@ -12,7 +15,7 @@ function show(title,contents,button,action) {
   $(".dialog-actions .secondary").textContent=action?"取消":"关闭";
   submitAction=action;
   if (!$("#editor").open) $("#editor").showModal();
-  ($("#fields input:not([type=file]),#fields select,#fields textarea") || $("#confirm")).focus();
+  ($("#fields input:not([type=file],[type=hidden]),#fields select,#fields textarea") || $("#confirm")).focus();
 }
 $("#form").addEventListener("submit",async ev=>{
   ev.preventDefault();
@@ -41,10 +44,9 @@ function filePayload(data,fd) {
 function tagNames(s) {
   return [...new Set(String(s||"").split(/[,，、;\n]/).map(x=>x.trim()).filter(Boolean))];
 }
-export function destinationForm(directories,selected,done) {
-  const options=directories.filter(dir=>dir.key && dir.asset_count!=null).map(dir=>
-    '<option translate="no" value="'+h(dir.key)+'"'+(dir.key===selected?' selected':'')+'>'+h(dir.name)+' · '+h(dir.root||dir.key.slice(0,8))+'</option>');
-  show("选择保存目录",field("文件目录",'<select name="source" required>'+options.join("")+'</select>'),"继续",data=>done(data.get("source")));
+function groupField(label,name){
+  return '<div class="field group-field"><span>'+label+'</span><input type="hidden" name="'+name+'">'+
+    '<button class="branchPick" type="button" aria-haspopup="dialog"></button></div>';
 }
 
 export function assetForm(info,folder,item,done) {
@@ -54,7 +56,7 @@ export function assetForm(info,folder,item,done) {
   show(edit?"编辑资产":"新建资产",
     (!edit && info.can_upload!==false?fileFields(info.local):"")+
     field("资产名称",input("name",item?.name,"required maxlength=140 placeholder=\"例如：气动执行器\""))+
-    field("资产组",'<select name="folder"'+(info.restricted_folders?" required":"")+'>'+folderOptions(info,item?.folder||folder||(info.restricted_folders?info.folders[0]?.id:null),info.restricted_folders?"选择授权目录":"未分组")+'</select>')+
+    groupField("资产组","folder")+
     field("类型",'<select name="kind">'+(edit?"":'<option value="">从文件识别</option>')+types+'</select>')+
     '<details class="optional-fields"><summary>标签与说明</summary>'+field("自定义标签",input("tags",(item?.tags||[]).join("，"),'placeholder="用逗号隔开，例如：设备，主视图"'))+
     (chips?'<div class="tag-tools">'+chips+'</div>':"")+
@@ -68,6 +70,8 @@ export function assetForm(info,folder,item,done) {
       await done(result);
       notify(edit?"资产已更新":"资产已创建");
     });
+  const destination=item?item.folder:folder||(info.restricted_folders?info.folders[0]?.id:null);
+  bindGroup($("#fields .group-field"),info,destination,"未分组","选择资产组");
   const requestKey=newRequestKey();
   $("#fields").querySelectorAll("[data-apply-tag]").forEach(b=>b.onclick=()=>{
     const t=$('#fields input[name="tags"]');
@@ -97,8 +101,7 @@ export function groupForm(info,parent,done,group=null,fixedParent=false) {
     '<label><input type="checkbox" id="group-custom-color"'+(group?.color?" checked":"")+'>使用自定义色</label>'+
     '<input type="color" aria-label="自定义分组颜色" name="color" value="'+h(group?.color||(/^#[a-f0-9]{6}$/i.test(effective)?effective:"#1769d5"))+'"'+(group?.color?"":" disabled")+'>'+
     '<p class="help">自动区分各组。自定义色会传给下级，下级也可单独选色。</p></fieldset>':"";
-  const placement=fixedParent?'<p class="group-placement"><span>上级资产组</span>'+h(folderPath(info,parent))+'</p>':
-    field("上级资产组",'<select name="parent"'+(info.restricted_folders?' required':'')+'>'+folderOptions({...info,folders:info.folders.filter(f=>!excluded.has(f.id))},parent,info.restricted_folders?"选择授权目录":"顶层")+'</select>');
+  const placement=groupField("上级资产组","parent");
   show(group?"编辑资产组":fixedParent?"新建子组":"新建资产组",placement+
     field("组名称",input("name",group?.name||"","required maxlength=100 placeholder=\"例如：检测设备\""))+colorControls,group?"保存修改":"创建资产组",async fd=>{
     const data={name:fd.get("name"),parent:fixedParent?parent:fd.get("parent")||null};
@@ -111,6 +114,8 @@ export function groupForm(info,parent,done,group=null,fixedParent=false) {
     const f=await api(group?"/folders/"+group.id:"/folders",group?"PATCH":"POST",data,key);
     await done(f);notify(group?"资产组已更新":"资产组已创建");
   });
+  bindGroup($("#fields .group-field"),{...info,folders:info.folders.filter(f=>!excluded.has(f.id))},
+            parent,"顶层","选择上级资产组",fixedParent);
   if(supportsColor){
     $("#group-custom-color").onchange=e=>{$('#fields input[name="color"]').disabled=!e.target.checked;};
   }
@@ -127,14 +132,40 @@ export function versionForm(info,item,done) {
 export function decision(title,message,button,action) {
   show(title,'<p class="form-target">'+h(message)+'</p>',button,action);
 }
+
+export function trashForm(plan,group,submit) {
+  const affected=[...new Set(plan.items.map(i=>i.name+" V"+i.version))];
+  const scope=group
+    ? '<strong translate="no">'+h(group)+'</strong><p>含 '+(plan.groups-1)+' 个子组和 '+plan.count+' 项资产</p>'
+    : '<strong>已选 '+plan.count+' 项资产</strong>';
+  const children=plan.subgroups.map(name=>'<span translate="no">'+h(name)+'</span>');
+  const names=plan.names.map(name=>'<span translate="no">'+h(name)+'</span>');
+  const warn=message=>'<p class="trash-warning">'+message+'</p>';
+  show(group?"删除资产组":"删除所选资产",
+    '<div class="trash-scope">'+scope+
+    (children.length?'<div class="trash-names"><b>子组</b> '+children.join("、")+'</div>':"")+
+    (names.length?'<div class="trash-names trash-list">'+names.join("")+'</div>':"")+
+    (plan.scenes?'<p>其中包括 '+plan.scenes+' 个场景</p>':"")+'</div>'+
+    '<p class="trash-hint">'+(group?"整个组将移入回收站，可连同子组和资产一起恢复。":"仅将勾选的资产移入回收站，保留原分组。")+'</p>'+
+    (plan.grants?warn("直接授予这些组的访问权限将被移除，恢复后需重新授权。"):"")+
+    (affected.length?warn("以下场景引用了所选模型，访客可能看不到这些部件。")+
+      '<div class="trash-names" translate="no">'+affected.map(h).join(" · ")+'</div>':"")+
+    (plan.unreadable?warn("有 "+plan.unreadable+" 个场景版本未能核对。"):""),
+    "移入回收站",submit);
+  $("#editor").classList.add("trash-confirm");
+  $(".dialog-actions .secondary").focus();
+}
+
+export function trashedGroupsForm(groups,restore) {
+  show("恢复资产组",'<p class="help">恢复分组层级及随组删除的资产。已单独恢复的资产保留当前位置。</p>'+
+    groups.map((g,i)=>'<label class="trash-entry"><input type="radio" required name="archive" value="'+h(g.id)+'"'+(!i?" checked":"")+'>'+
+      '<span translate="no">'+h(g.name)+'</span><small>'+g.count+' 项资产</small><time>'+h(new Date(g.deleted).toLocaleString(document.documentElement.lang,{dateStyle:"short",timeStyle:"short"}))+'</time></label>').join(""),
+    "恢复资产组",fd=>restore(fd.get("archive")));
+}
 export function moveForm(info,items,done) {
   const key=newRequestKey();
-  const heading=items.length===1?items[0].name:items.slice(0,2).map(i=>i.name).join("、")+(items.length>2?" 等 "+items.length+" 件资产":"（2 件）");
-  show("移动到资产组",'<p class="form-target">'+h(heading)+'</p>'+
-    field("目标资产组",'<select name="destination" required>'+folderOptions(info,null,"选择目标资产组",true)+'</select>'),
-    "确认移动",async fd=>{
-      const target=fd.get("destination");
-      const folder=target==="unassigned"?null:target;
+  chooseGroup(info,items,async target=>{
+      const folder=target||null;
       const result=await api("/assets/move","POST",{folder,items:items.map(({id,rev})=>({id,rev}))},key);
       await done();
       const where=folder?folderPath(info,folder):"未分组";

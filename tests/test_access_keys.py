@@ -48,6 +48,25 @@ class AccessKeyTest(unittest.TestCase):
         self.assertTrue(policy["shared"])
         self.assertFalse(policy["lan_bound"])
 
+    def test_recycle_requires_owner_and_does_not_revive_access(self):
+        key = self.post(self.admin, "/api/access/keys", self.payload, 201)
+        self.post(self.visitor, "/api/access/login", {"code":key["code"]})
+        url = "/api/v1/trash"
+        target = {"folder":self.parent}
+        plan = self.post(self.admin, url+"/preview", target)
+        self.assertEqual(plan["grants"], 1)
+        data = {**target, "token":plan["token"]}
+        for client in (self.visitor, self.other):
+            self.post(client, url+"/preview", target, 403)
+            self.post(client, url, data, 403)
+            self.assertEqual(client.get(url+"/folders").status_code, 403)
+        archive = self.post(self.admin, url, data)["archive"]
+        restore = url+"/folders/"+archive+"/restore"
+        for client in (self.visitor, self.other):
+            self.post(client, restore, {}, 403)
+        self.post(self.admin, restore, {})
+        self.assertFalse(self.visitor.get("/api/v1/info").json["folders"])
+
     def test_scene_navigation_and_package_respect_model_scope(self):
         def add(meta,files):
             response=self.admin.post("/api/v1/assets",headers=HEAD,data={

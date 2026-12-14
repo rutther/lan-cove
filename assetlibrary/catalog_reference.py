@@ -17,6 +17,10 @@ TITLES = {
     ("PATCH", "/tags/{id}"): "Rename a library tag",
     ("DELETE", "/tags/{id}"): "Remove a tag and its associations",
     ("GET", "/assets"): "Search assets",
+    ("POST", "/trash/preview"): "Review the selection and affected scenes",
+    ("POST", "/trash"): "Move the reviewed selection to the recycle bin",
+    ("GET", "/trash/folders"): "List recycled asset groups",
+    ("POST", "/trash/folders/{id}/restore"): "Restore a group and its recycled assets",
     ("POST", "/assets/move"): "Move a batch of assets to a group",
     ("POST", "/assets"): "Create an asset and optionally upload its first version",
     ("GET", "/assets/{id}"): "Read an asset and its versions",
@@ -54,6 +58,7 @@ SCOPES = {
                           "Library owner or a folder key with can_create in the target group. Uploading files also requires can_upload."),
     ("POST", "/folders"): ("管理员或具有建组权限的目录密钥。", "Administrator or a folder key with group creation access."),
     ("POST", "/assets/{id}/versions"): ("管理员或具有上传权限的目录密钥。", "Administrator or a folder key with upload access."),
+    ("GET", "/trash/folders"): OWNER,
     ("GET", "/assets/{id}/scene-usage"): OWNER,
     ("GET", "/versions/{version}/scene-package"): (DOWNLOAD[0]+" 场景内每个模型也必须可下载。",
                                                   DOWNLOAD[1]+" Each referenced model must also be downloadable."),
@@ -76,7 +81,7 @@ SCOPES = {
 }
 # These handlers perform a direct action or read-only preflight.
 UNKEYED_WRITES = {
-    "/desktop/language", "/desktop/settings", "/desktop/directories/{id}/open", "/scene-import/matches",
+    "/trash/preview", "/desktop/language", "/desktop/settings", "/desktop/directories/{id}/open", "/scene-import/matches",
     "/versions/{version}/files/{ordinal}/export",
 }
 
@@ -112,7 +117,7 @@ OWNER_INFO = {
     "folders":[{**GROUP,"color_order":1,"automatic_color":catalog.automatic_folder_color(1),"path":["Studio"]}],
     "tags":[{"id":"e"*32,"name":"studio","count":1}],"saved":[],"types":{k:v[0] for k,v in catalog.MEDIA.items()},
     "scene_limit":scenes.MAX_INSTANCES,"scene_counts":{},"counts":{"text":1},"trash":0,"unassigned":0,
-    "features":["folder_scopes","batch_move","folder_colors","dependency_tree"],
+    "features":["folder_scopes","batch_move","folder_colors","batch_trash","dependency_tree"],
 }
 KEY_INFO = {**OWNER_INFO,"local":False,"root":None,"desktop_settings":False,"local_directories":False,"library_name":None,
             "member_name":"Studio viewer","access_key":True,"restricted_folders":True,"can_manage":False,
@@ -124,6 +129,8 @@ REQUESTS = {
     ("PATCH","/folders/{id}"):{"previous":{"name":"Studio","parent":None,"color":GROUP["color"]},"name":"Studio A"},
     ("POST","/filters"):{"name":"Studio texts","query":"kind=text&tag=studio"},
     ("PATCH","/tags/{id}"):{"name":"studio-notes"}, ("POST","/assets"):META,
+    ("POST","/trash/preview"):{"folder":FOLDER},
+    ("POST","/trash"):{"folder":FOLDER,"token":"e"*64},
     ("POST","/assets/move"):{"folder":FOLDER,"items":[{"id":ASSET,"rev":2}]},
     ("PATCH","/assets/{id}"):{"rev":2,"name":"Edited notes"},
     ("DELETE","/assets/{id}"):{"rev":2}, ("POST","/assets/{id}/restore"):{"rev":3},
@@ -144,6 +151,8 @@ PAYLOADS = {
     "/assets/{id}/versions":("提交当前 rev 和此版完整文件集。共享服务使用 multipart/form-data 上传文件；单机也可用 JSON paths。每版最多 128 个文件、共 256 MiB。",
                "Supply the current rev and complete file set. Use multipart files on a shared server, or JSON paths in local mode. Each version accepts up to 128 files and 256 MiB total."),
     "/folders/{id}":("previous 取自上次读取的组信息；改颜色时也带上原颜色。","Copy previous from the last group read, including the old color when changing it."),
+    "/trash/preview":("传入 folder 或 items，二选一。返回受影响的场景和确认令牌。","Supply either folder or items for a preview and confirmation token."),
+    "/trash":("原样提交预览参数和 token。范围变化后须重新核对。","Resubmit the preview parameters with token. Review again if the scope changes."),
     "/assets/move":("每项附上当前 rev。任一资产冲突会撤销整批移动。","Send each asset's current rev. A conflict cancels the entire move."),
     "/scene-import":("file 是览库 ZIP；plan 是 JSON 字符串。选择任一场景或独立资产，并指定新建条目的存放位置。",
                       "Send a LAN-COVE ZIP as file and the selection as JSON text in plan. Select a scene or independent asset and give destinations for new records."),
@@ -155,6 +164,9 @@ RESPONSES = {
     "Info":OWNER_INFO,"Id":{"id":FOLDER},"Folder":GROUP,"Asset":ITEM,
     "Page":{"items":[{**FIELDS,"bytes":len(CONTENT)}],"total":1,"offset":0,"limit":48},
     "SceneUsage":{"items":[{"id":"f"*32,"name":"Studio scene","version":1,"count":2}],"unreadable":0},
+    "TrashPlan":{"groups":1,"count":1,"subgroups":[],"names":["Notes"],"grants":0,"items":[],"unreadable":0,"scenes":0,"token":"e"*64},
+    "TrashReceipt":{"count":1,"archive":FOLDER},
+    "RecycledGroups":{"items":[{"id":FOLDER,"name":"Studio","deleted":"2026-12-14T08:00:00Z","count":1}]},
     "MoveResult":{"folder":FOLDER,"moved":1,"unchanged":0},"Copy":{"path":"D:/Example/Library/exports/notes.txt","digest":DIGEST},
     "Language":{"language":"en"},"Opened":{"opened":True},"Matches":{"matches":{SOURCE_KEY:{"folder":FOLDER}}},
     "ImportReceipt":{"scenes":[{"id":"f"*32,"folder":FOLDER,"sourceIndex":0}],"reusedScenes":[],
@@ -269,7 +281,7 @@ def describe_details(identity,op):
     if "{" in path: codes.add(404)
     if request_body and "application/json" in request_body["content"] and path!="/desktop/language": codes.add(415)
     if path in ("/assets","/assets/{id}/versions","/scene-import","/scene-import/matches") and method=="POST": codes.add(413)
-    if method!="GET" and (path.startswith("/assets/{id}") or path=="/assets/move"): codes.add(428)
+    if method!="GET" and (path.startswith("/assets/{id}") or path in ("/assets/move","/trash","/trash/preview")): codes.add(428)
     if path in ("/versions/{version}/files/{ordinal}","/view/{version}/{ordinal}/{relative}"): codes.add(416)
     if path=="/versions/{version}/files/{ordinal}": codes.add(422)
     if path=="/versions/{version}/cover": codes.add(415)
