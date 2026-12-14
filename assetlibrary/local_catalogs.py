@@ -6,8 +6,8 @@ import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from . import catalog, known_libraries
-from .library import Problem, managed_object_path
+from . import access_keys, catalog, known_libraries
+from .library import Library, Problem, managed_object_path
 
 
 def catalog_key(root):
@@ -32,6 +32,7 @@ def registered_directory(home, key):
 def saved_index(saved):
     with closing(sqlite3.connect((Path(saved["root"]) / "library.sqlite3").as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA trusted_schema=OFF")
         db.execute("BEGIN")
         identity = db.execute("SELECT library_id,instance_id FROM library_identity").fetchone()
         if not identity or any(saved[k] and saved[k] != identity[k] for k in known_libraries.ID):
@@ -67,7 +68,7 @@ def cover_path(saved, version):
     raise Problem("此版本的封面不可用。", 404)
 
 
-def describe(saved, *, items=None):
+def describe(saved, *, items=None, guest=False):
     """Missing counts mean this catalog could not be verified, not an empty catalog."""
     if not saved["root"]:
         return {}
@@ -75,8 +76,11 @@ def describe(saved, *, items=None):
         database = Path(saved["root"]) / "library.sqlite3"
         with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=0.1)) as db:
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA trusted_schema=OFF")
             db.execute("BEGIN")
             has_identity = db.execute("SELECT 1 FROM sqlite_schema WHERE name='library_identity'").fetchone()
+            if guest and has_identity and (not saved["instance_id"] or access_keys.mandatory(db)):
+                return {}
             if not has_identity:
                 if saved["library_id"] or saved["instance_id"]:
                     return {}
@@ -84,6 +88,21 @@ def describe(saved, *, items=None):
                 version_fields = {r[1] for r in db.execute("PRAGMA table_info(versions)")}
                 if not {"id", "name"} <= asset_fields or not {"id", "asset", "filename", "digest", "size"} <= version_fields:
                     return {}
+                if guest:
+                    if not is_legacy(db):
+                        return {}
+                    result = {"asset_count": db.execute("SELECT count(*) FROM assets").fetchone()[0], "scene_count": 0}
+                    if items:
+                        result["items"] = []
+                        if items == "assets":
+                            preview = "v.preview" if "preview" in version_fields else "NULL"
+                            modified = "v.created" if "created" in version_fields else "NULL"
+                            for row in db.execute(f"""SELECT a.id,a.name,v.id AS version,v.num AS number,v.filename,
+                                                    {preview} AS preview,v.size AS bytes,{modified} AS modified FROM assets a
+                                                    LEFT JOIN versions v ON v.asset=a.id AND v.num=(
+                                                        SELECT MAX(num) FROM versions WHERE asset=a.id)"""):
+                                result["items"].append(dict(row, kind=catalog.kind_for(row["filename"] or "")))
+                    return result
                 result = {"asset_count": db.execute("SELECT count(*) FROM assets").fetchone()[0], "scene_count": 0}
                 if items:
                     result["items"] = [{"id": key, "name": name} for key, name in db.execute(
@@ -121,17 +140,19 @@ def describe(saved, *, items=None):
                                        (items,))
                     for version, name in names:
                         by_version[version].setdefault("filenames", []).append(name)
-                if "snapshot_members" in tables:
+                if not guest and "snapshot_members" in tables:
                     result["has_dependencies"] = bool(db.execute("SELECT 1 FROM snapshot_members LIMIT 1").fetchone())
             return result
     except (ValueError, sqlite3.Error, OSError):
         return {}
 
 
-def directories(home, current, *, items=None):
+def directories(home, current, *, items=None, shared_rows=None):
     result = []
     seen = set()
-    for saved in known_libraries.entries(home):
+    guest = shared_rows is not None
+    rows = shared_rows if guest else known_libraries.entries(home)
+    for saved in rows:
         root = saved["root"]
         if root:
             try:
@@ -142,6 +163,103 @@ def directories(home, current, *, items=None):
                 seen.add(identity)
             except OSError:
                 pass
-        result.append({"key": catalog_key(root) if root else None, "name": saved["name"], "root": root,
-                       "current": bool(root and Path(root) == current), **describe(saved, items=items)})
+        details = describe(saved, items=items, guest=guest)
+        if guest and not details:
+            continue
+        row = {"key": catalog_key(root) if root else None, "name": saved["name"],
+               "current": bool(root and Path(root) == current), **details}
+        if guest:
+            row["key"] = shared_key(saved)
+            for item in row.get("items", []):
+                qualify_item(row["key"], item)
+        else:
+            row["root"] = root
+        result.append(row)
     return result
+
+
+def shared_key(saved):
+    # Bind links to the registered instance, even after a disk is replaced.
+    identity = catalog_key(saved["root"]) + ":" + saved["instance_id"]
+    return hashlib.sha256(identity.encode()).hexdigest()
+
+
+def qualify_item(source, item):
+    item["id"] = source + "~" + item["id"]
+    if item.get("version"):
+        item["version"] = source + "~" + item["version"]
+    for version in item.get("versions", []):
+        version["id"] = source + "~" + version["id"]
+        for file in version["files"]:
+            file["version"] = version["id"]
+
+
+def sharing_scope(desktop, instance):
+    """Only the host may opt in. A guest request never discovers or registers folders."""
+    if desktop is None:
+        return None
+    path = desktop.preferences.parent / "library-history.sqlite3"
+    try:
+        with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=2)) as db:
+            db.row_factory = sqlite3.Row
+            if not db.execute("SELECT 1 FROM guest_shares WHERE instance_id=?", (instance,)).fetchone():
+                return None
+            return [dict(row) for row in db.execute("""
+                SELECT l.root,l.name,l.library_id,l.instance_id FROM libraries l
+                LEFT JOIN directory_changes c USING(key)
+                WHERE l.root!='' AND coalesce(c.removed,0)=0
+                ORDER BY last_used_ns DESC, lower(name), l.key""")]
+    except sqlite3.Error:
+        return None
+
+
+def is_legacy(db):
+    return not db.execute("""SELECT 1 FROM sqlite_schema
+                             WHERE name IN ('library_identity','media','access_settings')""").fetchone()
+
+
+class GuestLibrary(Library):
+    """Use the registered index in read-only mode, without starting another server."""
+    def __init__(self, saved):
+        self.saved = saved
+        self.snapshot = None
+        self.root = Path(saved["root"])
+        self.blobs = self.root / "objects"
+
+    @contextmanager
+    def connect(self):
+        if self.snapshot is not None:
+            yield self.snapshot
+            return
+        with self.open_index() as db:
+            self.snapshot = db
+            try:
+                yield db
+            finally:
+                self.snapshot = None
+
+    @contextmanager
+    def open_index(self):
+        if not self.saved["instance_id"]:
+            # Pre-identity databases store a single file per version. Upgrade a temporary
+            # snapshot only. Browsing a shared folder must never migrate its on-disk data.
+            uri = (self.root / "library.sqlite3").as_uri() + "?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True)) as source, closing(sqlite3.connect(":memory:")) as db:
+                source.execute("BEGIN")
+                if self.saved["library_id"] or not is_legacy(source):
+                    raise Problem("目录已更换。", 409)
+                source.backup(db)
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA trusted_schema=OFF")
+                columns = {r[1] for r in db.execute("PRAGMA table_info(versions)")}
+                for name, default in (("preview","NULL"), ("created","''"), ("note","''"), ("rights","'unknown'")):
+                    if name not in columns:
+                        db.execute(f"ALTER TABLE versions ADD COLUMN {name} TEXT DEFAULT {default}")
+                self.initialize_index(db, db.execute("PRAGMA user_version").fetchone()[0])
+                db.execute("PRAGMA query_only=ON")
+                yield db
+            return
+        with saved_index(self.saved) as db:
+            if access_keys.mandatory(db):
+                raise Problem("此目录需要访问密钥。", 403)
+            yield db

@@ -2,6 +2,7 @@ import ipaddress
 import sqlite3
 import tempfile
 from pathlib import Path
+from contextlib import ExitStack
 
 from flask import Flask, g, jsonify, request, send_file
 from werkzeug.exceptions import HTTPException
@@ -11,13 +12,13 @@ from .error_messages import error_message
 from .backup import write_snapshot
 from .library import CATEGORIES, Library, Problem, choice, digest_stream, field, ident, lookup, now
 from .sample import examples
-from . import team, access_keys
+from . import team, access_keys, local_catalogs
 
 FILE_LIMIT = 256 * 1024 * 1024
 PIC_LIMIT = 12 * 1024 * 1024
 REQUEST_LIMIT = FILE_LIMIT + PIC_LIMIT + 2 * 1024 * 1024
 LAN_NETWORKS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","127.0.0.0/8"))
-GUEST_READS = {"catalog.scene_package","info","catalog.info","catalog.listing","catalog.item","catalog.cover",
+GUEST_READS = {"catalog.shared_directories","catalog.scene_package","info","catalog.info","catalog.listing","catalog.item","catalog.cover",
                "catalog.download","catalog.open_site","catalog.site_resource"}
 
 
@@ -139,12 +140,33 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
                 args=request.view_args or {}
                 if request.endpoint=="catalog.listing" and request.args.get("trash")=="1":
                     raise Problem("回收站需要成员权限。",403)
-                key=args.get("key")
-                if args.get("version"):
-                    key=lookup(db,"versions",args["version"])["asset"]
-                if key and not db.execute("SELECT 1 FROM media WHERE asset=? AND deleted IS NULL",(key,)).fetchone():
-                    raise Problem("找不到该素材。",404)
-            if shared and g.actor and g.actor["role"]!="lead" and request.method in ("GET","HEAD"):
+                field_name = "version" if "version" in args else "key"
+                raw_id = args.get(field_name, "")
+                if "~" in raw_id or request.endpoint in ("catalog.info", "catalog.shared_directories"):
+                    instance = db.execute("SELECT instance_id FROM library_identity").fetchone()[0]
+                    g.shared_rows = local_catalogs.sharing_scope(app.config.get("DESKTOP_CATALOGS"), instance)
+                if "~" in raw_id:
+                    source, identifier = raw_id.split("~", 1)
+                    saved = next((row for row in g.shared_rows or [] if local_catalogs.shared_key(row)==source), None)
+                    if not saved or not identifier:
+                        raise Problem("找不到该共享目录。", 404)
+                    g.shared_source = source
+                    g.guest_library = local_catalogs.GuestLibrary(saved)
+                    args[field_name] = identifier
+                    # Check access and read the response against the same database snapshot.
+                    g.guest_resources = ExitStack()
+                    source_db = g.guest_resources.enter_context(g.guest_library.connect())
+                else:
+                    source_db = db
+                if raw_id:
+                    key = args.get("key")
+                    if args.get("version"):
+                        from .handoff import member_allowed
+                        key = lookup(source_db,"versions",args["version"])["asset"]
+                        member_allowed(source_db,args["version"],g.actor)
+                    if not source_db.execute("SELECT 1 FROM media WHERE asset=? AND deleted IS NULL",(key,)).fetchone():
+                        raise Problem("找不到该素材。",404)
+            if shared and g.actor and g.actor["role"] not in ("lead","guest") and request.method in ("GET","HEAD"):
                 from .handoff import member_allowed
                 args=request.view_args or {}
                 if request.endpoint=="download" or (request.endpoint or "").startswith("catalog.") and (
@@ -158,6 +180,12 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
         if request.endpoint=="backup" or (request.method not in {"GET","HEAD","OPTIONS"} and
                 request.endpoint in {"edit","upload","review","add_use","switch","demo"}):
             team.allowed(g.actor)
+
+    @app.teardown_request
+    def close_guest_index(error):
+        resources = g.pop("guest_resources", None)
+        if resources is not None:
+            resources.close()
 
     @app.after_request
     def local_headers(res):

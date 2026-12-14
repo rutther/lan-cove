@@ -101,6 +101,8 @@ window.LanCoveI18n.register({
   "素材库里还没有素材": "Your library has no assets yet",
   "请选择其他资产组": "Choose another asset group",
   "没有匹配的场景": "No matching scenes",
+  "共享目录 · 只读": "Shared folders · Read-only",
+  "此共享范围内没有场景": "No scenes in this share",
   "还没有三维场景": "No 3D scenes yet",
   "没有匹配的素材": "No matching assets",
   "回收站是空的": "Trash is empty",

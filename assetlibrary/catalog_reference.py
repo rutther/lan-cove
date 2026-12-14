@@ -31,6 +31,7 @@ TITLES = {
     ("GET", "/versions/{version}/open/{ordinal}"): "Open an isolated web preview",
     ("GET", "/view/{version}/{ordinal}/{relative}"): "Read a relative resource in an isolated preview",
     ("POST", "/desktop/settings"): "Open settings on the host computer",
+    ("GET", "/shared-directories"): "List folders and assets shared with LAN guests",
     ("GET", "/desktop/directories"): "List registered folders on the host computer",
     ("GET", "/desktop/directories/{id}/covers/{version}"): "Read a version cover from a registered folder",
     ("POST", "/desktop/directories/{id}/open"): "Open a registered folder on a loopback address",
@@ -63,6 +64,8 @@ SCOPES = {
     ("GET", "/view/{version}/{ordinal}/{relative}"): DOWNLOAD,
     ("POST", "/versions/{version}/files/{ordinal}/export"): ("仅在单机资料库模式可用。", "Available in single-computer library mode."),
     ("POST", "/desktop/settings"): DESKTOP,
+    ("GET", "/shared-directories"): ("仅限已开启跨目录共享的免密访客。读取详情、封面和下载时原样使用返回的资产和版本 ID。",
+                                     "LAN guests only, with folder sharing enabled. Use the returned asset and version IDs unchanged for details, covers and downloads."),
     ("GET", "/desktop/directories"): DESKTOP,
     ("GET", "/desktop/directories/{id}/covers/{version}"): DESKTOP,
     ("POST", "/desktop/directories/{id}/open"): DESKTOP,
@@ -200,7 +203,7 @@ def describe_details(identity,op):
     op["security"]=[{},{"OwnerSession":[]},{"TeamSession":[]}]
     if scoped:
         op["security"].append({"FolderSession":[]})
-    if identity==("GET","/openapi.json") or path.startswith("/desktop/directories") or path in ("/desktop/settings","/versions/{version}/files/{ordinal}/export") or identity==("POST","/desktop/language"):
+    if path in ("/openapi.json","/shared-directories") or path.startswith("/desktop/directories") or path in ("/desktop/settings","/versions/{version}/files/{ordinal}/export") or identity==("POST","/desktop/language"):
         op["security"]=[{}]
     is_public=path=="/openapi.json"
     if not is_public:

@@ -1,6 +1,8 @@
 import hashlib
 import json
+import sqlite3
 import tempfile
+from contextlib import closing
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
@@ -90,6 +92,107 @@ class LocalCatalogTest(unittest.TestCase):
                 self.assertEqual(service.lib.root, root / "default")
             finally:
                 service.close()
+
+    def test_guest_can_read_pre_identity_files_without_modifying_the_source(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            home = root / "profile"
+            legacy = home / "Example-0.1.0"
+            data = b"legacy file"
+            digest = hashlib.sha256(data).hexdigest()
+            original = legacy / "objects" / digest[:2] / digest
+            original.parent.mkdir(parents=True)
+            original.write_bytes(data)
+            index = legacy / "library.sqlite3"
+            with closing(sqlite3.connect(index)) as db:
+                db.executescript("""
+                    CREATE TABLE assets(id TEXT PRIMARY KEY,name TEXT,category TEXT,owner TEXT,description TEXT,created TEXT);
+                    CREATE TABLE versions(id TEXT PRIMARY KEY,asset TEXT,num INTEGER,filename TEXT,digest TEXT,size INTEGER);
+                    INSERT INTO assets VALUES ('old','Original','文档','lead','','2020-01-01');
+                """)
+                db.execute("INSERT INTO versions VALUES ('old-v','old',1,'readme.txt',?,?)", (digest,len(data)))
+                db.commit()
+            before = index.read_bytes()
+            service = DesktopService(home / "desktop.json")
+            service.activate(root / "primary", True, "127.0.0.1", preferred_port=0, lan_browse=True)
+            try:
+                known_libraries.share_directories(home, service.identity["instance_id"], True)
+                http = build_opener(ProxyHandler({}))
+                def get(path):
+                    with http.open(service.url+"api/v1/"+path, timeout=5) as response:
+                        return response.read()
+                rows = json.loads(get("shared-directories?items=assets"))["directories"]
+                item, = next(d for d in rows if d["name"]==legacy.name)["items"]
+                detail = json.loads(get("assets/"+item["id"]))
+                self.assertEqual(detail["versions"][0]["id"], item["version"])
+                self.assertEqual(get("versions/"+item["version"]+"/files/0"), data)
+                self.assertEqual(index.read_bytes(), before)
+            finally:
+                service.close()
+
+    def test_guest_directory_sharing_is_opt_in_read_only_and_revocable(self):
+        fixture = Path(__file__).parent / "fixtures" / "1.8.6"
+        expected = json.loads((fixture / "assembly.json").read_text("utf8"))
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            home = root / "profile"
+            source = restore(fixture / "assembly-1.8.6.zip", root / "assembly")
+            known_libraries.remember(home, source, read_identity(source))
+            http = build_opener(ProxyHandler({}))
+
+            def read(url, data=None):
+                headers = {"X-Library-Request":"1", "Content-Type":"application/json"}
+                body = json.dumps(data).encode() if data is not None else None
+                with http.open(Request(url, data=body, headers=headers), timeout=5) as res:
+                    return res.read()
+
+            def denied(url, data=None):
+                with self.assertRaises(HTTPError) as error:
+                    read(url, data)
+                self.assertIn(error.exception.code, (401,403,404,409))
+
+            for first in (True, False):
+                service = DesktopService(home / "desktop.json")
+                service.activate(root / "primary", True, "127.0.0.1", preferred_port=0, lan_browse=True)
+                try:
+                    owner = service.server.admin_url + "api/access/policy"
+                    guest = service.url + "api/v1/"
+                    url = guest + "shared-directories?items=scenes"
+                    if first:
+                        denied(url)
+                        denied(service.url + "api/access/policy", {"required":False, "share_directories":True})
+                        read(owner, {"required":False, "share_directories":True})
+                    self.assertIn("shared_directories", json.loads(read(guest+"info"))["features"])
+                    denied(guest+"desktop/directories")
+                    rows = json.loads(read(url))["directories"]
+                    self.assertEqual(len(rows), 2)
+                    self.assertTrue(all("root" not in row for row in rows))
+                    project = next(row for row in rows if row["scene_count"])
+                    scene, = project["items"]
+                    item_url = guest+"assets/"+scene["id"]
+                    asset = json.loads(read(item_url))
+                    self.assertEqual(asset["versions"][0]["id"], scene["version"])
+                    denied(item_url, {})
+                    version = guest+"versions/"+scene["version"]
+                    manifest = read(version+"/files/0")
+                    self.assertEqual(hashlib.sha256(manifest).hexdigest(), expected["scene_sha256"])
+                    part, = json.loads(manifest)["instances"]
+                    model_url = guest+"versions/"+project["key"]+"~"+part["version"]+"/files/"+str(part["ordinal"])
+                    self.assertEqual(hashlib.sha256(read(model_url)).hexdigest(), expected["model_sha256"])
+                    self.assertEqual(json.loads(read(version+"/scene-package?check=1"))["models"], 1)
+                    if not first:
+                        read(owner, {"required":False, "share_directories":False})
+                        denied(model_url)
+                        denied(url)
+                        read(owner, {"required":False, "share_directories":True})
+                        with Library(source).connect(write=True) as db:
+                            db.execute("UPDATE access_settings SET require_key=1")
+                        denied(item_url)
+                        self.assertEqual(len(json.loads(read(url))["directories"]), 1)
+                        known_libraries.forget(home, source)
+                        denied(model_url)
+                finally:
+                    service.close()
 
     def test_owner_sees_both_folders_across_restart_and_remote_sees_only_shared_folder(self):
         with tempfile.TemporaryDirectory() as temp:

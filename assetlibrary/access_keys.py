@@ -123,6 +123,10 @@ def register(app,lib,shared,host="127.0.0.1"):
         lan_bound = shared and not ipaddress.ip_address(host).is_loopback
     except ValueError:
         lan_bound = False
+    def directory_host():
+        if shared and local_owner_request() and request.environ.get("SERVER_PORT")==app.config.get("OWNER_PORT"):
+            return app.config.get("DESKTOP_CATALOGS")
+
     def payload():
         data=request.get_json()
         if not isinstance(data,dict):
@@ -173,7 +177,12 @@ def register(app,lib,shared,host="127.0.0.1"):
                     flags=db.execute("SELECT can_download,can_create,can_group FROM access_flags WHERE key_id=?",(item["id"],)).fetchone()
                     item.update(dict(flags) if flags else {"can_download":0,"can_create":0,"can_group":0})
                     item["folders"]=[r[0] for r in db.execute("SELECT folder FROM access_branches WHERE key_id=?",(item["id"],))]
-                return {"items":items,"required":mandatory(db),"shared":shared,"lan_bound":lan_bound,"lan_browse":app.config["LAN_BROWSE"]}
+                from .local_catalogs import sharing_scope
+                instance = db.execute("SELECT instance_id FROM library_identity").fetchone()[0]
+                desktop = app.config.get("DESKTOP_CATALOGS")
+                return {"items":items,"required":mandatory(db),"shared":shared,"lan_bound":lan_bound,
+                        "lan_browse":app.config["LAN_BROWSE"], "can_share_directories":directory_host() is not None,
+                        "share_directories":sharing_scope(desktop, instance) is not None}
         data=payload()
         name=field(data,"name",80,required=True)
         units={"hour":3600,"day":86400,"month":30*86400,"year":365*86400}
@@ -241,10 +250,18 @@ def register(app,lib,shared,host="127.0.0.1"):
     @app.post("/api/access/policy")
     def access_policy():
         team.allowed(g.actor)
-        required=payload().get("required")
+        data=payload()
+        required=data.get("required")
         if type(required) is not bool:
             raise Problem("请选择访问方式。")
         with lib.connect(write=True) as db:
+            if "share_directories" in data:
+                from .known_libraries import share_directories
+                desktop = directory_host()
+                if desktop is None or type(data["share_directories"]) is not bool:
+                    raise Problem("请在服务电脑上设置共享目录。", 403)
+                instance = db.execute("SELECT instance_id FROM library_identity").fetchone()[0]
+                share_directories(desktop.preferences.parent, instance, data["share_directories"])
             db.execute("UPDATE access_settings SET require_key=? WHERE id=1",(required,))
         return {"required":required}
 

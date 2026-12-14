@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.parse import parse_qsl, quote, urlencode
 
+from werkzeug.local import LocalProxy
 from flask import Blueprint, g, jsonify, redirect, request, send_file, send_from_directory
 
 from . import __version__, DEVELOPMENT_CHECKOUT, catalog, team, access_keys, scenes, scene_import, local_catalogs
@@ -132,6 +133,8 @@ def validate_site(lib,rows,kind):
 
 
 def register_catalog(app,lib,shared,updater=None):
+    primary = lib
+    lib = LocalProxy(lambda: getattr(g, "guest_library", primary))
     api=Blueprint("catalog",__name__,url_prefix="/api/v1")
     local=not shared
 
@@ -143,6 +146,16 @@ def register_catalog(app,lib,shared,updater=None):
         if (g.actor["role"] == "lead" and access_keys.local_owner_request()
                 and (local or request.environ.get("SERVER_PORT") == app.config.get("OWNER_PORT"))):
             return app.config.get("DESKTOP_CATALOGS")
+
+    @api.get("/shared-directories")
+    def shared_directories():
+        rows = getattr(g, "shared_rows", None)
+        if rows is None:
+            raise Problem("当前没有开放跨目录浏览。", 403)
+        items = request.args.get("items")
+        if items not in (None, "assets", "scenes"):
+            raise Problem("请选择资产或场景。", 400)
+        return {"directories":local_catalogs.directories(None, lib.root, items=items, shared_rows=rows)}
 
     @api.get("/desktop/directories")
     def desktop_directories():
@@ -288,7 +301,8 @@ def register_catalog(app,lib,shared,updater=None):
                 "scene_limit":scenes.MAX_INSTANCES,"scene_counts":scene_counts,"counts":counts,"trash":trash,"saved":saved,"root":str(lib.root) if local else None,"local":local,
                 "can_manage":g.actor["role"]=="lead","member_name":g.actor["name"],"guest":g.actor["role"]=="guest",
                 "unassigned":unassigned,"features":["folder_scopes","batch_move","folder_colors"]+
-                (["dependency_tree"] if local or g.actor["role"]=="lead" else [])}
+                (["dependency_tree"] if local or g.actor["role"]=="lead" else [])+
+                (["shared_directories"] if getattr(g,"shared_rows",None) is not None else [])}
 
     def write(data,rows,action,status=200):
         with lib.connect(write=True) as db:
@@ -438,6 +452,8 @@ def register_catalog(app,lib,shared,updater=None):
     def item(key):
         with lib.connect() as db:
             item=catalog.detail(lib,db,key,local)
+            if hasattr(g, "shared_source"):
+                local_catalogs.qualify_item(g.shared_source, item)
             if g.access and not g.access["can_download"] and access_keys.original_cover(db,item["preview"]):
                 item["preview"]=None
             return item
@@ -631,6 +647,8 @@ def register_catalog(app,lib,shared,updater=None):
         return send_file(path,mimetype=typ)
 
     def view_url(version,ordinal,name):
+        if hasattr(g, "shared_source"):
+            version = g.shared_source + "~" + version
         return f"/api/v1/view/{version}/{ordinal}/"+quote(name,safe="/")
 
     @api.get("/versions/<version>/open/<int:ordinal>")

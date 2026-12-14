@@ -27,17 +27,24 @@ let policyDraft=false;
 function policyEffect(required){
   if(!settings.shared)return "仅本机管理，无远程访客。";
   if(required || !settings.lan_browse)return "密钥限定可浏览的分组。下载、上传和新建权限由每把密钥单独授予。";
-  return "免密访客可浏览和下载全部资产。编辑和删除需相应的管理权限。";
+  return settings.share_directories?"访客可浏览和下载所有共享目录中的资产和场景。":"访客只能浏览和下载服务启动目录中的资产和场景。";
 }
 function draftEffect(){
   const required=$("#require").checked;
   $("#draft-effect").textContent=required?"保存后，访客须持有效密钥或已授权账号。":
     !settings.lan_browse?"已关闭桌面端免密浏览。若要免密访问，请在服务电脑的桌面设置中开启。":
-    "共享运行时，保存后允许局域网访客免密浏览和下载全部资产。";
-  $("#policy-form button").disabled=required===settings.required;
+    $("#share-directories").checked?"包括以后登记的目录。单独要求密钥的目录除外，访客无法编辑或删除。":
+    "仅共享服务启动目录。其他目录中的资产和场景仅在本机可见。";
+  $("#share-directories").disabled=required||!settings.lan_browse;
+  if($("#share-directories").disabled)$("#share-directories").checked=settings.share_directories;
+  $("#policy-form button").disabled=required===settings.required&&$("#share-directories").checked===settings.share_directories;
 }
 function draw(){
-  if(!policyDraft)$("#require").checked=settings.required;
+  $("#directory-sharing").hidden=!settings.can_share_directories;
+  if(!policyDraft){
+    $("#require").checked=settings.required;
+    $("#share-directories").checked=settings.share_directories;
+  }
   $("#share-network").textContent=settings.lan_bound?"服务已监听局域网地址":settings.shared?"共享入口仅监听本机地址":"仅服务电脑";
   $("#share-auth").textContent=!settings.shared?"当前没有远程入口":settings.required||!settings.lan_browse?"需要密钥或已授权账号":"允许局域网免密访问";
   $("#policy-help").textContent=policyEffect(settings.required);
@@ -46,10 +53,14 @@ function draw(){
   renderList(settings.items,info);
 }
 async function refresh(){settings=await call("access/keys");draw();}
-$("#require").onchange=()=>{policyDraft=true;$("#policy-result").textContent="";draftEffect();};
+$("#share-directories").onchange=$("#require").onchange=()=>{policyDraft=true;$("#policy-result").textContent="";draftEffect();};
 guarded($("#policy-form"),async()=>{
   const required=$("#require").checked;
-  await call("access/policy","POST",{required});
+  const changes={required};
+  if(settings.can_share_directories&&$("#share-directories").checked!==settings.share_directories){
+    changes.share_directories=$("#share-directories").checked;
+  }
+  await call("access/policy","POST",changes);
   policyDraft=false;await refresh();
   $("#policy-result").textContent="访客策略已保存。";
 },$("#policy-result"));

@@ -344,6 +344,15 @@ def forget(home, root):
         directory_history.mark(db, key, removed=True)
 
 
+def share_directories(home, instance, enabled):
+    with _catalog(home) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS guest_shares(instance_id TEXT PRIMARY KEY)")
+        if enabled:
+            db.execute("INSERT OR IGNORE INTO guest_shares VALUES(?)", (instance,))
+        else:
+            db.execute("DELETE FROM guest_shares WHERE instance_id=?", (instance,))
+
+
 def entries(home, *, candidate=None):
     home = Path(home)
     with _catalog(home) as db:

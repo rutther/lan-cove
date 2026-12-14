@@ -101,6 +101,7 @@ def contract():
                      "items":array(directory_item)},["key","name","current"])
     schemas["Directories"] = obj({"directories":array(directory)},["directories"])
     schemas["LocalAddress"] = obj({"url":string,"dependencies":obj({"items":array({"type":"object"}),"next":{"type":["array","null"],"items":string}}),"asset":obj({"id":string,"name":string,"versions":array(version)})},["url"])
+    endpoint("/shared-directories","get","查看访客可访问的共享目录和资产","Directories",query={"items":{"enum":["assets","scenes"]}})
     endpoint("/desktop/directories","get","查看本机文件目录和可用内容","Directories",query={"items":{"enum":["assets","scenes"]}})
     endpoint("/desktop/directories/{id}/open","post","在本机打开已登记目录","LocalAddress",body=json_body(obj({"asset":string,"dependencies":array(string)})))
     endpoint("/desktop/directories/{id}/covers/{version}","get","读取已登记目录的版本预览图",media="image/*")

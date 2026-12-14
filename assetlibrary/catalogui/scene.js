@@ -19,6 +19,9 @@ function suspendLights(on){
   else if(restoreLightPanel){lightPanel.show(true);restoreLightPanel=false;}
 }
 const params=new URLSearchParams(location.search);
+// Scene manifests keep the original IDs. Resolve their references within the same shared folder.
+const sourcePrefix=params.get("asset")?.match(/^[a-f0-9]{64}~/)?.[0]||"";
+const sourceFile=item=>"/api/v1/versions/"+encodeURIComponent(sourcePrefix+item.version)+"/files/"+item.ordinal+"?inline=1";
 const vectors={position:"位置（米）",rotation:"旋转（度）",scale:"缩放（倍率）"};
 const instances=new Map();
 const unavailable = new Set();
@@ -134,11 +137,11 @@ function select(id,clickedButton){
   $("#system-path").readOnly=!editable;
   $("#name").value=item.name;
   const link=document.createElement("a");
-  link.href="/library/#/a/"+encodeURIComponent(item.asset)+"?v="+encodeURIComponent(item.version)+"&f="+item.ordinal;
+  link.href="/library/#/a/"+encodeURIComponent(sourcePrefix+item.asset)+"?v="+encodeURIComponent(sourcePrefix+item.version)+"&f="+item.ordinal;
   link.textContent="查看引用的模型版本 ↗";
   $("#source").replaceChildren(link);
   if(item.sourceScene?.asset && item.sourceScene.version){
-    const system=document.createElement("a");system.href="/library/#/a/"+encodeURIComponent(item.sourceScene.asset)+"?v="+encodeURIComponent(item.sourceScene.version);
+    const system=document.createElement("a");system.href="/library/#/a/"+encodeURIComponent(sourcePrefix+item.sourceScene.asset)+"?v="+encodeURIComponent(sourcePrefix+item.sourceScene.version);
     system.textContent="查看系统来源版本 ↗";$("#source").append(document.createElement("br"),system);
   }
   fillVectors(item);
@@ -568,7 +571,7 @@ async function createLayer(preference,deferFirstFrame=false){
     select(id);
     if(!document.querySelector("main").classList.contains("panel-hidden"))
       document.querySelector('#parts button[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});
-  },transformChanged,undefined,{...pipeline,workbench,deferFirstFrame,
+  },transformChanged,sourceFile,{...pipeline,workbench,deferFirstFrame,
     lightingProgress:(...args)=>{if(layer===currentLayer)lampProgress(...args);}
   })};}
   catch(error){layer.remove();pipeline.renderer.dispose();throw error;}

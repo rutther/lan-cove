@@ -112,9 +112,6 @@ class Library:
         self.blobs.mkdir(exist_ok=True)
         self.database = self.root / "library.sqlite3"
         with self.connect() as db:
-            from .team import TEAM_TABLES
-            from .catalog import CATALOG_SCHEMA, migrate
-            from . import production, snapshots, storage, maintenance, handoff, access_keys
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("BEGIN IMMEDIATE")
             version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -124,17 +121,23 @@ class Library:
                 from .backup import backup_file
                 backup_file(self,self.root.parent/"AssetTeam-Rollback"/
                             f"{self.root.name}-schema{version}-{ident()}.zip")
-            # executescript implicitly commits an existing transaction.
-            schemas=(SCHEMA,TEAM_TABLES,CATALOG_SCHEMA,production.SCHEMA,snapshots.SCHEMA,storage.SCHEMA,maintenance.SCHEMA,handoff.SCHEMA,access_keys.SCHEMA)
-            for statement in "".join(schemas).split(";"):
-                if statement.strip():
-                    db.execute(statement)
-            migrate(db)
-            production.initialize(db,version,self.root.name)
+            self.initialize_index(db, version)
             if not restoring:
                 from .scenes import backfill_model_files
                 backfill_model_files(self, db)
             db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+
+    def initialize_index(self, db, version):
+        from .team import TEAM_TABLES
+        from .catalog import CATALOG_SCHEMA, migrate
+        from . import production, snapshots, storage, maintenance, handoff, access_keys
+        # executescript implicitly commits an existing transaction.
+        schemas=(SCHEMA,TEAM_TABLES,CATALOG_SCHEMA,production.SCHEMA,snapshots.SCHEMA,storage.SCHEMA,maintenance.SCHEMA,handoff.SCHEMA,access_keys.SCHEMA)
+        for statement in "".join(schemas).split(";"):
+            if statement.strip():
+                db.execute(statement)
+        migrate(db)
+        production.initialize(db,version,self.root.name)
 
     @contextmanager
     def connect(self, write=False, maintenance=False):

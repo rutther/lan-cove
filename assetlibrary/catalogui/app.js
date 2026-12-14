@@ -56,7 +56,7 @@ main.addEventListener("error",e=>{
 const assetLink=(a,v="",f=0)=>"#/a/"+enc(a)+(v?"?v="+enc(v)+"&f="+Number(f):"");
 function openAsset(link) {
   const r=route();
-  const origin=r.id?(history.state?.assetList||lastList):listHash(r.params);
+  const origin=r.id?(history.state?.assetList||lastList):location.hash||"#/";
   clearTimeout(debounce);debounce=null;
   if(location.hash===link)history.replaceState({assetList:origin},"",link);
   else history.pushState({assetList:origin},"",link);
@@ -92,9 +92,21 @@ const active = v=>v?' aria-current="page"':"";
 const sceneList="#/?kind=scene";
 const localAssets="#/local-assets",localScenes="#/local-scenes";
 let directorySummaries=[];
+const sharedView=()=>info?.features?.includes("shared_directories");
+function directoryEndpoint(data){
+  if(data.local_directories)return "/desktop/directories";
+  return data.features?.includes("shared_directories")?"/shared-directories":null;
+}
 function localCollection(){
   const path=location.hash.split("?")[0];
-  if(!info?.local_directories || directorySummaries.length<2)return null;
+  if(!sharedView()&&(!info?.local_directories||directorySummaries.length<2))return null;
+  if(path==="#/"){
+    const params=route().params;
+    if([...params.keys()].every(k=>["kind","sort","q"].includes(k))){
+      if(params.get("kind")==="scene")return "scenes";
+      if(sharedView()&&!params.has("kind"))return "assets";
+    }
+  }
   if(path===localScenes)return "scenes";
   return path===localAssets || !location.hash || location.hash==="#/" ? "assets" : null;
 }
@@ -126,7 +138,7 @@ function sceneNavigation(selected, inScenes) {
     previousSceneFolder=selected;
   }
   const colors=groupColors(info);
-  const groupLink=id=>sceneList+(id?'&folder='+enc(id):'');
+  const groupLink=id=>sceneList+(id?'&folder='+enc(id):'&scope=directory');
   function branch(g,level){
     const kids=children.get(g.id)||[];
     const expanded=sceneOpen.get(g.id)??ancestry.has(g.id);
@@ -159,7 +171,7 @@ function localNav(collection){
     if(!verified.length)return "—";
     return verified.reduce((sum,row)=>sum+row[field],0)+(verified.length<directorySummaries.length?"+":"");
   };
-  return '<section class="nav-section"><div class="nav-heading"><h2>所有文件目录</h2></div>'+
+  return '<section class="nav-section"><div class="nav-heading"><h2>'+(sharedView()?"共享目录 · 只读":"所有文件目录")+'</h2></div>'+
     scopeRow("scope-local-assets","全部资产",total("asset_count"),localAssets,collection==="assets")+
     scopeRow("scope-local-scenes","全部场景",total("scene_count"),localScenes,collection==="scenes")+'</section>';
 }
@@ -193,7 +205,7 @@ function directoryBranches(directories, collection, source, folder, query) {
         h(dir.name)+'</span><small>'+h((scenes?dir.scene_count:dir.asset_count)??"—")+'</small></a>'+
         groupTree({folders},selected&&folder?prefix+folder:null,id=>directoryHref(kind,dir.key,id.slice(prefix.length),query))+'</section>';
     }).join("");
-    const create=scenes?btn("＋ 新建场景","local-create-scene","quiet rail-create"):btn("＋ 新建资产组","local-create-group","quiet rail-create");
+    const create=sharedView()?"":scenes?btn("＋ 新建场景","local-create-scene","quiet rail-create"):btn("＋ 新建资产组","local-create-group","quiet rail-create");
     return '<section class="nav-section"><div class="nav-heading"><h2>'+(scenes?"场景组":"资产组")+'</h2>'+create+'</div>'+trees+'</section>';
   }).join("");
 }
@@ -203,7 +215,7 @@ const sortControl='<select id="sort" class="filter" aria-label="排序"><option 
 async function directoryList(collection,params,token){
   const previous=directorySummaries;
   if(Date.now()-localIndexTime>3000 || !previous.some(d=>Array.isArray(d.items))){
-    const {directories}=await api("/desktop/directories?items=assets");
+    const {directories}=await api(directoryEndpoint(info)+"?items=assets");
     if(token!==generation)return;
     directorySummaries=directories;
     localIndexTime=Date.now();
@@ -231,7 +243,7 @@ async function directoryList(collection,params,token){
       const id=dir.key+"/"+item.id;
       const entry={...item,id,assetId:item.id,source:dir.key,kind:item.kind||"other",
         folder:item.folder_id?dir.key+"/"+item.folder_id:dir.key,path:[dir.name,...trail.map(g=>g.name)].join(" / "),
-        href:"#/from/"+enc(dir.key)+"/"+enc(item.id)};
+        href:sharedView()?assetLink(item.id):"#/from/"+enc(dir.key)+"/"+enc(item.id)};
       items.push(entry);
       byId.set(id,entry);
     }
@@ -249,8 +261,8 @@ async function directoryList(collection,params,token){
     return compareText(a.name,b.name)||compareText(a.path,b.path)||a.id.localeCompare(b.id);
   });
   const mode=views[collection], count=items.length+(scenes?" 个场景":" 项资产");
-  const scoped=sourceRecord?.asset_count!=null?btn("管理此目录","local-manage","secondary"):"";
-  const actions=scenes?btn("导入场景","local-import")+btn("新建场景","local-create-scene","primary"):btn("＋ 新建资产","new","primary");
+  const scoped=!sharedView()&&sourceRecord?.asset_count!=null?btn("管理此目录","local-manage","secondary"):"";
+  const actions=sharedView()?"":scenes?btn("导入场景","local-import")+btn("新建场景","local-create-scene","primary"):btn("＋ 新建资产","new","primary");
   const switcher='<div class="view-switch">'+[["tree","树状全览","tree-glyph"],["grid","网格视图","grid-glyph"],["list","列表视图","list-glyph"]].map(([value,name,icon])=>
     '<button type="button" data-act="'+value+'" aria-label="'+name+'" aria-pressed="'+(mode===value)+'"><i class="'+icon+'"></i></button>').join("")+'</div>';
   const offline=sources.filter(d=>d.asset_count==null).map(d=>h(d.name)).join("、");
@@ -281,6 +293,7 @@ async function directoryList(collection,params,token){
         },
         async loadAsset(id){
           const item=byId.get(id);
+          if(sharedView())return api("/assets/"+enc(item.assetId));
           const result=await api("/desktop/directories/"+enc(item.source)+"/open","POST",{asset:item.assetId});
           return {...result.asset,baseUrl:new URL(result.url).origin};
         }
@@ -290,14 +303,16 @@ async function directoryList(collection,params,token){
 
 function directoryItem(item,mode){
   const kind=info.types[item.kind]||item.kind;
+  const cover=sharedView()?(item.preview?"/api/v1/versions/"+enc(item.version)+"/cover":url(item.version,0,true))
+    :"/api/v1/desktop/directories/"+enc(item.source)+"/covers/"+enc(item.version);
   const thumb=item.version&&(item.preview||item.kind==="image")
-    ? '<img loading="lazy" alt="" src="/api/v1/desktop/directories/'+enc(item.source)+'/covers/'+enc(item.version)+'">'
+    ? '<img loading="lazy" alt="" src="'+cover+'">'
     : '<div class="art-txt">'+h((item.filename||"").split(".").pop()?.toUpperCase()||kind)+'</div>';
   const version=item.number?"V"+item.number:"";
   const text='<span translate="no">'+h(item.name)+'</span>';
   const path='<span translate="no" title="'+h(item.path)+'">'+h(item.path)+'</span>';
   const body=mode==="grid"?'<div class="card-art">'+thumb+'<span class="format">'+h(kind)+'</span></div>'+
-    '<div class="card-info"><div class="card-name"><h2>'+text+'</h2><b class="card-version">'+version+'</b></div><p class="card-meta">'+path+'<span>'+fmt(item.bytes)+'</span></p></div>'
+    '<div class="card-info"><div class="card-name"><h2>'+text+'</h2><b class="card-version">'+version+'</b></div><p class="card-meta">'+path+'<span class="asset-bytes">'+fmt(item.bytes)+'</span></p></div>'
     :'<div class="list-name"><div class="mini-art">'+thumb+'</div><strong>'+text+'</strong></div>'+path+'<span>'+h(kind)+'</span><span>'+version+'</span><span>'+fmt(item.bytes)+'</span>';
   return '<a class="'+(mode==="grid"?"asset-card":"list-row")+'" href="'+h(item.href)+'" data-item="'+h(item.assetId)+'">'+body+'</a>';
 }
@@ -480,7 +495,7 @@ async function list(p,token) {
   const emptySearch=(scenes?filtered:narrowed)||missingGroup||(trash&&!!folder);
   let emptyTitle="资料库里还没有资产";
   if(missingGroup)emptyTitle="请选择其他资产组";
-  else if(scenes)emptyTitle=emptySearch?"没有匹配的场景":"还没有三维场景";
+  else if(scenes)emptyTitle=emptySearch?"没有匹配的场景":info.guest?"此共享范围内没有场景":"还没有三维场景";
   else if(emptySearch)emptyTitle="没有匹配的资产";
   else if(trash)emptyTitle="回收站是空的";
   else if(unassigned)emptyTitle="暂无未分组资产";
@@ -494,7 +509,7 @@ async function list(p,token) {
   const crumbs=folder&&!trash?[{id:null,name:scenes?"全部场景":"全部资产"},...parents]:[];
   const trail=crumbs.length?'<nav class="group-ancestors" aria-label="上级目录">'+crumbs.map((f,index)=>{
     const parent=index===crumbs.length-1;
-    const href=scenes?sceneList+(f.id?'&folder='+enc(f.id):''):scopeHref(p,f.id);
+    const href=scenes?sceneList+(f.id?'&folder='+enc(f.id):'&scope=directory'):scopeHref(p,f.id);
     const scope=scenes?'':' data-scope="'+h(f.id||'')+'"';
     const back=parent?'<span class="back-to-parent">返回 </span>':'';
     return '<a'+scope+' href="'+h(href)+'">'+back+'<span'+(f.id?' translate="no"':'')+'>'+h(f.name)+'</span></a>';
@@ -610,15 +625,26 @@ async function detail(r,token) {
   if(token!==generation)return;
   endSelection();
   const origin=new URLSearchParams(lastList.split("?")[1]||"");
-  current=a;sidebar(!a.deleted&&a.kind==="scene"&&sceneCollection(origin)?origin:new URLSearchParams(a.deleted?{trash:"1"}:{folder:a.folder||(info.features?.includes("folder_scopes")?"unassigned":"")}),origin);
+  current=a;
+  let context=info;
+  if(sharedView()&&a.id.includes("~")){
+    const source=a.id.split("~")[0];
+    if(!directorySummaries.some(d=>d.items)){
+      directorySummaries=(await api(directoryEndpoint(info)+"?items=assets")).directories;
+      if(token!==generation)return;
+    }
+    context=directorySummaries.find(d=>d.key===source)||{folders:[]};
+    $("#nav").innerHTML=localNav(null)+directoryBranches(directorySummaries,a.kind==="scene"?"scenes":"assets",source,a.folder,"");
+    if(!history.state?.assetList)lastList=a.kind==="scene"?localScenes:localAssets;
+  }else sidebar(!a.deleted&&a.kind==="scene"&&sceneCollection(origin)?origin:new URLSearchParams(a.deleted?{trash:"1"}:{folder:a.folder||(info.features?.includes("folder_scopes")?"unassigned":"")}),origin);
   const v=a.versions.find(x=>x.id===r.params.get("v"))||a.versions[0], f=v?.files.find(x=>x.ordinal===Number(r.params.get("f")??v.entry_ordinal??0))||v?.files[0];
   version=v;selected=f;document.querySelector("title").setAttribute("data-user-title","");document.title=a.name+" · 览库";
   const disabled=!!a.deleted;
   const slug=v?"V"+v.num:"尚无版本";
-  main.innerHTML='<div class="detail-top"><a class="back" href="'+h(lastList)+'">← '+(sceneCollection(origin)?"返回场景列表":"返回资产列表")+'</a><div class="actions">'+
+  main.innerHTML='<div class="detail-top"><a class="back" href="'+h(lastList)+'">← '+(lastList.startsWith(localScenes)||sceneCollection(origin)?"返回场景列表":"返回资产列表")+'</a><div class="actions">'+
     (a.kind==="scene" && v && info.can_download?btn("下载完整场景","scene-package","secondary"):"")+(disabled?btn("从回收站恢复","untrash","primary"):btn("编辑","edit")+(a.kind==="scene" && v ? (info.can_manage?'<a class="primary" href="/library-ui/scene.html?asset='+enc(a.id)+'&version='+enc(v.id)+'">编排场景</a>':""):btn("上传新版本","version","primary"))+btn("删除","delete","secondary danger"))+
     '</div></div><div class="detail-title"><h1>'+h(a.name)+'</h1></div>'+
-    '<div class="detail-facts"><span class="group-tag"'+(a.folder?' translate="no"':'')+'>'+icon+h(folderPath(info,a.folder)||"未分组")+'</span>'+
+    '<div class="detail-facts"><span class="group-tag"'+(a.folder?' translate="no"':'')+'>'+icon+h(folderPath(context,a.folder)||"未分组")+'</span>'+
     '<span><span>'+h(info.types[a.kind])+'</span>'+a.tags.map(tag=>' · <span translate="no">'+h(tag)+'</span>').join('')+'</span></div>'+
     (a.description?'<p class="detail-blurb">'+h(a.description)+'</p>':"")+
     '<div class="detail-preview-tools"></div>'+
@@ -746,7 +772,8 @@ async function render(refresh=false) {
         location.replace(currentUrl);
         return;
       }
-      directorySummaries=data.local_directories?(await api("/desktop/directories")).directories:[];
+      const endpoint=directoryEndpoint(data);
+      directorySummaries=endpoint?(await api(endpoint)).directories:[];
       if(token!==generation)return;
       info=data;
       const version=$("#product-version");
@@ -814,7 +841,7 @@ async function render(refresh=false) {
       await directoryList(localCollection(),r.params,token);
     }else if(r.id){
       lastList=history.state?.assetList||lastList;
-      if(!history.state?.assetList)history.replaceState({assetList:lastList},"");
+      if(!history.state?.assetList&&!sharedView())history.replaceState({assetList:lastList},"");
       await detail(r,token);
     }else await list(r.params,token);
   }catch(err){
@@ -922,7 +949,7 @@ document.addEventListener("click",async e=>{
         b.disabled=true;
         try {
           const {url}=await api("/desktop/directories/"+enc(b.dataset.library)+"/open","POST",{});
-          location.assign(url+(b.dataset.item?assetLink(b.dataset.item):(localCollection()==="scenes"?sceneList:"#/?scope=directory")));
+          location.assign(url+(b.dataset.item?assetLink(b.dataset.item):(localCollection()==="scenes"?sceneList+"&scope=directory":"#/?scope=directory")));
         }finally{b.disabled=false;}
         break;
       }
@@ -1029,6 +1056,8 @@ input.addEventListener("input",()=>{clearTimeout(debounce);debounce=setTimeout((
     const query=input.value.trim();
     const params=route().params;
     history.replaceState(null,"",directoryHref(localCollection(),params.get("source"),params.get("folder"),query));render();
+  }else if(sharedView()&&route().id){
+    location.hash=directoryHref("assets",null,null,input.value.trim());
   }else filters({q:input.value.trim()},true);
 },150);});
 document.addEventListener("pointerdown",event=>{
@@ -1052,11 +1081,16 @@ document.addEventListener("keydown",e=>{
 window.addEventListener("hashchange",()=>render());
 let checkingDirectories=false;
 async function refreshDirectoryAvailability(){
-  if(checkingDirectories||document.hidden||!info?.local_directories||$("#editor").open)return;
+  if(checkingDirectories||document.hidden||!info||(!directoryEndpoint(info)&&!info.guest)||$("#editor").open)return;
   checkingDirectories=true;
   const token=generation;
   try{
-    const {directories}=await api("/desktop/directories");
+    if(!directoryEndpoint(info)){
+      const data=await api("/info");
+      if(token===generation&&directoryEndpoint(data))await render(true);
+      return;
+    }
+    const {directories}=await api(directoryEndpoint(info));
     if(token!==generation)return;
     const signature=rows=>JSON.stringify(rows.map(d=>[d.key,d.name,d.asset_count,d.scene_count]));
     if(signature(directories)!==signature(directorySummaries)){
@@ -1064,7 +1098,9 @@ async function refreshDirectoryAvailability(){
       localIndexTime=0;
       await render();
     }
-  }catch{ /* Retry after a drive or the local service becomes available again. */ }
+  }catch(error){
+    if(sharedView()&&[401,403].includes(error.status))await render(true);
+  }
   finally{checkingDirectories=false;}
 }
 window.addEventListener("focus",refreshDirectoryAvailability);
