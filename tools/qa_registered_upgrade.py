@@ -1,4 +1,4 @@
-"""Exercise published Windows installations against an unpublished 1.8.6 Setup.
+"""Exercise published Windows installations against an unpublished 1.8.7 Setup.
 
 Run in a fresh disposable Windows guest. --verify-only never launches an installer.
 """
@@ -23,8 +23,10 @@ from contextlib import closing
 from urllib.request import Request, urlopen
 
 
-TARGET = "1.8.6"
+TARGET = "1.8.7"
 RELEASES = {
+    "1.8.6": ("d8f58faea52ce65bc976e7f5ed7cb200f3e67c35b32d40684eaec7d0b6122a51",
+              "1cfac3468fb17c612bbeff457affec1d9181e46a7d1090e7c29d4a312bf51bc7"),
     "1.8.5": ("2a0f48850ae1945b834fd35e312fe00803b71c52791af314531a5251808cf93d",
               "13a3a80f3288659335ba591d504b4a563c9a5999870065c169ebae037359fd0a"),
     "1.8.4": ("f1ff8bcec41c9a29b782fb824daf03cff25e969ad78805e286bd7c7ad1a64bb2",
@@ -38,6 +40,7 @@ RELEASES = {
 }
 REG = r"Software\AssetTeam\Installer"
 SERVER_BUNDLES = {
+    "1.8.6": "4859b9cdd18c63fad35abe20b585b71f1cd49fc2e5c96a174884e3b1d0f2ff46",
     "1.8.5": "7fd754d340a8124878ce8eb8c8bd4aaae9a883dce00de385c8aa5d73077b91b9",
     "1.8.4": "8dda354d3ed7dc0b49e5b50c6122daad180d5e6e68c00b1e9943ca706db5e40b",
     "1.8.1": "4bb59e44bdf7514d6b0ebad8d5417c98f13b7f3767edbd22ed4987375fc88383",
@@ -427,7 +430,7 @@ def run(args, evidence):
         stop_fixture(otherport, other, old, exe)
     def start_update():
         return handoff(args.candidate, evidence["candidate_sha256"], old, primary, exe, mainport, desktop)
-    if old in ("1.8.4", "1.8.5"):
+    if old in ("1.8.4", "1.8.5", "1.8.6"):
         # Test the published preflight inside the real primary process; its own
         # one-file parent/child PIDs must be distinguished from the other service.
         def live_check():

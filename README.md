@@ -8,12 +8,12 @@
 <p align="center">在自己的文件目录中管理模型、图纸、视频和网页组件，在浏览器里预览、查版本，或共享给局域网里的同事。</p>
 
 <p align="center">
-  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.6/LanCove-1.8.6-Windows-x64-Setup.exe"><img src="./docs/images/download-windows.svg" alt="下载 Windows x64 安装包（.exe）" width="204"></a>
+  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.7/LanCove-1.8.7-Windows-x64-Setup.exe"><img src="./docs/images/download-windows.svg" alt="下载 Windows x64 安装包（.exe）" width="204"></a>
   &nbsp;
-  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.6/lancove-1.8.6-linux.tar.gz"><img src="./docs/images/download-linux.svg" alt="下载 Linux 服务端（.tar.gz）" width="164"></a>
+  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.7/lancove-1.8.7-linux.tar.gz"><img src="./docs/images/download-linux.svg" alt="下载 Linux 服务端（.tar.gz）" width="164"></a>
 </p>
 
-<p align="center"><a href="https://github.com/rutther/lan-cove/releases/tag/v1.8.6">1.8.6 发行说明</a> · <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.6/SHA256SUMS.txt">SHA-256 校验文件</a></p>
+<p align="center"><a href="https://github.com/rutther/lan-cove/releases/tag/v1.8.7">1.8.7 发行说明</a> · <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.7/SHA256SUMS.txt">SHA-256 校验文件</a></p>
 
 ## 看一版作品用了哪些文件
 
