@@ -1,3 +1,4 @@
+import {tagChip} from "./tags.js";
 import {bindGroup,chooseGroup} from "./chooser.js";
 export {destinationForm} from "./chooser.js";
 import {groupColors} from "./groups.js";
@@ -6,7 +7,7 @@ let submitAction;
 const field = (label,control) => '<label class="field"><span>'+h(label)+'</span>'+control+'</label>';
 const input = (name,value="",more="") => '<input name="'+name+'" value="'+h(value)+'" '+more+'>';
 function show(title,contents,button,action) {
-  $("#editor").classList.remove("trash-confirm");
+  $("#editor").classList.remove("trash-confirm","tag-manager");
   $("#dialog-title").textContent=title;
   $("#fields").innerHTML=contents;
   $("#error").hidden=true;
@@ -52,8 +53,9 @@ function groupField(label,name){
 export function assetForm(info,folder,item,done) {
   const edit=!!item;
   const types=Object.entries(info.types).filter(([k])=>item?.kind==="scene" ? k==="scene" : k!=="scene").map(([k,n])=>'<option value="'+k+'" '+(item?.kind===k?"selected":"")+'>'+h(n)+'</option>').join("");
-  const chips=info.tags.slice(0,14).map(t=>'<button type="button" class="tagchip" data-apply-tag="'+h(t.name)+'">'+h(t.name)+'</button>').join("");
+  const chips=info.tags.map(t=>tagChip(t.name,"apply-tag")).join("");
   show(edit?"编辑资产":"新建资产",
+    (!edit && info.local_directories?'<p class="form-target"><span>保存目录</span> · <b translate="no">'+h(info.library_name)+'</b></p>':"")+
     (!edit && info.can_upload!==false?fileFields(info.local):"")+
     field("资产名称",input("name",item?.name,"required maxlength=140 placeholder=\"例如：气动执行器\""))+
     groupField("资产组","folder")+
@@ -73,10 +75,21 @@ export function assetForm(info,folder,item,done) {
   const destination=item?item.folder:folder||(info.restricted_folders?info.folders[0]?.id:null);
   bindGroup($("#fields .group-field"),info,destination,"未分组","选择资产组");
   const requestKey=newRequestKey();
-  $("#fields").querySelectorAll("[data-apply-tag]").forEach(b=>b.onclick=()=>{
-    const t=$('#fields input[name="tags"]');
-    t.value=[...new Set([...tagNames(t.value),b.dataset.applyTag])].join("，");
-  });
+  const tags=$('#fields input[name="tags"]');
+  const choices=$("#fields").querySelectorAll("[data-apply-tag]");
+  const selectedTags=()=>new Set(tagNames(tags.value));
+  const syncTags=()=>{
+    const selected=selectedTags();
+    for(const b of choices)b.setAttribute("aria-pressed",String(selected.has(b.dataset.applyTag)));
+  };
+  tags.oninput=syncTags;
+  for(const b of choices)b.onclick=()=>{
+    const selected=selectedTags(), name=b.dataset.applyTag;
+    if(!selected.delete(name))selected.add(name);
+    tags.value=[...selected].join("，");
+    syncTags();
+  };
+  syncTags();
   const files=$('#fields input[name="files"]');
   const directory=$('#fields input[name="directory"]');
   if(directory) directory.onchange=()=>{
@@ -191,18 +204,41 @@ export function locationForm(info) {
     "",null);
 }
 export function manageTags(info,done) {
-  const contents=info.tags.map(t=>'<div class="tags-edit"><input aria-label="标签名称" data-tname="'+h(t.id)+'" value="'+h(t.name)+'" maxlength="60">'+
-    '<button type="button" class="quiet" data-tsave="'+h(t.id)+'">改名</button><button type="button" class="quiet danger" data-tdel="'+h(t.id)+'">删除</button></div>').join("");
-  show("管理标签", '<p class="form-target">新标签可在新建或编辑资产时添加。</p>'+contents,"",null);
-  $("#fields").onclick=async e=>{
-    const b=e.target.closest("[data-tsave],[data-tdel]");
-    if(!b) return;
-    const id=b.dataset.tsave||b.dataset.tdel;
-    const name=$('[data-tname="'+id+'"]').value;
-    try{
-      if(b.dataset.tdel){decision("删除标签","从所有资产移除标签「"+name+"」？资产文件会保留。","删除标签",async()=>{await api("/tags/"+id,"DELETE");await done();});return;}
-      await api("/tags/"+id,"PATCH",{name});await done();$("#editor").close();notify("标签已更新");
-    }catch(err){$("#error").textContent=err.message;$("#error").hidden=false;}
+  const rows=info.tags.map((t,i)=>'<div class="tag-row" data-row="'+i+'">'+
+    tagChip(t.name)+'<span class="tag-usage">'+t.count+' 项资产</span>'+
+    '<button type="button" class="secondary" data-rename>改名</button>'+
+    '<button type="button" class="quiet danger" data-remove>删除</button></div>').join("");
+  show("管理标签",'<p class="form-target"><span translate="no">'+h(info.library_name)+'</span> · <span>新标签可在新建或编辑资产时添加。</span></p>'+
+    '<input id="tag-search" type="search" placeholder="搜索标签" aria-label="搜索标签">'+
+    '<div class="tag-rows">'+rows+'</div><p class="help" id="no-tags" hidden>没有匹配的结果</p>',"",null);
+  $("#editor").classList.add("tag-manager");
+  const search=$("#tag-search");
+  search.oninput=()=>{
+    const q=search.value.trim().toLowerCase();
+    let hits=0;
+    for(const row of document.querySelectorAll("#fields .tag-row")){
+      row.hidden=!info.tags[row.dataset.row].name.toLowerCase().includes(q);
+      if(!row.hidden)hits++;
+    }
+    $("#no-tags").hidden=!!hits;
+  };
+  search.oninput();
+  $("#fields").onclick=e=>{
+    const b=e.target.closest("[data-rename],[data-remove]");
+    if(!b)return;
+    const tag=info.tags[b.closest(".tag-row").dataset.row];
+    const path="/tags/"+tag.id;
+    $("#fields").onclick=null;
+    if(b.hasAttribute("data-remove")){
+      decision("删除标签","从所有资产移除标签「"+tag.name+"」？资产文件会保留。","删除标签",async()=>{
+        await api(path,"DELETE");await done();
+      });
+    }else{
+      show("重命名标签",tagChip(tag.name)+field("标签名称",input("tag",tag.name,"required maxlength=60")),"保存",async fd=>{
+        await api(path,"PATCH",{name:fd.get("tag").trim()});await done();notify("标签已更新");
+      });
+      $('#fields input[name="tag"]').select();
+    }
   };
 }
 $("#editor").addEventListener("close",()=>{$("#fields").onclick=null;submitAction=null;});

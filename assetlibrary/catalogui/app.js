@@ -1,3 +1,4 @@
+import {tagChip,tagStrip} from "./tags.js";
 import {$,api,escape as h,enc,fmt,date,notify,folderPath,folderTrail,folderOptions,copy,versionLabel,newRequestKey} from "./common.js";
 import {destinationForm,assetForm,groupForm,versionForm,decision,locationForm,manageTags,saveFilter,moveForm,trashForm,trashedGroupsForm} from "./forms.js";
 import {groupTree,groupColors,toggleBranch} from "./groups.js";
@@ -155,7 +156,7 @@ function sceneNavigation(selected, inScenes) {
     ? '<div class="scene-library-note"><span>'+h('“'+info.library_name+'”中没有可见场景。')+'</span>'+
       (info.desktop_settings?btn("查看其他库","desktop-settings","quiet"):"")+'</div>' : "";
   return '<section class="nav-section scene-section" aria-labelledby="scene-section-title"><div class="nav-heading"><h2 id="scene-section-title">场景组</h2>'+create+'</div>'+
-    scopeRow("scope-scenes",info.local_directories&&directorySummaries.length>1?"此目录的场景":"全部",info.counts.scene||0,groupLink(null),inScenes&&!selected)+
+    scopeRow("scope-scenes","全部",info.counts.scene||0,groupLink(null),inScenes&&!selected)+
     scopeRow("scope-scenes-unassigned","未分组",direct.unassigned||0,groupLink("unassigned"),inScenes&&selected==="unassigned")+
     '<ul class="group-tree scene-tree" aria-label="场景目录">'+(children.get(null)||[]).map(g=>branch(g,0)).join('')+'</ul>'+emptyScope+'</section>';
 }
@@ -186,8 +187,8 @@ function directoryHref(collection, source, folder, query, sort=route().params.ge
   return (collection==="scenes"?localScenes:localAssets)+(params.size?"?"+params:"");
 }
 
-function directoryBranches(directories, collection, source, folder, query) {
-  return ["assets","scenes"].map(kind=>{
+function directoryBranches(directories, collection, source, folder, query, kinds=["assets","scenes"]) {
+  return kinds.map(kind=>{
     const scenes=kind==="scenes";
     const trees=directories.filter(d=>d.key && (!scenes || d.scene_count)).map(dir=>{
       const prefix=kind+"-"+dir.key+"-";
@@ -201,8 +202,10 @@ function directoryBranches(directories, collection, source, folder, query) {
       const folders=all.filter(g=>!scenes||used.has(g.id)).map(g=>({...g,id:prefix+g.id,parent:g.parent?prefix+g.parent:null}));
       const selected=collection===kind && source===dir.key;
       const scope=directoryHref(kind,dir.key,null,query);
+      const loose=scenes && dir.items?.filter(item=>item.kind==="scene" && !item.folder_id).length;
       return '<section class="local-source'+(scenes?' scene-tree':'')+'"><a class="nav-item" href="'+h(scope)+'"'+active(selected&&!folder)+'><span translate="no">'+
         h(dir.name)+'</span><small>'+h((scenes?dir.scene_count:dir.asset_count)??"—")+'</small></a>'+
+        (loose?scopeRow("loose-"+h(dir.key),"未分组场景",loose,directoryHref(kind,dir.key,"unassigned",query),selected&&folder==="unassigned"):"")+
         groupTree({folders},selected&&folder?prefix+folder:null,id=>directoryHref(kind,dir.key,id.slice(prefix.length),query))+'</section>';
     }).join("");
     const create=sharedView()?"":scenes?btn("＋ 新建场景","local-create-scene","quiet rail-create"):btn("＋ 新建资产组","local-create-group","quiet rail-create");
@@ -212,20 +215,26 @@ function directoryBranches(directories, collection, source, folder, query) {
 
 const sortControl='<select id="sort" class="filter" aria-label="排序"><option value="new">最近更新</option><option value="name">按名称</option><option value="old">最早更新</option><option value="size-desc">文件大小：从大到小</option><option value="size-asc">文件大小：从小到大</option></select>';
 
+// A scene-only response can populate the rail, never the all-assets gallery.
+let localIndexKind;
+async function loadDirectoryIndex(kind,token){
+  if(Date.now()-localIndexTime<3000 && (localIndexKind==="assets" || localIndexKind===kind))return;
+  const {directories}=await api(directoryEndpoint(info)+"?items="+kind);
+  if(token!==generation)return;
+  directorySummaries=directories;
+  localIndexKind=kind;
+  localIndexTime=Date.now();
+}
 async function directoryList(collection,params,token){
-  const previous=directorySummaries;
-  if(Date.now()-localIndexTime>3000 || !previous.some(d=>Array.isArray(d.items))){
-    const {directories}=await api(directoryEndpoint(info)+"?items=assets");
-    if(token!==generation)return;
-    directorySummaries=directories;
-    localIndexTime=Date.now();
-  }
+  await loadDirectoryIndex(collection,token);
+  if(token!==generation)return;
   const directories=directorySummaries;
   const scenes=collection==="scenes", source=params.get("source"), folder=params.get("folder");
   const query=(params.get("q")||"").trim(), needle=query.toLocaleLowerCase();
   input.value=query;
   const sourceRecord=directories.find(d=>d.key===source);
-  const title=sourceRecord?.folders?.find(g=>g.id===folder)?.name || sourceRecord?.name || (scenes?"全部场景":"全部资产");
+  const loose=scenes && folder==="unassigned";
+  const title=loose?"未分组场景":sourceRecord?.folders?.find(g=>g.id===folder)?.name || sourceRecord?.name || (scenes?"全部场景":"全部资产");
   $("#nav").innerHTML=localNav(!source?collection:null)+directoryBranches(directories,collection,source,folder,query);
   $("#library-identity").hidden=true;
   const items=[], groups=[], byId=new Map();
@@ -238,7 +247,7 @@ async function directoryList(collection,params,token){
     for(const item of dir.items||[]){
       if(scenes && item.kind!=="scene")continue;
       const trail=folderTrail(catalog,item.folder_id);
-      if(folder&&!trail.some(g=>g.id===folder))continue;
+      if(loose?item.folder_id:folder&&!trail.some(g=>g.id===folder))continue;
       if(needle&&![dir.name,item.name,item.filename||"",...(item.filenames||[]),...(item.tags||[]),...trail.map(g=>g.name)].some(s=>s.toLocaleLowerCase().includes(needle)))continue;
       const id=dir.key+"/"+item.id;
       const entry={...item,id,assetId:item.id,source:dir.key,kind:item.kind||"other",
@@ -274,7 +283,7 @@ async function directoryList(collection,params,token){
   $("#sort").value=sort;
   if(mode==="tree"&&items.length){
     overview=mountOverview($(".asset-graph-shell"),{types:info.types,folders:groups,features:info.features},items,
-      folder&&source?source+"/"+folder:source,title,!needle&&!scenes,{
+      !loose&&folder&&source?source+"/"+folder:source,title,!needle&&!scenes,{
         active:()=>false,
         async loadWorks(){
           const rows=[];
@@ -312,8 +321,8 @@ function directoryItem(item,mode){
   const text='<span translate="no">'+h(item.name)+'</span>';
   const path='<span translate="no" title="'+h(item.path)+'">'+h(item.path)+'</span>';
   const body=mode==="grid"?'<div class="card-art">'+thumb+'<span class="format">'+h(kind)+'</span></div>'+
-    '<div class="card-info"><div class="card-name"><h2>'+text+'</h2><b class="card-version">'+version+'</b></div><p class="card-meta">'+path+'<span class="asset-bytes">'+fmt(item.bytes)+'</span></p></div>'
-    :'<div class="list-name"><div class="mini-art">'+thumb+'</div><strong>'+text+'</strong></div>'+path+'<span>'+h(kind)+'</span><span>'+version+'</span><span>'+fmt(item.bytes)+'</span>';
+    '<div class="card-info"><div class="card-name"><h2>'+text+'</h2><b class="card-version">'+version+'</b></div><p class="card-meta">'+path+'<span class="asset-bytes">'+fmt(item.bytes)+'</span></p>'+tagStrip(item.tags,3)+'</div>'
+    :'<div class="list-name"><div class="mini-art">'+thumb+'</div><div class="list-copy"><strong>'+text+'</strong>'+tagStrip(item.tags,2)+'</div></div>'+path+'<span>'+h(kind)+'</span><span>'+version+'</span><span>'+fmt(item.bytes)+'</span>';
   return '<a class="'+(mode==="grid"?"asset-card":"list-row")+'" href="'+h(item.href)+'" data-item="'+h(item.assetId)+'">'+body+'</a>';
 }
 
@@ -321,16 +330,23 @@ function createInDirectory(action){
   const params=route().params;
   const selected=params.get("source")||directorySummaries.find(d=>d.current)?.key;
   destinationForm(directorySummaries,selected,async key=>{
-    const {url}=await api("/desktop/directories/"+enc(key)+"/open","POST",{});
     const folder=key===params.get("source")?params.get("folder"):null;
+    if(action==="asset" && directorySummaries.some(d=>d.current && d.key===key)){
+      assetForm(info,folder,null,afterAsset);
+      return;
+    }
+    const {url}=await api("/desktop/directories/"+enc(key)+"/open","POST",{});
     if(action==="scene")location.assign(new URL(sceneEditorHref(folder),url));
     else{
       const address=new URL(url);
       address.searchParams.set("new",action);
+      if(action==="asset")address.searchParams.set("returnOnCancel","1");
       const scope=new URLSearchParams({scope:"directory"});
       if(action==="import")scope.set("kind","scene");
       if(folder)scope.set("folder",folder);
-      address.hash="/?"+scope;
+      // Other directories use their own loopback port. Keep the browsing route
+      // separate from the write target, including search, group and sort.
+      address.hash=action==="asset" ? location.hash||localAssets : "/?"+scope;
       location.assign(address);
     }
   });
@@ -347,12 +363,15 @@ function sidebar(p, query=p) {
   const href=id=>scopeHref(query,id);
   const scenes=sceneCollection(p);
   $("#library-identity").hidden=!info.library_name;
-  nav.innerHTML=(info.local_directories&&directorySummaries.length>1?localNav(null):"")+'<section class="nav-section asset-section" aria-labelledby="asset-section-title"><div class="nav-heading"><h2 id="asset-section-title">资产组</h2>'+
+  const multi=info.local_directories && directorySummaries.length>1;
+  const source=directorySummaries.find(d=>d.current)?.key;
+  const sceneRail=multi ? directoryBranches(directorySummaries,scenes?"scenes":"assets",source,group,"",["scenes"]) : sceneNavigation(group,scenes);
+  nav.innerHTML=(multi?localNav(null):"")+'<section class="nav-section asset-section" aria-labelledby="asset-section-title"><div class="nav-heading"><h2 id="asset-section-title">资产组</h2>'+
     (info.can_group?'<button type="button" class="quiet rail-create" data-act="group"><span aria-hidden="true">＋</span> 新建资产组</button>':'')+'</div>'+
     scopeRow("scope-all","全部",Object.values(info.counts).reduce((a,b)=>a+b,0),href(null),!trash&&!group&&!scenes,"")+
     (info.features?.includes("folder_scopes")?scopeRow("scope-unassigned","未分组",info.unassigned||0,href("unassigned"),!trash&&!scenes&&group==="unassigned","unassigned"):"")+
     (info.folders.length>1?'<input type="search" id="group-find" aria-label="查找资产组" placeholder="按组名或路径查找"><div id="group-hits" hidden></div>':'')+
-    groupTree(info,trash||scenes?null:group,href)+'</section>'+sceneNavigation(group,scenes)+(info.saved?.length?'<div class="nav-heading">常用筛选</div>'+info.saved.map(s=>'<div class="saved"><a class="nav-item" href="#/?'+h(s.query)+'">'+h(s.name)+'</a><button type="button" class="quiet" data-unpin="'+h(s.id)+'" aria-label="移除常用筛选 '+h(s.name)+'">×</button></div>').join(""):"")+'<div class="rule"></div>'+
+    groupTree(info,trash||scenes?null:group,href)+'</section>'+sceneRail+(info.saved?.length?'<div class="nav-heading">常用筛选</div>'+info.saved.map(s=>'<div class="saved"><a class="nav-item" href="#/?'+h(s.query)+'">'+h(s.name)+'</a><button type="button" class="quiet" data-unpin="'+h(s.id)+'" aria-label="移除常用筛选 '+h(s.name)+'">×</button></div>').join(""):"")+'<div class="rule"></div>'+
     '<a class="nav-item" href="#/?trash=1"'+active(trash)+'><span aria-hidden="true">↶</span><span>回收站</span><small>'+info.trash+'</small></a>';
   const finder=nav.querySelector("#group-find");
   if(finder){
@@ -392,11 +411,11 @@ function card(a,index) {
   const kind='<span class="format">'+h(info.types[a.kind])+'</span>';
   return resultItem(a,"asset-card",'<div class="card-art">'+art(a,index)+kind+'</div>'+
     '<div class="card-info"><div class="card-name"><h2>'+h(a.name)+'</h2><b class="card-version">'+(a.number?"V"+a.number:"空资产")+'</b></div>'+
-    '<p class="card-meta"><span '+(group?'translate="no" ':'')+'title="'+h(group)+'">'+h(group||"未分组")+'</span><span class="asset-bytes" title="当前版本可见文件大小">'+fmt(a.bytes)+'</span></p></div>');
+    '<p class="card-meta"><span '+(group?'translate="no" ':'')+'title="'+h(group)+'">'+h(group||"未分组")+'</span><span class="asset-bytes" title="当前版本可见文件大小">'+fmt(a.bytes)+'</span></p>'+tagStrip(a.tags,3)+'</div>');
 
 }
 function listRow(a,index) {
-  return resultItem(a,"list-row",'<div class="list-name"><div class="mini-art">'+art(a,index)+'</div><strong>'+h(a.name)+'</strong></div><span'+(a.folder?' translate="no"':'')+'>'+
+  return resultItem(a,"list-row",'<div class="list-name"><div class="mini-art">'+art(a,index)+'</div><div class="list-copy"><strong>'+h(a.name)+'</strong>'+tagStrip(a.tags,2)+'</div></div><span'+(a.folder?' translate="no"':'')+'>'+
     h(folderPath(info,a.folder)||"未分组")+'</span><span>'+h(info.types[a.kind])+'</span><span>'+(a.number?"V"+a.number:"空资产")+'</span><span class="asset-bytes">'+fmt(a.bytes)+'</span><b>'+(picking?"":"查看")+'</b>');
 }
 function endSelection() {
@@ -488,8 +507,9 @@ async function list(p,token) {
   const unassigned=scopeTools && folder==="unassigned";
   const group=info.folders.find(x=>x.id===folder);
   const missingGroup=!!folder&&!group&&!unassigned;
-  const title=trash?"回收站":unassigned?(scenes?"未分组场景":"未分组"):missingGroup?"找不到这个资产组":group?.name||(scenes?"三维场景":"全部资产");
-  document.querySelector("title").toggleAttribute("data-user-title",!!group);document.title=title+" · 览库";
+  const scoped=info.local_directories && directorySummaries.length>1 && !folder && !trash && !scenes;
+  const title=trash?"回收站":unassigned?(scenes?"未分组场景":"未分组"):missingGroup?"找不到这个资产组":group?.name||(scenes?"三维场景":scoped?info.library_name:"全部资产");
+  document.querySelector("title").toggleAttribute("data-user-title",!!group||!!scoped);document.title=title+" · 览库";
   const typeOptions=Object.entries(info.types).map(([k,n])=>'<option '+(p.get("kind")===k?"selected":"")+' value="'+k+'">'+h(n)+'</option>').join("");
   const tags=p.getAll("tag");
   const hasChildren=group && info.folders.some(f=>f.parent===group.id);
@@ -523,7 +543,7 @@ async function list(p,token) {
     return '<a'+scope+' href="'+h(href)+'">'+back+'<span'+(f.id?' translate="no"':'')+'>'+h(f.name)+'</span></a>';
   }).join('<span aria-hidden="true">›</span>')+'</nav>':"";
   const sceneActions=scenes&&info.can_manage?btn("导入场景","scene-import","secondary")+'<a class="primary" href="'+sceneEditorHref(group?.id)+'">新建场景</a>':"";
-  main.innerHTML='<header class="catalog-page-header">'+trail+'<div class="page-head"><div class="scope-heading"><h1'+(group?' translate="no"':'')+'>'+h(title)+'</h1></div><div class="actions">'+
+  main.innerHTML='<header class="catalog-page-header">'+trail+'<div class="page-head"><div class="scope-heading"><h1'+(group || scoped?' translate="no"':'')+'>'+h(title)+'</h1></div><div class="actions">'+
     (archives.length?btn("恢复资产组","restore-group","secondary"):"")+
     (group && !trash && !scenes && info.can_group?btn("新建子组","child-group","secondary small"):"")+
     (trash||missingGroup?"":(group && !scenes?btn("编辑资产组","edit-group","quiet"):"")+sceneActions+(scenes?"":btn("＋ 新建资产","new","primary")))+'</div></div></header>'+
@@ -534,7 +554,7 @@ async function list(p,token) {
     '<label class="facet"><span>文件扩展名</span><input class="filter" id="extension" maxlength="17" placeholder="如 PSD" value="'+h(p.get("extension")||"")+'"></label>'+
     '<label class="facet"><span>标签</span><select id="add-tag" class="filter" aria-label="按标签筛选"><option value="">'+(tags.length?"添加标签":"全部标签")+'</option>'+info.tags.filter(t=>!tags.includes(t.name)).map(t=>'<option>'+h(t.name)+'</option>').join("")+'</select></label></div>'+
     '<div class="facet-actions">'+btn("管理标签","tags","quiet")+(filtered?btn("清除筛选","clear","quiet")+(!trash?btn("保存筛选","save-filter","quiet"):""):"")+'</div>'+
-    (tags.length?'<div class="selected-tags"><span>已选标签</span>'+tags.map(t=>'<button type="button" class="tagchip" data-unfilter="'+h(t)+'">'+h(t)+' ×</button>').join("")+'</div>':"")+'</section></details>'+
+    (tags.length?'<div class="selected-tags"><span>已选标签</span>'+tags.map(t=>tagChip(t,"unfilter")).join("")+'</div>':"")+'</section></details>'+
     '<div class="toolbar result-bar"><div class="result-summary"><strong id="result-count" role="status">'+result.total+(scenes?' 个场景':' 项资产')+'</strong>'+
     (hasChildren?(scopeTools?'<label class="include-subgroups"><input id="include-children" type="checkbox" '+(direct?"":"checked")+'>'+(scenes?'显示下级目录的场景':'包含子组')+'</label>':'<span>含子组</span>'):"")+'</div><div class="controls">'+
     (!trash && result.items.length>0?'<button class="secondary small pick-toggle" type="button" data-act="pick" aria-pressed="'+picking+'">'+(picking?"取消选择":scenes?"选择场景":"选择资产")+'</button>':"")+
@@ -646,10 +666,8 @@ async function detail(r,token) {
   let context=info;
   if(sharedView()&&a.id.includes("~")){
     const source=a.id.split("~")[0];
-    if(!directorySummaries.some(d=>d.items)){
-      directorySummaries=(await api(directoryEndpoint(info)+"?items=assets")).directories;
-      if(token!==generation)return;
-    }
+    await loadDirectoryIndex("assets",token);
+    if(token!==generation)return;
     context=directorySummaries.find(d=>d.key===source)||{folders:[]};
     $("#nav").innerHTML=localNav(null)+directoryBranches(directorySummaries,a.kind==="scene"?"scenes":"assets",source,a.folder,"");
     if(!history.state?.assetList)lastList=a.kind==="scene"?localScenes:localAssets;
@@ -662,7 +680,7 @@ async function detail(r,token) {
     (a.kind==="scene" && v && info.can_download?btn("下载完整场景","scene-package","secondary"):"")+(disabled?btn("从回收站恢复","untrash","primary"):btn("编辑","edit")+(a.kind==="scene" && v ? (info.can_manage?'<a class="primary" href="/library-ui/scene.html?asset='+enc(a.id)+'&version='+enc(v.id)+'">编排场景</a>':""):btn("上传新版本","version","primary"))+btn("删除","delete","secondary danger"))+
     '</div></div><div class="detail-title"><h1>'+h(a.name)+'</h1></div>'+
     '<div class="detail-facts"><span class="group-tag"'+(a.folder?' translate="no"':'')+'>'+icon+h(folderPath(context,a.folder)||"未分组")+'</span>'+
-    '<span><span>'+h(info.types[a.kind])+'</span>'+a.tags.map(tag=>' · <span translate="no">'+h(tag)+'</span>').join('')+'</span></div>'+
+    '<span>'+h(info.types[a.kind])+'</span></div>'+tagStrip(a.tags)+
     (a.description?'<p class="detail-blurb">'+h(a.description)+'</p>':"")+
     '<div class="detail-preview-tools"></div>'+
     '<div class="detail-grid"><section class="preview-panel"><div class="stage">'+viewer(a,v,f)+'</div>'+
@@ -791,8 +809,10 @@ async function render(refresh=false) {
         return;
       }
       const endpoint=directoryEndpoint(data);
-      directorySummaries=endpoint?(await api(endpoint)).directories:[];
+      const summaries=endpoint?(await api(endpoint)).directories:[];
       if(token!==generation)return;
+      directorySummaries=summaries;
+      localIndexTime=0;
       info=data;
       const version=$("#product-version");
       version.textContent=versionLabel(data);
@@ -857,7 +877,13 @@ async function render(refresh=false) {
     const r=route();
     if(localCollection()){
       await directoryList(localCollection(),r.params,token);
-    }else if(r.id){
+      return;
+    }
+    if(info.local_directories && directorySummaries.length>1){
+      await loadDirectoryIndex("scenes",token);
+      if(token!==generation)return;
+    }
+    if(r.id){
       lastList=history.state?.assetList||lastList;
       if(!history.state?.assetList&&!sharedView())history.replaceState({assetList:lastList},"");
       await detail(r,token);
@@ -884,10 +910,12 @@ async function render(refresh=false) {
   }
 }
 async function afterAsset(a) {
+  localIndexTime=0;
   info=await api("/info");
   await openAsset(assetLink(a.id));
 }
 async function afterFolder(f) {
+  localIndexTime=0;
   info=await api("/info");
   clearTimeout(debounce);debounce=null;
   const dest=listHash(new URLSearchParams({folder:f.id}));
@@ -1217,9 +1245,24 @@ render().then(()=>{
   const url=new URL(location.href);
   const action=url.searchParams.get("new");
   if(!["asset","group","import"].includes(action))return;
+  const returnOnCancel=url.searchParams.get("returnOnCancel")==="1";
+  url.searchParams.delete("returnOnCancel");
   url.searchParams.delete("new");
   history.replaceState(null,"",url);
   if(action==="import"&&info?.can_manage)main.querySelector('[data-act="scene-import"]')?.click();
   else if(action==="group"&&info?.can_group)groupForm(info,route().params.get("folder"),afterFolder);
-  else if(action==="asset"&&info && (info.can_manage || info.can_create))newAsset();
+  else if(action==="asset"&&info && (info.can_manage || info.can_create)){
+    const params=route().params;
+    const same=!params.has("source") || directorySummaries.some(d=>d.current && d.key===params.get("source"));
+    let created=false;
+    assetForm(info,same?params.get("folder"):null,null,a=>{
+      created=true;
+      return afterAsset(a);
+    });
+    if(returnOnCancel && info.local_directories && localCollection()){
+      $("#editor").addEventListener("close",()=>{
+        if(!created && location.href===url.href)history.back();
+      },{once:true});
+    }
+  }
 });

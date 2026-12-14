@@ -1,3 +1,4 @@
+import {tagStrip} from "./tags.js";
 import {api, enc, escape as h, fmt} from "./common.js";
 import {groupColors} from "./groups.js";
 
@@ -34,7 +35,7 @@ function graphData(info, items, scope, label, showEmptyGroups) {
   for (const item of items) {
     const parent = folders.get(item.folder) || unassigned;
     parent.children.push({
-      key:"asset-"+item.id,type:"asset",id:item.id,href:item.href,name:item.name,color:parent.color,children:[],
+      key:"asset-"+item.id,type:"asset",id:item.id,href:item.href,name:item.name,tags:item.tags,color:parent.color,children:[],
       note:info.types[item.kind]+(item.number?" · V"+item.number:" · 待上传")+" · "+fmt(item.bytes)
     });
   }
@@ -80,6 +81,7 @@ function workTree(rows, items, info) {
     snap.seq=row.seq;
     const version=branch(snap,snap.key+"-"+row.version_id,asset.name,color,(origin?origin+"/":"")+"#/a/"+enc(asset.assetId||asset.id)+"?v="+enc(row.version_id));
     version.assetId=asset.id;
+    version.tags=asset.tags;
     version.note="资产 V"+row.num;
     const fileUrl=origin+(row.external_part?"/api/v2/content/"+enc(row.version_id)+"/"+row.external_part.split("/").map(enc).join("/"):"/api/v1/versions/"+enc(row.version_id)+"/files/"+row.ordinal);
     version.children.push({type:"file",key:version.key+"-"+row.mount,name:row.mount.split("/").at(-1),title:row.mount,
@@ -95,7 +97,7 @@ function workTree(rows, items, info) {
   if(referenced.size<assets.size){
     const remaining=items.filter(item=>!referenced.has(item.id));
     root.children.push({type:"group",key:"without-work",name:"暂无作品引用",note:remaining.length+" 项资产",
-      color:defaultColor,children:remaining.map(item=>({type:"file",key:"unlinked-"+item.id,assetId:item.id,name:item.name,
+      color:defaultColor,children:remaining.map(item=>({type:"file",key:"unlinked-"+item.id,assetId:item.id,name:item.name,tags:item.tags,
         note:info.types[item.kind],color:palette.get(item.folder)||defaultColor,href:item.href||"#/a/"+enc(item.id),children:[]}))});
   }
   return root;
@@ -167,7 +169,7 @@ function positionRows(graph, elements) {
 function nodeMarkup(node, collapsed, selected, versionId, loading, selectable) {
   const style='style="left:'+node.x+'px;width:'+node.w+'px;--branch:'+h(node.color)+'"';
   const userTitle=node.id || node.href || node.key.startsWith('group-') || node.type==='file';
-  const label='<span class="graph-node-text"><strong'+(userTitle?' translate="no"':'')+'>'+h(node.name)+'</strong><small>'+h(node.note)+'</small></span>';
+  const label='<span class="graph-node-text"><strong'+(userTitle?' translate="no"':'')+'>'+h(node.name)+'</strong><small>'+h(node.note)+'</small>'+tagStrip(node.tags,1)+'</span>';
   const classes='graph-node graph-node-'+node.type;
   const assetNode=node.type==="asset";
   const expandable=assetNode || node.canExpand || (node.type==="group" && node.children.length>0);
