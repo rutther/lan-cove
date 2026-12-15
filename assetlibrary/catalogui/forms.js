@@ -2,7 +2,7 @@ import {tagChip} from "./tags.js";
 import {bindGroup,chooseGroup} from "./chooser.js";
 export {destinationForm} from "./chooser.js";
 import {groupColors} from "./groups.js";
-import {$,api,escape as h,folderPath,notify,newRequestKey} from "./common.js";
+import {$,api,escape as h,folderOptions,folderPath,notify,newRequestKey,atDirectory,copy} from "./common.js";
 let submitAction;
 const field = (label,control) => '<label class="field"><span>'+h(label)+'</span>'+control+'</label>';
 const input = (name,value="",more="") => '<input name="'+name+'" value="'+h(value)+'" '+more+'>';
@@ -199,15 +199,19 @@ export function saveFilter(params,done) {
   });
 }
 export function locationForm(info) {
-  show("资料库位置",'<div class="pathline"><span>资料库目录</span><code>'+h(info.root||"由服务器管理")+
-    '</code></div><p class="help">资料库 V'+h(info.version)+'</p><p class="form-target"><a class="download" href="/library-ui/access.html">管理访问密钥</a></p><p class="form-target"><a class="download" href="/api/backup">备份整个资料库（ZIP）</a></p>',
-    "",null);
+  show("目录信息",'<div class="directory-info"><strong translate="no">'+h(info.library_name)+'</strong>'+
+    '<code translate="no">'+h(info.root||"由服务器管理")+'</code>'+
+    (info.root?'<button type="button" class="secondary" id="copy-root">复制路径</button>':"")+
+    '<p>览库 '+h(info.version)+' '+h(info.revision)+' '+h(info.build_commit?.slice(0,12))+'</p><a class="secondary" href="/library-ui/access.html">管理访问密钥</a>'+
+    '<p>仅备份上述目录的索引和托管文件，不含外部引用的原件及其他目录。</p>'+
+    '<a class="primary" href="/api/backup">备份此目录（ZIP）</a></div>',"",null);
+  if($("#copy-root"))$("#copy-root").onclick=()=>copy(info.root);
 }
-export function manageTags(info,done) {
+export function manageTags(info,done,target=null) {
   const rows=info.tags.map((t,i)=>'<div class="tag-row" data-row="'+i+'">'+
     tagChip(t.name)+'<span class="tag-usage">'+t.count+' 项资产</span>'+
     '<button type="button" class="secondary" data-rename>改名</button>'+
-    '<button type="button" class="quiet danger" data-remove>删除</button></div>').join("");
+    '<button type="button" class="secondary danger" data-remove>删除</button></div>').join("");
   show("管理标签",'<p class="form-target"><span translate="no">'+h(info.library_name)+'</span> · <span>新标签可在新建或编辑资产时添加。</span></p>'+
     '<input id="tag-search" type="search" placeholder="搜索标签" aria-label="搜索标签">'+
     '<div class="tag-rows">'+rows+'</div><p class="help" id="no-tags" hidden>没有匹配的结果</p>',"",null);
@@ -227,18 +231,82 @@ export function manageTags(info,done) {
     const b=e.target.closest("[data-rename],[data-remove]");
     if(!b)return;
     const tag=info.tags[b.closest(".tag-row").dataset.row];
-    const path="/tags/"+tag.id;
-    $("#fields").onclick=null;
+    const path=atDirectory("/tags/"+tag.id,target||{});
     if(b.hasAttribute("data-remove")){
-      decision("删除标签","从所有资产移除标签「"+tag.name+"」？资产文件会保留。","删除标签",async()=>{
+      $("#fields").onclick=null;
+      decision("删除标签",info.library_name+" · "+tag.count+" 项资产 · "+tag.name+"。仅移除标签，保留文件。","删除标签",async()=>{
         await api(path,"DELETE");await done();
       });
-    }else{
-      show("重命名标签",tagChip(tag.name)+field("标签名称",input("tag",tag.name,"required maxlength=60")),"保存",async fd=>{
-        await api(path,"PATCH",{name:fd.get("tag").trim()});await done();notify("标签已更新");
-      });
-      $('#fields input[name="tag"]').select();
+      return;
     }
+    const row=b.closest(".tag-row"),original=row.innerHTML;
+    row.innerHTML=input("tag",tag.name,'required maxlength="60" aria-label="标签名称"')+
+      '<button type="button" class="primary" data-save>保存</button><button type="button" class="secondary" data-cancel>取消</button>';
+    const edit=row.querySelector("input"),save=row.querySelector("[data-save]");
+    const cancel=()=>{row.innerHTML=original;row.querySelector("[data-rename]").focus();$("#error").hidden=true;};
+    row.querySelector("[data-cancel]").onclick=cancel;
+    edit.onkeydown=ev=>{
+      if(ev.isComposing)return;
+      if(ev.key==="Escape"){ev.preventDefault();cancel();}
+      if(ev.key==="Enter"){ev.preventDefault();save.click();}
+    };
+    save.onclick=async()=>{
+      save.disabled=true;
+      try{
+        const name=edit.value.trim();
+        await api(path,"PATCH",{name});
+        await done(tag.name,name);
+        tag.name=name;
+        row.innerHTML=original;
+        row.querySelector(".tagchip").outerHTML=tagChip(name);
+        row.querySelector("[data-rename]").focus();
+        $("#error").hidden=true;
+      }catch(error){$("#error").textContent=error.message;$("#error").hidden=false;save.disabled=false;}
+    };
+    edit.select();
   };
 }
 $("#editor").addEventListener("close",()=>{$("#fields").onclick=null;submitAction=null;});
+
+export async function directoryBatch(action,items,directories,done){
+  const moving=action==="move",plans=new Map();
+  for(const item of items){
+    const dir=directories.find(d=>d.key===item.source&&d.binding===item.binding);
+    if(!dir)throw new Error("目录已更换，请刷新。");
+    if(!plans.has(dir.key))plans.set(dir.key,{dir,item,rows:[],key:newRequestKey()});
+    plans.get(dir.key).rows.push(item);
+  }
+  const groups=[...plans.values()];
+  const contents=await Promise.all(groups.map(async(plan,i)=>{
+    const {dir,item,rows}=plan;
+    plan.data={items:rows.map(r=>({id:r.assetId,rev:r.rev,version:r.version}))};
+    let control="";
+    if(moving){
+      control='<select required name="dest'+i+'"><option value="" selected disabled>选择目标组</option>'+
+        folderOptions(dir,null).replace('value=""','value="-"')+'</select>';
+    }else{
+      const impact=await api(atDirectory("/trash/preview",item),"POST",plan.data);
+      plan.data.token=impact.token;
+      control='<p>关联场景 '+impact.items.length+' · 无法核对 '+impact.unreadable+'</p>';
+    }
+    return '<section class="batch-target"><strong translate="no">'+h(dir.name)+'</strong><code>'+h(dir.root)+'</code>'+
+      '<p translate="no">'+rows.length+' · '+h(rows.map(r=>r.name).join("、"))+'</p>'+control+'</section>';
+  }));
+  show(moving?"移动到资产组":"移入回收站",contents.join(""),moving?"确认移动":"移入回收站",async fd=>{
+    const failed=[],success=[];
+    for(const [i,plan] of groups.entries()){
+      if(plan.completed)continue;
+      const {dir,item,rows,data,key}=plan;
+      if(moving)data.folder=fd.get("dest"+i)==="-"?null:fd.get("dest"+i);
+      try{
+        await api(atDirectory(moving?"/assets/move":"/trash",item),"POST",data,key);
+        plan.completed=true;
+        success.push(...rows.map(row=>row.id));
+        $("#fields").querySelectorAll(".batch-target")[i].hidden=true;
+      }catch(error){failed.push(dir.name+" · "+error.message);}
+    }
+    await done(success);
+    if(failed.length)throw new Error("以下目录未完成，请重试。 "+failed.join(" / "));
+    notify(moving?"已移动到资产组":"已移入回收站");
+  });
+}

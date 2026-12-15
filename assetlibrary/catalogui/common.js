@@ -1,6 +1,6 @@
 export const $ = s => document.querySelector(s);
 export function versionLabel(info){
-  return "v"+info.version+(info.development_checkout?" · 开发版":"");
+  return "v"+info.version+(info.revision?" "+info.revision:"")+(info.development_checkout?" · 开发版":"");
 }
 export const escape = v => String(v ?? "").replace(/[&<>"']/g, x => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[x]);
 export const enc = encodeURIComponent;
@@ -65,4 +65,10 @@ export async function copy(value) {
 export function newRequestKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function atDirectory(path,item){
+  if(!item.source || item.assetId?.includes("~"))return path;
+  if(!item.binding)throw new Error("此目录需要先验证身份。");
+  return path+(path.includes("?")?"&":"?")+new URLSearchParams({directory:item.source,binding:item.binding});
 }

@@ -19,3 +19,25 @@ export function tagStrip(tags,limit=Infinity){
     ? '<span class="tag-extra compact" title="'+h(tags.slice(1).join(" · "))+'">+'+(tags.length-1)+'</span>':"";
   return '<span class="asset-tags" translate="no">'+tags.slice(0,limit).map(name=>tagChip(name)).join("")+more+compact+'</span>';
 }
+
+export function tagPicker(names,selected){
+  return '<div class="facet tag-picker"><label for="tag-query">标签</label>'+
+    '<input type="search" id="tag-query" placeholder="搜索标签" autocomplete="off">'+
+    '<div class="tag-options">'+[...new Set([...selected,...names])].map(t=>
+      '<label><input type="checkbox" value="'+h(t)+'" '+(selected.includes(t)?"checked":"")+'>'+tagChip(t)+'</label>').join("")+
+    '<span class="help" '+(names.length||selected.length?"hidden":"")+'>没有匹配的结果</span></div>'+
+    '<button type="button" class="secondary small" data-act="clear-tags">清空标签</button></div>';
+}
+document.addEventListener("input",e=>{
+  if(e.target.id!=="tag-query" || e.isComposing)return;
+  const q=e.target.value.toLocaleLowerCase().trim(), options=e.target.nextElementSibling;
+  let shown=0;
+  for(const row of options.querySelectorAll("label")){
+    row.hidden=!row.firstChild.value.toLocaleLowerCase().includes(q);
+    if(!row.hidden)shown++;
+  }
+  options.lastElementChild.hidden=!!shown;
+});
+document.addEventListener("compositionend",e=>{
+  if(e.target.id==="tag-query")e.target.dispatchEvent(new Event("input",{bubbles:true}));
+});

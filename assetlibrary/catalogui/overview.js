@@ -106,15 +106,7 @@ function workTree(rows, items, info) {
 function arrange(root, collapsed, selected, asset, versionId) {
   const points=[];
   const edges=[];
-  let folderRank=0;
   let width=0;
-
-  function countRanks(node, rank) {
-    if (node.type==="asset") return;
-    folderRank=Math.max(folderRank,rank);
-    if (!collapsed.has(node.key)) for (const child of node.children) countRanks(child,rank+1);
-  }
-  countRanks(root,0);
 
   function place(node, rank, parent) {
     const x=padding+rank*rankWidth;
@@ -136,7 +128,7 @@ function arrange(root, collapsed, selected, asset, versionId) {
         })):[]
       }));
     }
-    point.branches=children.map(child=>place(child,child.type==="asset"?folderRank+1:rank+1,point));
+    point.branches=children.map(child=>place(child,rank+1,point));
     return point;
   }
   place(root,0,null);
@@ -166,10 +158,17 @@ function positionRows(graph, elements) {
   graph.height=2*padding+graph.points[0].span;
 }
 
+function graphTags(tags){
+  if(!tags?.length)return "";
+  const ordered=[...tags.filter(t=>t.length<=10),...tags.filter(t=>t.length>10)];
+  return '<span class="graph-tags" title="'+h(tags.join(" · "))+'">'+tagStrip(ordered,2)+
+    '<span class="graph-all-tags">'+tagStrip(tags)+'</span></span>';
+}
+
 function nodeMarkup(node, collapsed, selected, versionId, loading, selectable) {
   const style='style="left:'+node.x+'px;width:'+node.w+'px;--branch:'+h(node.color)+'"';
   const userTitle=node.id || node.href || node.key.startsWith('group-') || node.type==='file';
-  const label='<span class="graph-node-text"><strong'+(userTitle?' translate="no"':'')+'>'+h(node.name)+'</strong><small>'+h(node.note)+'</small>'+tagStrip(node.tags,1)+'</span>';
+  const label='<span class="graph-node-text"><strong'+(userTitle?' translate="no"':'')+'>'+h(node.name)+'</strong><small>'+h(node.note)+'</small>'+graphTags(node.tags)+'</span>';
   const classes='graph-node graph-node-'+node.type;
   const assetNode=node.type==="asset";
   const expandable=assetNode || node.canExpand || (node.type==="group" && node.children.length>0);
@@ -477,3 +476,23 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
   };
 }
 
+
+// Keep the measured graph boxes unchanged when revealing all labels.
+let tagPopup;
+function hideLabels(){tagPopup?.remove();tagPopup=null;}
+function showLabels(e){
+  hideLabels();
+  const node=e.target.closest?.(".graph-node");
+  const labels=node?.querySelector(".graph-all-tags");
+  if(!labels)return;
+  const box=node.getBoundingClientRect();
+  tagPopup=document.createElement("div");
+  tagPopup.className="graph-tag-popup";
+  tagPopup.append(labels.firstElementChild.cloneNode(true));
+  document.body.append(tagPopup);
+  tagPopup.style.left=Math.max(6,Math.min(box.left,innerWidth-tagPopup.offsetWidth-8))+"px";
+  tagPopup.style.top=(box.bottom+tagPopup.offsetHeight+6<innerHeight?box.bottom+4:Math.max(4,box.top-tagPopup.offsetHeight-4))+"px";
+}
+for(const event of ["pointerover","focusin"])document.addEventListener(event,showLabels);
+for(const event of ["pointerout","focusout","wheel","click"])document.addEventListener(event,hideLabels);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")hideLabels();});

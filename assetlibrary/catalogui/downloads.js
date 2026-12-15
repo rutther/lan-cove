@@ -1,4 +1,4 @@
-import {api, enc} from "./common.js";
+import {api, enc, atDirectory} from "./common.js";
 import {downloadZip} from "./vendor/client-zip-2.5.1.js";
 
 function archiveFolder(item, version, used) {
@@ -15,20 +15,25 @@ export async function downloadSelection(items, progress) {
   if(items.length===1 && items[0].kind==="scene" && items[0].version){
     const path="/versions/"+enc(items[0].version)+"/scene-package";
     progress("正在核对场景模型");
-    await api(path+"?check=1");
-    location.assign("/api/v1"+path);
+    await api(atDirectory(path+"?check=1",items[0]));
+    location.assign("/api/v1"+atDirectory(path,items[0]));
     return 0;
   }
   const folders=new Set();
   const inventory={format:"lancove.selection/1",scenes:[],assets:[]};
-  const info=await api("/info");
-  const groups=new Map(info.folders.map(group=>[group.id,group]));
+  const indexes=new Map();
   let empty=0;
   async function* files(){
     for(const [index,item] of items.entries()){
       progress("正在打包 "+(index+1)+" / "+items.length);
       if(!item.version){empty++;continue;}
-      const asset=await api("/assets/"+enc(item.id));
+      const source=item.source||"";
+      if(!indexes.has(source)){
+        const info=await api(atDirectory("/info",item));
+        indexes.set(source,new Map(info.folders.map(group=>[group.id,group])));
+      }
+      const groups=indexes.get(source);
+      const asset=await api(atDirectory("/assets/"+enc(item.assetId||item.id),item));
       const version=asset.versions.find(v=>v.id===item.version);
       if(!version)throw new Error("无法读取所选版本："+item.name);
       const originals=version.transfer_files??version.files;
@@ -36,11 +41,11 @@ export async function downloadSelection(items, progress) {
       const dir=archiveFolder(item,version,folders);
       if(asset.kind==="scene"){
         const url="/api/v1/versions/"+enc(version.id)+"/scene-package";
-        await api("/versions/"+enc(version.id)+"/scene-package?check=1");
-        const response=await fetch(url);
+        await api(atDirectory("/versions/"+enc(version.id)+"/scene-package?check=1",item));
+        const response=await fetch(atDirectory(url,item));
         if(!response.ok)throw new Error("无法下载完整场景："+item.name);
         const path=dir+"/完整场景.zip";
-        inventory.scenes.push({path,name:asset.name});
+        inventory.scenes.push({path,name:asset.name,source,version:version.id});
         yield {name:path,input:response,lastModified:new Date(version.created)};
         continue;
       }
@@ -52,7 +57,7 @@ export async function downloadSelection(items, progress) {
         inherited ||= Boolean(group.color);
         return color;
       });
-      inventory.assets.push({asset:asset.id,version:version.id,kind:asset.kind,name:asset.name,dir,
+      inventory.assets.push({source,asset:asset.id,version:version.id,kind:asset.kind,name:asset.name,dir,
         originKey:version.transfer_origin,
         groupPath:branch.length?branch.map(group=>group.name):null,colors,
         files:originals.map(f=>({name:f.name,hash:f.digest,size:f.size}))});
@@ -61,7 +66,7 @@ export async function downloadSelection(items, progress) {
         if(parts.some(part=>!part || part==="." || part===".." || /[\\:\u0000-\u001f]/.test(part))){
           throw new Error("文件路径无法打包："+file.name);
         }
-        const res=await fetch("/api/v1/versions/"+enc(version.id)+"/files/"+file.ordinal+(version.transfer_files?"?original=1":""));
+        const res=await fetch(atDirectory("/api/v1/versions/"+enc(version.id)+"/files/"+file.ordinal+(version.transfer_files?"?original=1":""),item));
         if(!res.ok){
           const issue=await res.json().catch(()=>({}));
           throw new Error(item.name+" / "+file.name+" · "+(issue.error||"HTTP "+res.status));
