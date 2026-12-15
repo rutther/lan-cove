@@ -67,7 +67,9 @@ SectionEnd
         self.assertIn('$SYSDIR\\msiexec.exe', source)
         source = source.replace('$SYSDIR\\msiexec.exe', '$INSTDIR\\AssetTeam.exe')
         (self.folder / "fixture.msi").write_bytes(b"not an installer")
-        self.compile("test.nsi", source, "/DVERSION=1.8.5", "/DSETUP=bridge.exe", "/DMSI=fixture.msi")
+        from assetlibrary import BUILD, REVISION, __version__
+        self.compile("test.nsi", source, f"/DVERSION={__version__}", f"/DBUILD={BUILD}",
+                     f"/DREVISION={REVISION}", "/DSETUP=bridge.exe", "/DMSI=fixture.msi")
 
     def compile(self, filename, source, *defines):
         (self.folder / filename).write_text(source, encoding="utf8")
