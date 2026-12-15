@@ -1,10 +1,10 @@
 *{box-sizing:border-box}
 :root{--tint:color-mix(in srgb,var(--action) 10%,var(--paper));--shadow:0 2px 8px #15253612}
 body{margin:0;color:var(--ink);background:var(--canvas);font-size:14px;line-height:1.5}
-header,.row,.tools,.viewport-bar,.view-options,.setting,.structure-actions,.part-row{display:flex;align-items:center}
+header,.row,.tools,.viewport-bar,.view-options,.setting,.structure-actions{display:flex;align-items:center}
 header{height:54px;padding:0 16px;gap:9px;border-bottom:1px solid var(--line);background:var(--paper)}
 h1,h2,p{margin:0}h1{font-size:18px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:normal}h2{font-size:15px;line-height:1.4}
-header a,#source a{color:var(--action-text,var(--action));text-decoration:none}header a,#save,#version{flex:none}#save{margin-left:auto}
+header a,#source a{color:var(--action-text,var(--action));text-decoration:none}header a,#save,#version{flex:none}
 button,input,select{font:inherit;color:inherit}button,input,select{border:1px solid var(--line);background:var(--paper);border-radius:5px;padding:5px 8px}
 button{cursor:pointer}button:enabled:hover{background:var(--hover)}button:disabled{opacity:.55;cursor:default}button[aria-pressed=true],#settings[aria-expanded=true]{color:var(--action-text,var(--action));background:var(--tint)}
 button.primary{background:var(--action);color:var(--on-action);border-color:transparent}button.primary:enabled:hover{background:var(--dark)}
@@ -15,7 +15,7 @@ main{height:calc(100dvh - 54px);display:flex;position:relative}.viewport{positio
 .viewport-bar{position:absolute;top:12px;left:12px;right:12px;align-items:flex-start;gap:8px;pointer-events:none;flex-wrap:wrap}.viewport-bar>*{pointer-events:auto}
 .tools,.surface,#sheet,dialog{background:var(--paper);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow)}
 .tools{padding:3px;gap:1px;flex-wrap:wrap;max-width:100%}.tools button,.surface{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;white-space:nowrap;font-size:13px}
-.tools button{border:none;background:transparent}.tools button[aria-pressed=true]{background:var(--tint)}.surface{height:40px;padding:0 10px}#panel{margin-inline-start:auto}
+.tools button{border:none;background:transparent}.tools button[aria-pressed=true]{background:var(--tint)}.surface{height:40px;padding:0 10px}
 .divider{border-inline-start:1px solid var(--line);height:16px;margin:0 4px}
 .view-options{position:absolute;bottom:14px;left:14px;gap:6px}.anchor{position:relative}
 #sheet{position:absolute;bottom:calc(100% + 8px);left:0;width:264px;max-height:calc(100dvh - 165px);overflow:auto;padding:15px;box-shadow:0 6px 24px #182b4528}
@@ -35,11 +35,8 @@ main{height:calc(100dvh - 54px);display:flex;position:relative}.viewport{positio
 .caption{position:absolute;bottom:18px;right:12px;pointer-events:none;color:var(--muted);font-size:12px;background:var(--paper);border-radius:4px;padding:3px 6px}
 aside{width:300px;overflow:auto;background:var(--paper);border-inline-start:1px solid var(--line)}aside section,#attachments{padding:15px 14px;border-bottom:1px solid var(--line)}
 .row{gap:8px;justify-content:space-between}.structure-actions{margin:11px 0;gap:4px}.structure-actions button,.edits button,#version{font-size:12px}
-#show-all{margin-left:auto}#parts{display:grid;gap:2px}
-#parts details> :not(summary){margin-inline-start:10px;padding-inline-start:8px;border-inline-start:1px solid var(--line)}
-summary{cursor:pointer;font-weight:600}#parts summary{padding-block:5px;font-size:13px;overflow-wrap:anywhere}#parts summary input{vertical-align:middle;margin-inline:3px 6px}
-input[type=checkbox]{accent-color:var(--action);cursor:pointer}.part-row{gap:6px;border-radius:4px;padding:1px 3px}.part-row:has([aria-pressed=true]){background:var(--tint)}
-#parts input[type=checkbox]{width:14px;height:14px;flex:none}.part-row input{margin:0}.part-row button{border:0;text-align:start;min-width:0;flex:1;overflow-wrap:anywhere;background:none;padding:4px 2px;font-size:13px}
+summary{cursor:pointer;font-weight:600}
+input[type=checkbox]{accent-color:var(--action);cursor:pointer}
 #new-title label,#props>label,.group-label{display:block;font-size:12px;color:var(--muted);margin:9px 0 4px}
 aside input:not([type=checkbox]){width:100%;min-width:0}#props .part-lock{display:flex;align-items:center;font-size:12px;color:var(--muted)}#source{margin:7px 0}.edits{justify-content:start}
 .vector{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.vector label{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--muted)}.vector input{padding:5px 4px;font-size:13px}
@@ -83,22 +80,6 @@ dialog{width:min(450px,92vw);color:var(--ink);padding:18px;max-height:85dvh}dial
 .dev-stamp{white-space:nowrap;color:var(--action-text,var(--action));font-size:11px;font-weight:600}
 aside{width:clamp(310px,25vw,360px);flex:none}
 .structure-actions{flex-wrap:wrap}
-#parts{max-height:clamp(190px,36dvh,430px);overflow:auto;overscroll-behavior:contain;grid-template-columns:minmax(0,1fr)}
-#parts .duplicates>summary{display:flex;align-items:center;gap:3px;list-style:none;border-radius:5px;padding:6px 4px;line-height:1.5;font-weight:500}
-#parts .duplicates>summary span{flex:1;min-width:0}
-#parts .duplicates>summary:hover{background:var(--hover)}
-#parts .duplicates>summary small{white-space:nowrap;margin-inline:3px}
-#parts .part-row:has(:disabled),#parts .assembly>summary:has(:disabled){opacity:.55}
-#parts .assembly>summary{display:flex;align-items:center;gap:3px;padding:3px 4px;list-style:none;border-radius:5px}
-#parts :is(.assembly,.duplicates)>summary::before{content:"";width:6px;height:6px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin:0 5px 0 2px;flex:none}
-#parts :is(.assembly,.duplicates)[open]>summary::before{transform:rotate(45deg)}
-#parts .assembly>summary:has([aria-pressed=true]){background:var(--tint)}
-#parts .assembly>summary button{min-width:0;flex:1;text-align:start;border:0;background:transparent;padding:4px 0;font-size:13px;font-weight:650;overflow-wrap:anywhere}
-#parts .assembly>summary small{padding-inline:3px;font-weight:400}
-#parts .assembly> :not(summary){border-radius:0;margin-inline-start:8px;padding-inline-start:6px}
-#parts .part-row:has([aria-pressed=true]){border-inline-start-color:transparent}
-#parts .part-row:has(input:not(:checked)) button{color:var(--muted)}
-#parts .part-row button:hover,#parts .assembly>summary:hover{background:var(--hover)}
 #assembly-tools button,#ungroup,#scope-bar button{font-size:12px;white-space:nowrap}
 #enter-group{color:var(--action-text,var(--action));background:var(--tint);border-color:transparent;font-weight:600}
 #assembly-note{display:block;margin-top:6px}
@@ -121,4 +102,4 @@ aside{width:clamp(310px,25vw,360px);flex:none}
 #props.assembly-props #ungroup{margin-top:6px}
 @media(max-width:980px){#scope-bar{top:102px}}
 @media(max-width:720px){aside{width:min(316px,86vw)}#compute-location{display:none}#scope-bar{top:auto;bottom:64px}}
-@media(max-width:520px){.dev-stamp{display:none}#panel{font-size:0;gap:0}}
+@media(max-width:520px){.dev-stamp{display:none}}

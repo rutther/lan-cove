@@ -48,6 +48,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   key.position.copy(lightDirection);
   scene.add(key);
   const grid = new T.GridHelper(120, 120, 0x858c92, dark ? 0x393939 : 0xd1d4d7);
+  grid.material.transparent=true;grid.material.opacity=dark?.28:.56;grid.material.depthWrite=false;
   scene.add(grid);
   const content = new T.Group();
   scene.add(content);

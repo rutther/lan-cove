@@ -2,6 +2,7 @@ import {$,api,newRequestKey,folderTrail,folderPath} from "./common.js";
 import {defaultBackend,backends} from "./scene-preference.js";
 import {openRaster} from "./scene-renderer.js";
 import {connectTour,renderLocation,showRenderLocation} from "./scene-tour.js";
+import {sceneStructure} from "./scene-structure.js";
 import {assemblyTree} from "./scene-assemblies.js";
 import {createSceneView} from "./scene-viewport.js";
 
@@ -28,7 +29,7 @@ const instances=new Map(),tree=assemblyTree(instances),groups=tree.groups;
 let scope=null;
 const unavailable = new Set();
 const omittedFiles = new Set();
-const hidden=new Set(), folded=new Set(), expandedCopies=new Set(), history=[];
+const hidden=new Set(), folded=new Set(), history=[];
 const surfaceDefault="lancove-surfaces.json";
 const isSurfaceName=name=>typeof name==="string" && /^lancove-surfaces(?:-[a-zA-Z0-9_-]{1,80})?\.json$/.test(name);
 let ground={mode:"original",width:4}, pendingDecal=false;
@@ -49,11 +50,25 @@ function isHidden(id){return hidden.has(id)||tree.ancestors(id).some(uid=>hidden
 function syncVisibility(){
   for(const id of instances.keys())view.show(id,!isHidden(id));
 }
+// Unmask an individual item without unintentionally revealing all its siblings.
+function revealItem(id){
+  for(const parent of tree.ancestors(id)){
+    if(hidden.delete(parent)){
+      for(const member of tree.children(parent))hidden.add(member.id);
+    }
+  }
+  hidden.delete(id);
+  // A group with every child hidden must be recoverable with one click.
+  if(groups.has(id)&&tree.leaves(id).every(i=>isHidden(i.id)||unavailable.has(i.id))){
+    for(const child of tree.descendants(id))hidden.delete(child.id);
+  }
+}
 function visibility(items,visible,all=false){
+  if(busy||!view)return;
   const before=[...hidden];
   if(all)hidden.clear();
   for(const item of items){
-    if(visible)hidden.delete(item.id);else hidden.add(item.id);
+    if(visible)revealItem(item.id);else hidden.add(item.id);
   }
   syncVisibility();
   if(editable && !busy && (before.length!==hidden.size||before.some(id=>!hidden.has(id)))){
@@ -81,9 +96,9 @@ function selectHit(id,enter=false){
   const path=instances.get(id).systemPath||[];
   for(let i=1;i<=path.length;i++)folded.delete(JSON.stringify(path.slice(0,i)));
   for(const uid of tree.ancestors(target))folded.delete("group:"+uid);
-  select(target);
+  structure.reveal(target);select(target);
   if(!document.querySelector("main").classList.contains("panel-hidden"))
-    $('#parts button[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});
+    $('#parts button[aria-current="true"]')?.scrollIntoView({block:"nearest"});
 }
 let originalManifest = {}, capacity=256;
 let sceneAsset, opened, view, chosen, editable=false, busy=false, dirty=false, searchGeneration=0;
@@ -102,12 +117,17 @@ function buttons(){
 function lock(value){
   $("#lightSheet").inert=value;$("#lighting").disabled=value||!lightPanel;$("#tour").inert=value;
   busy=value;$("#raster").disabled=value;$("#photo").disabled=value;
-  $("#assembly-tools").inert=value;$("#scope-bar").inert=value;
+  $("#structure").inert=value;$("#assembly-tools").inert=value;$("#scope-bar").inert=value;
   $("#props").inert=value;$("#canvas").inert=value;$("#parts").inert=value;$("#title").disabled=value||!editable;
   $("#models").inert=value;$("#version").disabled=value;$("#attachments").inert=value;buttons();
 }
+const structure=sceneStructure({tree,instances,folded,unavailable,isHidden,visibility,
+  choose:id=>{scope=tree.parent.get(id);select(id);}
+});
+for(const btn of document.querySelectorAll(".tools button, .view-options button.surface")){
+  btn.title=btn.querySelector("span")?.textContent||btn.textContent.trim();
+}
 function list(){
-  $("#count").textContent=instances.size;
   $("#empty").hidden=instances.size>0;
   const paths=new Set();
   for(const item of instances.values()){
@@ -115,95 +135,7 @@ function list(){
     for(let i=1;i<=path.length;i++)paths.add(path.slice(0,i).join(" / "));
   }
   $("#systems").replaceChildren(...[...paths].sort().map(path=>new Option(path,path)));
-  const root={groups:new Map(),items:[],all:[]};
-  for(const item of tree.children()){
-    let node=root;
-    for(const name of item.systemPath||[]){
-      if(!node.groups.has(name))node.groups.set(name,{groups:new Map(),items:[],all:[]});
-      node=node.groups.get(name);node.all.push(item);
-    }
-    node.items.push(item);
-  }
-  function folder(key,open){
-    const details=document.createElement("details");details.open=open;
-    details.ontoggle=()=>{
-      if(!details.isConnected)return;
-      if(details.open)folded.delete(key);else folded.add(key);
-    };
-    return details;
-  }
-  function rows(items,parent,repeat=false){
-    const buckets=new Map();
-    const keyFor=i=>JSON.stringify([i.asset,i.version,i.ordinal]);
-    if(!repeat)for(const i of items){
-      if(groups.has(i.id))continue;
-      const key=keyFor(i);
-      if(!buckets.has(key))buckets.set(key,[]);
-      buckets.get(key).push(i);
-    }
-    for(const [index,item] of items.entries()){
-      const same=buckets.get(keyFor(item));
-      if(same?.length>2){
-        if(same[0]!==item)continue;
-        const key="repeat:"+item.id;
-        const expanded=same.some(i=>i.id===chosen)||expandedCopies.has(key);
-        const details=document.createElement("details"),summary=document.createElement("summary");
-        details.className="duplicates";details.open=expanded;
-        details.ontoggle=()=>{
-          if(!details.isConnected)return;
-          if(details.open)expandedCopies.add(key);else expandedCopies.delete(key);
-        };
-        const caption=document.createElement("span"),count=document.createElement("small");
-        if(same.every(i=>i.name===item.name)){caption.translate=false;caption.textContent=item.name;}
-        else caption.textContent="相同模型";
-        const visible=same.filter(i=>!hidden.has(i.id)).length;
-        const box=checkbox("显示 "+caption.textContent,visible===same.length,visible>0&&visible<same.length,on=>visibility(same,on));
-        box.onclick=e=>e.stopPropagation();count.textContent="× "+same.length;
-        summary.append(box,caption,count);details.append(summary);parent.append(details);
-        rows(same,details,true);
-        continue;
-      }
-      const id=item.id,group=groups.has(id);
-      const button=document.createElement("button"),caption=document.createElement("span");
-      caption.translate=false;caption.textContent=(repeat?String(index+1).padStart(2,"0")+"　":"")+item.name;button.append(caption);
-      if(unavailable.has(id)){const state=document.createElement("span");state.textContent=" · 未加载";button.append(state);}
-      button.dataset.id=id;
-      button.setAttribute("aria-pressed",String(id===chosen));
-      button.onclick=e=>{
-        e.preventDefault();scope=tree.parent.get(id);select(id);
-      };
-      const mask=tree.ancestors(id).some(key=>hidden.has(key));
-      const box=checkbox("显示 "+caption.textContent,!hidden.has(id),false,on=>visibility([item],on));
-      box.disabled=mask;
-      box.onclick=e=>e.stopPropagation();
-      if(group){
-        const key="group:"+id,details=folder(key,!folded.has(key)),summary=document.createElement("summary");
-        details.className="assembly";
-        const count=document.createElement("small");
-        count.textContent=tree.leaves(id).length;
-        summary.append(box,button,count);details.append(summary);parent.append(details);
-        rows(tree.children(id),details);
-      }else{
-        const row=document.createElement("div");row.className="part-row";
-        row.append(box,button);parent.append(row);
-      }
-    }
-  }
-  function branch(node,parent,path){
-    for(const [name,group] of node.groups){
-      const key=JSON.stringify([...path,name]),visible=group.all.filter(i=>!hidden.has(i.id)).length;
-      const details=folder(key,!folded.has(key)),summary=document.createElement("summary");
-      const box=checkbox("显示系统 "+name,visible===group.all.length,visible>0&&visible<group.all.length,on=>visibility(group.all,on));
-      box.onclick=e=>e.stopPropagation();
-      const caption=document.createElement("span");caption.translate=false;caption.textContent=name+" · "+group.all.length;
-      summary.append(box,caption);details.append(summary);parent.append(details);
-      branch(group,details,[...path,name]);
-    }
-    rows(node.items,parent);
-  }
-  const scroll=$("#parts").scrollTop;
-  const fragment=document.createDocumentFragment();branch(root,fragment,[]);$("#parts").replaceChildren(fragment);
-  $("#parts").scrollTop=scroll;
+  structure.render(chosen);
 }
 function fillVectors(item){
   for(const key of Object.keys(vectors)){
@@ -293,7 +225,7 @@ async function insert(item,land=false){
   try{
     await view.add(item);
     if(land){item.position[1]+=view.floorOffset(item.id)??0;view.apply(item);}
-    instances.set(item.id,item);tree.append(item.id,scope);syncVisibility();select(item.id);view.fit();changed();
+    instances.set(item.id,item);tree.append(item.id,scope);syncVisibility();structure.reveal(item.id);select(item.id);view.fit();changed();
     $("#picker").close();status("已添加 "+item.name);
   }catch(e){$("#picker").close();status("添加失败："+e.message,true);}
   finally{lock(false);}
@@ -319,7 +251,7 @@ async function loadModels(){
       for(const group of folderTrail(libraryInfo,id)){
         if(!groups.has(group.id)){
           const node=document.createElement("details"),label=document.createElement("summary");
-          label.translate=false;label.textContent=group.name;node.open=!!q||!!folder;node.append(label);parent.append(node);groups.set(group.id,node);
+          label.translate=false;label.textContent=group.name;node.open=!!q||!!folder||choices.length<=30;node.append(label);parent.append(node);groups.set(group.id,node);
         }
         parent=groups.get(group.id);
       }
@@ -384,7 +316,7 @@ async function addSystem(asset,version){
     for(const item of newItems){await view.add(item);staged.push(item);}
     root.position=view.assemblyCenter(newItems);
     staged.forEach(i=>instances.set(i.id,i));tree.reset(rows);
-    folded.add("group:"+root.id);syncVisibility();select(root.id);changed();view.fit();
+    folded.add("group:"+root.id);syncVisibility();structure.reveal(root.id);select(root.id);changed();view.fit();
     status("已加入组合 "+title+"，共 "+staged.length+" 个部件");$("#picker").close();
   }catch(e){staged.forEach(i=>view.remove(i.id));select(chosen);status("添加失败："+e.message,true);$("#picker").close();}
   finally{lock(false);}
@@ -415,7 +347,7 @@ function photoMode(on){
   suspendLights(on);
   document.body.classList.toggle("photo",on);
   $("#photo").setAttribute("aria-pressed",String(on));
-  $("#photo span").textContent=on?"退出照片模式":"照片模式";
+  $("#photo").title=$("#photo span").textContent=on?"退出照片模式":"照片模式";
   $("#take-photo").hidden=!on;
   if(on)cancelDecal();
   view.photo(on);view.showGrid(!on && $("#grid").checked);
@@ -437,7 +369,7 @@ let rigid=true;
 function groupSelection(){
   const boxes=groupMembers(),count=boxes.filter(b=>b.checked).length;
   $("#apply-group").disabled=count<(rigid?2:1);
-  $("#group-count").textContent=count+" / "+boxes.length;
+  $("#group-count").textContent=rigid?"本层 "+boxes.length+" 项，已选 "+count+" 项":"共 "+boxes.length+" 个部件，已选 "+count+" 个";
   $("#group-all").checked=!!count&&count===boxes.length;
   $("#group-all").indeterminate=count>0 && count<boxes.length;
 }
@@ -447,7 +379,7 @@ function configureGroup(mode){
   $("#path-kind").setAttribute("aria-pressed",String(!mode));
   $("#organizer-title").textContent=mode?"组合部件":"按系统分类";
   $("#group-label").textContent=mode?"组合名称":"系统路径";
-  $("#group-help").textContent=mode?"选中同一层的两项或更多项，以后可以一起移动、旋转和隐藏。":"用 / 分层整理部件，不改变移动范围。";
+  $("#group-help").textContent=mode?"选择同一层的至少两项，一起移动和旋转。已有组合按一项计算。":"用 / 分层整理部件，不改变移动范围。";
   $("#apply-group").textContent=mode?"创建组合":"归入系统";
   const input=$("#group-path");
   input.setCustomValidity("");input.maxLength=mode?140:2300;
@@ -492,7 +424,7 @@ $("#organize").onclick=()=>{configureGroup(true);$("#organizer").showModal();$("
 $("#rigid-kind").onclick=()=>{if(!rigid)configureGroup(true);};
 $("#path-kind").onclick=()=>{if(rigid)configureGroup(false);};
 $("#group-all").onchange=e=>{for(const box of groupMembers())box.checked=e.target.checked;groupSelection();};
-$("#cancel-group").onclick=()=>$("#organizer").close();
+$("#group-cancel").onclick=$("#cancel-group").onclick=()=>$("#organizer").close();
 $("#group-path").oninput=e=>e.target.setCustomValidity("");
 $("#group-form").onsubmit=e=>{
   e.preventDefault();
@@ -506,8 +438,8 @@ $("#group-form").onsubmit=e=>{
       const group={id:newRequestKey(),name,members,rotation:[0,0,0],
         position:view.assemblyCenter(members.flatMap(id=>tree.leaves(id)))};
       tree.combine(group);
-      select(group.id);
-      $("#parts button[aria-pressed=true]")?.scrollIntoView({block:"nearest"});
+      structure.reveal(group.id);select(group.id);
+      $("#parts button[aria-current=true]")?.scrollIntoView({block:"nearest"});
     }else{
       const path=name.split("/").map(s=>s.trim()).filter(Boolean);
       if(!path.length||path.length>16||path.some(s=>s.length>140))throw Error("请填写系统名称，最多 16 层，每层最多 140 字。");
@@ -534,7 +466,9 @@ $("#scale-mode").onchange=e=>view.uniform(e.target.value==="uniform");
 $("#panel").onclick=e=>{
   const collapsed=document.querySelector("main").classList.toggle("panel-hidden");
   e.currentTarget.setAttribute("aria-expanded",String(!collapsed));
-  $("#panel span").textContent=collapsed?"打开场景面板":"收起场景面板";
+  const label=collapsed?"打开场景面板":"收起场景面板";
+  e.currentTarget.title=label;e.currentTarget.setAttribute("aria-label",label);
+  $("#panel use").setAttribute("href","/library-ui/vendor/scene-icons.svg#panel-right-"+(collapsed?"open":"close"));
 };
 $("#focus-selected").onclick=()=>view?.focusSelected();
 function changeEnvironment(){
@@ -883,6 +817,7 @@ async function open(){
   for(const el of document.querySelectorAll("#save,#add,#undo,.edit-divider,.edits,[data-mode]"))el.hidden=!editable;
   $("#name").readOnly=!editable;
   makeFields();
+  if(!opened)list();
   rasterProgress("启动渲染引擎");
   const prepared=await createLayer("default",!!opened);
   view=prepared.next;currentLayer=prepared.layer;currentLayer.style.visibility="";updateRasterLabel(prepared.pipeline);
@@ -912,6 +847,7 @@ async function open(){
     $("#missing").textContent=unavailable.size+" 个部件未加载。其他部件仍可查看，保存时会保留原引用。";
     $("#shadows").checked=instances.size<150;view.shadows($("#shadows").checked);
     view.fit();select(null);
+    if(innerWidth<=720&&$("#panel").getAttribute("aria-expanded")==="true")$("#panel").click();
   }
   lightPanel=connectLightPanel(()=>view,()=>{
     if(innerWidth<1180 && $("#panel").getAttribute("aria-expanded")==="true")$("#panel").click();
