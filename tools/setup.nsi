@@ -32,16 +32,16 @@ Icon "icon.ico"
 !define MUI_HEADERIMAGE_BITMAP "setup-header.bmp"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "setup-brand.bmp"
 BrandingText "$(LCBrand)"
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${VERSION}.2"
 VIAddVersionKey /LANG=2052 "ProductName" "览库"
 VIAddVersionKey /LANG=2052 "FileDescription" "览库 Windows 安装向导"
-VIAddVersionKey /LANG=2052 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=2052 "FileVersion" "${VERSION}.2"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "LAN-COVE contributors"
 
 VIAddVersionKey /LANG=1033 "ProductName" "LAN-COVE"
 VIAddVersionKey /LANG=1033 "FileDescription" "LAN-COVE Windows Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}.2"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "LAN-COVE contributors"
 
@@ -82,8 +82,8 @@ LangString LCOptions ${LANG_SIMPCHINESE} "安装选项"
 LangString LCOptions ${LANG_ENGLISH} "Installation options"
 LangString LCOptionsBody ${LANG_SIMPCHINESE} "选择以后如何打开览库。"
 LangString LCOptionsBody ${LANG_ENGLISH} "Choose how to open LAN-COVE."
-LangString LCVerify ${LANG_SIMPCHINESE} "已安装 ${VERSION}。安装向导将核对程序文件并应用所选选项。$\r$\n程序位置：$INSTDIR"
-LangString LCVerify ${LANG_ENGLISH} "${VERSION} is already installed. Setup will verify the program files and apply these options.$\r$\nLocation: $INSTDIR"
+LangString LCVerify ${LANG_SIMPCHINESE} "将安装 ${VERSION} R2，保留程序位置和原有目录。$\r$\n程序位置：$INSTDIR"
+LangString LCVerify ${LANG_ENGLISH} "Install ${VERSION} R2 in the existing location and retain your directories.$\r$\nLocation: $INSTDIR"
 LangString LCLocation ${LANG_SIMPCHINESE} "程序将安装到 $INSTDIR"
 LangString LCLocation ${LANG_ENGLISH} "Install location: $INSTDIR"
 LangString LCDesktopShortcut ${LANG_SIMPCHINESE} "创建桌面快捷方式"
@@ -253,7 +253,6 @@ Section
     ReadEnvStr $6 "LAN_COVE_RESUME"
     ${If} $6 == ""
     ${AndIf} $InstalledVersion != ""
-    ${AndIf} $InstalledVersion != "${VERSION}"
         IfFileExists "$8\AssetTeam.exe" 0 legacy_copy_done
         ClearErrors
         CopyFiles /SILENT "$8\AssetTeam.exe" "$PLUGINSDIR\previous.exe"
@@ -316,6 +315,11 @@ Section
         Abort
     ${EndIf}
     IfFileExists "$PLUGINSDIR\previous.exe" 0 legacy_ready
+    ${If} $InstalledVersion == "${VERSION}"
+        CreateDirectory "$LOCALAPPDATA\AssetTeam\updates\previous-$InstalledVersion"
+        IfFileExists "$LOCALAPPDATA\AssetTeam\updates\previous-$InstalledVersion\AssetTeam.exe" +2 0
+        CopyFiles /SILENT "$PLUGINSDIR\previous.exe" "$LOCALAPPDATA\AssetTeam\updates\previous-$InstalledVersion\AssetTeam.exe"
+    ${EndIf}
     ExecWait '"$INSTDIR\AssetTeam.exe" prepare-upgrade "$PLUGINSDIR\previous.exe" "$InstalledVersion"' $6
     ${If} $6 != 0
         CreateDirectory "$LOCALAPPDATA\AssetTeam\updates\previous-$InstalledVersion"

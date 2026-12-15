@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl, quote, urlencode
 from werkzeug.local import LocalProxy
 from flask import Blueprint, g, jsonify, redirect, request, send_file, send_from_directory
 
-from . import __version__, DEVELOPMENT_CHECKOUT, catalog, team, access_keys, scenes, scene_import, local_catalogs
+from . import __version__, REVISION, COMMIT, DEVELOPMENT_CHECKOUT, catalog, team, access_keys, scenes, scene_import, local_catalogs
 from . import recycle
 from .agent_discovery import agent_discovery
 from .library import Problem, digest_stream, field, ident, lookup, now
@@ -180,6 +180,11 @@ def register_catalog(app,lib,shared,updater=None):
         if "dependencies" in data and (not isinstance(cursor, list) or len(cursor) != 2 or
                                        not all(isinstance(value, str) for value in cursor)):
             raise Problem("作品依赖分页参数无效。", 400)
+        if "binding" in data:
+            target = local_catalogs.RegisteredLibrary(desktop.registered_directory(key), data["binding"])
+            with target.connect() as db:
+                if "work" in data:
+                    lookup(db, "works", data["work"])
         result = {"url": desktop.open_local_view(key)}
         saved = desktop.registered_directory(key)
         if not saved:
@@ -309,7 +314,7 @@ def register_catalog(app,lib,shared,updater=None):
                 "can_create":g.actor["role"]=="lead" or bool(g.access and g.access["can_create"]),
                 "can_group":g.actor["role"]=="lead" or bool(g.access and g.access["can_group"]),
                 "can_upload":g.actor["role"]=="lead" or bool(g.access and g.access["can_upload"]),
-                "version":__version__,"development_checkout":DEVELOPMENT_CHECKOUT,"library_name":library_name,"instance_id":instance_id,
+                "version":__version__,"revision":REVISION,"build_commit":COMMIT,"development_checkout":DEVELOPMENT_CHECKOUT,"library_name":library_name,"instance_id":instance_id,
                 "desktop_settings":desktop_settings_available(),"local_directories":desktop_catalogs() is not None,
                 "folders":folders,"tags":tags,"types":{k:v[0] for k,v in catalog.MEDIA.items()},
                 "scene_limit":scenes.MAX_INSTANCES,"scene_counts":scene_counts,"counts":counts,"trash":trash,"saved":saved,"root":str(lib.root) if local else None,"local":local,

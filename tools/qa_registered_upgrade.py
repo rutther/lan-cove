@@ -77,7 +77,7 @@ def registration():
 
 
 def product_state(version):
-    revision = "-r2" if version == "1.8.1" else ""
+    revision = "-r2" if version in {"1.8.1","1.8.7"} else ""
     product = uuid.uuid5(uuid.NAMESPACE_URL, "urn:asset-team:product-" + version + revision)
     return ctypes.windll.msi.MsiQueryProductStateW("{" + str(product).upper() + "}")
 

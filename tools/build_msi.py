@@ -47,7 +47,7 @@ def build(staging, output, version, makensis):
             '"backup":"LanCove/Recovery/directory-history-v1.json"}\n', encoding="ascii")
         package = base / "setup.msi"
         # Supersede earlier installers with this display version, including local 1.8.1 previews.
-        revision = "-r2" if version in {"1.1.7", "1.8.1"} else ""
+        revision = "-r2" if version in {"1.1.7", "1.8.1", "1.8.7"} else ""
         product = guid("product-" + version + revision)
         generator = base / "generate.exe"
         subprocess.run([makensis, "/V2", "/INPUTCHARSET", "UTF8", f"/DGENERATOR={generator}",
@@ -116,6 +116,7 @@ def build(staging, output, version, makensis):
             if file.name == "AssetTeam.exe":
                 m.add_data(db, "Registry", [
                     ("RememberInstallDir", 1, settings_key, "Directory", "[INSTALLDIR]", component),
+                    ("RememberRevision", 1, settings_key, "Revision", revision or "-r1", component),
                     ("RememberVersion", 1, settings_key, "Version", version, component)])
                 m.add_data(db, "Shortcut", [("LaunchAssetTeam", "ProgramMenuFolder", "AssetTeam|览库 LAN-COVE",
                             component, "[#" + file_id + "]", None, "览库 LAN-COVE", None, icon, 0, 1, "INSTALLDIR")])

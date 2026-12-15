@@ -38,6 +38,8 @@ jobs:
         if: inputs.candidate_run == ''
         shell: pwsh
         run: |
+          python -c "from pathlib import Path; import os; p=Path('assetlibrary/_build.py'); p.write_text(p.read_text().replace('COMMIT = '+chr(34)*2, 'COMMIT = '+repr(os.environ['GITHUB_SHA'])))"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m pip install -r tools/build-windows.lock
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_desktop_service.py

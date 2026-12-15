@@ -4,7 +4,7 @@ import logging
 import threading
 from pathlib import Path
 
-from . import __version__, known_libraries, local_catalogs, maintenance, storage
+from . import __version__, REVISION, COMMIT, known_libraries, local_catalogs, maintenance, storage
 from .library import Problem
 
 LOG = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ class DesktopWorkspace:
             if library_counts:
                 record.update(summary)
             records.append(record)
-        return {"version": __version__, "language": self.preference.language, "current": current,
+        return {"version": __version__, "revision": REVISION, "build_commit": COMMIT, "language": self.preference.language, "current": current,
                 "libraries": records, "interfaces": self.interfaces(),
                 "warning": service.bookmark_error or (self.notice() if current is None else "")}
 

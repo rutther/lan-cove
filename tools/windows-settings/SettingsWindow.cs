@@ -105,7 +105,9 @@ namespace LanCoveSettings
             brand.Children.Add(Text(T("览库", "LAN-COVE"), 15, Black, true));
             if (snapshot.String("version").Length > 0) {
                 brand.Children.Add(Space(11));
-                brand.Children.Add(Text("v" + snapshot.String("version"), 12, Muted));
+                var commit = snapshot.String("build_commit");
+                brand.Children.Add(Text("v" + snapshot.String("version") + " " + snapshot.String("revision")
+                    + (commit.Length >= 8 ? " · " + commit.Substring(0,8) : ""), 12, Muted));
             }
             header.Children.Add(brand);
         }
