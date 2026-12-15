@@ -5,6 +5,7 @@ import mimetypes
 import ntpath
 import os
 import subprocess
+import sys
 import stat
 import tempfile
 import zipfile
@@ -138,6 +139,24 @@ def register_catalog(app,lib,shared,updater=None):
     lib = LocalProxy(lambda: getattr(g, "owner_directory", getattr(g, "guest_library", primary)))
     api=Blueprint("catalog",__name__,url_prefix="/api/v1")
     local=not shared
+
+    def modeling_info():
+        # Discovery only. Browsers and LAN clients cannot submit scripts or start processes.
+        data = {"guide": "/library-ui/manual/modeling/SKILL.md",
+                "submit": "/api/v1/scene-import", "local_runner": None}
+        if (not g.access and g.actor["role"] == "lead" and access_keys.local_owner_request()
+                and (local or request.environ.get("SERVER_PORT") == app.config.get("OWNER_PORT"))
+                and getattr(updater, "home", None) and sys.platform == "win32"):
+            from .modeling import perform
+            state = perform(updater.home, "status")
+            prefix = [sys.executable]
+            cwd = Path(sys.executable).parent
+            if not getattr(sys, "frozen", False):
+                cwd = Path(__file__).resolve().parents[1]
+                prefix += ["-m", "assetlibrary.cli"]
+            data["local_runner"] = dict(installed=state["installed"], version=state["version"],
+                cwd=str(cwd), argv=prefix + ["model", "--component-home", str(updater.home)])
+        return data
 
     def desktop_settings_available():
         return (callable(getattr(updater,"open_settings",None)) and g.actor["role"]=="lead"
@@ -308,7 +327,7 @@ def register_catalog(app,lib,shared,updater=None):
                     current=by_id.get(current["parent"])
                 folder["path"]=parts[::-1]
                 folder["automatic_color"]=catalog.automatic_folder_color(folder["color_order"])
-        return {"ingest_guide":"/llms.txt","ingest_summary":"系列归入资产组，每个可独立复用的条目建一件素材，运行依赖随版本保存。",
+        return {"modeling":modeling_info(), "ingest_guide":"/llms.txt","ingest_summary":"系列归入资产组，每个可独立复用的条目建一件素材，运行依赖随版本保存。",
                 "access_key":bool(g.access),"restricted_folders":bool(g.access and not g.access["all_folders"]),
                 "can_download":not g.access or bool(g.access["can_download"]),
                 "can_create":g.actor["role"]=="lead" or bool(g.access and g.access["can_create"]),

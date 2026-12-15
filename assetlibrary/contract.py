@@ -34,6 +34,12 @@ def contract():
         info["properties"][name]={"type":"boolean"}
     info["properties"].update(instance_id=string,library_name=nullable,member_name=string,
         counts={"type":"object","additionalProperties":integer},types={"type":"object","additionalProperties":string})
+    runner=obj({"installed":{"type":"boolean"},"version":string,"cwd":string,"argv":array(string)},
+               ["installed","version","cwd","argv"])
+    info["properties"]["modeling"]=obj({"guide":string,"submit":string,
+        "local_runner":{"oneOf":[runner,{"type":"null"}],
+                        "description":"仅供可信的本机主账号发现本地工具，不接受远程执行。"}},
+        ["guide","submit","local_runner"])
     info["required"]=list(info["properties"])
     version["properties"].update(transfer_origin=string,transfer_files=array(obj({"name":string,"digest":string,"size":integer,"ordinal":integer},["name","digest","size","ordinal"])))
     file["required"]=["preview_mode","ordinal","version","name","type","size","digest"]

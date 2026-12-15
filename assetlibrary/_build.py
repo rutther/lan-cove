@@ -1,6 +1,6 @@
 """Stamped by the release job before building every distribution."""
 # Increase for every new binary within a product version. R1 and the R2 preview
 # were built before this field existed and have reserved numbers 1 and 2.
-BUILD = 2
-REVISION = "A2"
+BUILD = 4
+REVISION = "A4"
 COMMIT = ""

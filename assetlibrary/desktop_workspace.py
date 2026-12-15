@@ -20,6 +20,7 @@ class DesktopWorkspace:
         self.actions = actions
         self.notice = notice
         self.preparing = {}
+        self.model_task = None
 
     @property
     def home(self):
@@ -121,6 +122,11 @@ class DesktopWorkspace:
         }
 
     def dispatch(self, operation, request):
+        if operation in ("model-status", "model-change"):
+            if self.model_task is None:
+                from .modeling import ComponentTask
+                self.model_task = ComponentTask(self.home)
+            return self.model_task.request(operation, request)
         if operation == "snapshot":
             return self.snapshot(library_counts=request.get("library_counts") is True)
         if operation == "storage":

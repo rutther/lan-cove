@@ -46,6 +46,7 @@ def make_release(out, msi_python=None, makensis=None):
     call("build","--wheel","--no-isolation","--outdir",out)
     call("PyInstaller","--noconfirm","--clean","--onefile","--windowed","--noupx","--name","AssetTeam",
          "--paths",ROOT,"--collect-data","assetlibrary",
+         "--add-data",str(ROOT/"assetlibrary/model_tools/worker.py")+os.pathsep+"assetlibrary/model_tools",
          "--add-binary",str(settings)+os.pathsep+"assetlibrary/static",
          "--add-data",str(ROOT/"assetlibrary/catalogui/manual/agent-client-v1.py")+os.pathsep+"assetlibrary/catalogui/manual",
          "--icon",ROOT/"tools"/"icon.ico",

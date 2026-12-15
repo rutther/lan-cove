@@ -206,6 +206,7 @@ namespace LanCoveSettings
                 case "create-library": content = LibraryTask(false); break;
                 case "restore-library": content = LibraryTask(true); break;
                 case "storage-restore": content = LibraryTask(true); break;
+                case "modeling": content = await ModelingPage(); break;
                 case "updates": content = await UpdatePage(); break;
                 default:
                     content = screen.StartsWith("storage-work-", StringComparison.Ordinal)
@@ -292,7 +293,7 @@ namespace LanCoveSettings
                 content.Children.Add(secondary); content.Children.Add(Gap(16));
             }
             var updater = Box(White, 15, 20, Hairline);
-            var updateGrid = Split(0, 190, 10);
+            var updateGrid = Split(0, 136, 10);
             var update = new StackPanel();
             update.Children.Add(WithIcon(T("软件更新", "Software updates"), "refresh", Blue));
             update.Children.Add(Gap(5));
@@ -302,7 +303,21 @@ namespace LanCoveSettings
             check.HorizontalAlignment = HorizontalAlignment.Right;
             Add(updateGrid, check, 0, 2);
             updater.Child = updateGrid;
-            content.Children.Add(updater);
+            var modules = Split(0, 0, 16);
+            var modeling = Box(White, 15, 20, Hairline);
+            var row = Split(0, 120, 8);
+            var title = new StackPanel();
+            title.Children.Add(WithIcon(T("三维建模", "3D modeling"), "cube", Blue));
+            title.Children.Add(Gap(5));
+            title.Children.Add(Text(T("独立 Blender 组件", "Private Blender"), 13, Muted));
+            row.Children.Add(title);
+            var manage = Button(T("管理组件", "Manage"), "model-open", () => Navigate("modeling"), "outline", glyph: "arrow");
+            manage.HorizontalAlignment = HorizontalAlignment.Right;
+            Add(row, manage, 0, 2);
+            modeling.Child = row;
+            modules.Children.Add(modeling);
+            Add(modules, updater, 0, 2);
+            content.Children.Add(modules);
             return content;
         }
 

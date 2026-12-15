@@ -10,7 +10,8 @@ def agent_discovery():
         "authentication":{"access_key_login":"/api/access/login","method":"POST","json_field":"code",
                           "write_header":{"X-Library-Request":"1"},"session":"cookie",
                           "project_bearer_scope":"/api/v2/"},
-        "guides":{"manual":"/library-ui/manual/agent-tasks.txt",
+        "guides":{"modeling":"/library-ui/manual/modeling/SKILL.md",
+                  "manual":"/library-ui/manual/agent-tasks.txt",
                   "ingest":"/library-ui/manual/agent-ingest.txt","reference":"/library-ui/manual/ai.html",
                   "optional_client":"/library-ui/manual/agent-client-v1.py"}
     }

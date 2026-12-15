@@ -103,6 +103,8 @@ def main(argv=None, *, resuming=False):
     parser=argparse.ArgumentParser(prog="asset-team",description="资产组工作台")
     parser.add_argument("--version",action="version",version=__version__)
     sub=parser.add_subparsers(dest="command")
+    from . import modeling
+    modeling.parser(sub)
     serve=sub.add_parser("serve",help="打开制作工作区")
     serve.add_argument("--data-dir",type=Path,help="资料库位置，默认沿用桌面启动器选中的库")
     serve.add_argument("--host",default="127.0.0.1")
@@ -132,6 +134,12 @@ def main(argv=None, *, resuming=False):
     rollback.add_argument("checkpoint",type=Path)
     args=parser.parse_args(argv)
     try:
+        if args.command == "model":
+            options = {key: getattr(args, key, None) for key in ("package", "recipe", "output")}
+            result = modeling.perform(args.component_home or app_home(), args.action, **options)
+            if sys.stdout:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         if args.command == "update-assistant":
             from .desktop_update_window import run_assistant
             return run_assistant(args)

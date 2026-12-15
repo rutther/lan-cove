@@ -17,6 +17,7 @@ namespace LanCoveSettings
         static readonly Brush Blue = Paint("#0032FF"), Hairline = Paint("#D9D9D9"), Line = Paint("#BFBFBF");
         static readonly Dictionary<string, Geometry> Glyphs = new Dictionary<string, Geometry> {
             {"folder", Geometry.Parse("M3,7.5 H10 L12,9.5 H21 V20 H3 Z M3,7.5 V5 H10 L11.5,6.5 H21 V9.5")},
+            {"cube", Geometry.Parse("M12 2L21 7V17L12 22L3 17V7Z M3 7L12 12L21 7 M12 12V22")},
             {"chooser", Geometry.Parse("M3,7.5 H10 L12,9.5 H21 V20 H3 Z M10,14.5 H16 M13.8,12.2 L16,14.5 13.8,16.8")},
             {"globe", Geometry.Parse("M20.5,12 A8.5,8.5 0 1 1 3.5,12 A8.5,8.5 0 1 1 20.5,12 M15.5,12 A3.5,8.5 0 1 1 8.5,12 A3.5,8.5 0 1 1 15.5,12 M4,12 H20")},
             {"disk", Geometry.Parse("M3.5,13.5 L6.2,6.5 H17.8 L20.5,13.5 V18.5 H3.5 Z M3.5,13.5 H20.5 M15,16 H18")},
