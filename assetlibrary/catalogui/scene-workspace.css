@@ -32,8 +32,17 @@ header h1 {font-size:16px;letter-spacing:.25px;font-weight:650}
 #back {font-size:13px;color:var(--ui-quiet);white-space:nowrap}
 #back:hover {color:var(--ui-accent)}
 #version {background:var(--surface);padding:4px 8px;font-weight:550}
-#panel {margin-inline-start:auto}
+header #save,header #save[hidden] ~ [data-lc-language] {margin-inline-start:auto}
 #panel .tool-icon {width:18px;height:18px}
+.structure-heading #panel {margin-inline:-6px 0;color:var(--ui-quiet)}
+#panel-dock {position:absolute;inset:12px 0 auto auto;z-index:3}
+#panel-dock #panel {
+  width:36px;height:42px;background:var(--paper);color:var(--ink);
+  border:1px solid var(--ui-edge);border-right:none;border-radius:9px 0 0 9px;box-shadow:var(--ui-shadow);
+}
+#panel-dock #panel:hover {color:var(--ui-accent);background:var(--ui-fill)}
+.panel-hidden .viewport-bar {right:46px}
+.photo #panel-dock {display:none}
 #save {font-size:13px;font-weight:600;min-height:34px;padding:5px 13px}
 #save:disabled,#apply-group:disabled {
   background:var(--surface);color:var(--muted);border:1px solid var(--line);opacity:1;
@@ -54,8 +63,35 @@ body.route-mode #panel {display:none}
 .tools .divider {border-color:var(--ui-edge)}
 .view-options {left:12px;bottom:12px}
 .caption {border-radius:6px;bottom:16px;background:color-mix(in srgb,var(--paper) 92%,transparent)}
-#scope-bar {border:1px solid var(--line);box-shadow:var(--ui-shadow)}
-#scope-bar button {border:0;color:var(--ui-accent);background:var(--ui-soft)}
+.viewport-bar {flex-direction:column;flex-wrap:nowrap;gap:8px}
+#scope-bar {
+  display:flex;align-items:center;padding:4px;gap:2px;max-width:min(100%,640px);
+  background:var(--paper);border:1px solid var(--ui-edge);border-radius:9px;
+  box-shadow:var(--ui-shadow);font-size:12px;line-height:18px;white-space:nowrap;
+}
+#scope-bar button,#assembly-path [aria-current] {
+  flex:none;display:flex;align-items:center;min-width:0;height:28px;border:0;box-shadow:none;
+  background:transparent;color:var(--ui-quiet);font:inherit;padding:0 7px;border-radius:5px;
+}
+#scope-bar button:hover {color:var(--ink);background:var(--hover)}
+#scope-bar #exit-scope {width:28px;padding:0;color:var(--ui-accent)}
+#exit-scope .tool-icon {transform:rotate(-90deg);width:16px;height:16px}
+#scope-bar button:focus-visible {outline-offset:-2px}
+#assembly-path {
+  display:flex;align-items:center;min-width:0;overflow-x:auto;scrollbar-width:thin;
+  scrollbar-color:var(--control-border) transparent;overscroll-behavior:contain;
+}
+#assembly-path button {flex:0 1 auto;min-width:min(66px,40%);max-width:220px}
+#assembly-path button span,#assembly-path [aria-current] {overflow:hidden;text-overflow:ellipsis}
+#assembly-path [aria-current] {
+  display:block;line-height:28px;max-width:min(220px,60%);color:var(--ui-accent);
+  font-weight:600;background:var(--ui-soft);
+}
+#assembly-path [aria-current]:only-child {max-width:min(220px,100%)}
+#scene-root::after,#assembly-path button::after {
+  content:"";width:5px;height:5px;flex:none;border:solid var(--marker);border-width:1.5px 1.5px 0 0;
+  transform:rotate(45deg);margin:0 2px 0 12px;
+}
 #inspector {width:clamp(324px,26vw,382px);background:var(--paper);scrollbar-width:thin}
 #structure {padding:12px 0 10px;border:0}
 .structure-heading,.structure-commands,.structure-search {
@@ -77,7 +113,7 @@ body.route-mode #panel {display:none}
   color:var(--ui-accent);background:var(--ui-soft);
   border-color:color-mix(in srgb,var(--ui-accent) 55%,var(--line));
 }
-.structure-search {gap:6px;margin-block:10px 8px}
+.structure-search {gap:6px;margin-block:10px 5px}
 .structure-search label {
   flex:1;display:flex;align-items:center;min-width:0;gap:7px;
   height:32px;background:var(--surface);color:var(--muted);
@@ -89,7 +125,7 @@ body.route-mode #panel {display:none}
 #no-match {color:var(--muted);text-align:center;padding:20px 12px;font-size:13px}
 #parts {
   --tree-step:clamp(7px,calc(138px / var(--levels,1)),17px);
-  padding:2px 8px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  padding:5px 8px 2px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
   max-height:calc(100dvh - 218px);scrollbar-color:var(--control-border) transparent;
 }
 #inspector:has(#new-title:not([hidden])) #parts {max-height:clamp(128px,33dvh,400px)}
@@ -97,7 +133,7 @@ body.route-mode #panel {display:none}
   min-width:calc(144px + var(--tree-step) * var(--depth));
   display:grid;grid-template-columns:24px minmax(60px,1fr) auto 30px;
   align-items:center;padding-inline:calc(2px + var(--tree-step) * var(--depth)) 2px;
-  border-radius:6px;min-height:35px;position:relative;margin-block:1px;
+  border-radius:6px;min-height:35px;position:relative;margin-block:1px;cursor:pointer;
 }
 .node-children {position:relative}
 .node-children::before {
@@ -128,6 +164,12 @@ body.route-mode #panel {display:none}
 .node-count {grid-column:3;font-size:12px;line-height:20px;white-space:nowrap;
   color:var(--muted);margin-inline:5px;font-variant-numeric:tabular-nums}
 .node-row .visibility {grid-column:4;width:30px;height:30px;color:var(--muted)}
+.node-row[data-visibility=true]:not(.selected,:hover,:focus-within) .visibility {color:color-mix(in srgb,var(--muted) 76%,var(--paper))}
+#parts .assembly>.node-row .node-count {
+  padding-inline:5px;min-width:20px;border-radius:5px;text-align:center;background:var(--surface);
+}
+#parts .assembly>.selected .node-count {background:color-mix(in srgb,var(--ui-accent) 13%,transparent);color:var(--ui-accent)}
+#parts .node-row:has(+.node-children .selected)>.node-name {color:var(--ui-accent)}
 .node-row .visibility .tool-icon {width:16px;height:16px}
 #parts .node-name:hover {background:none}
 #parts :is(.twist,.visibility):enabled:hover {background:var(--active);color:var(--ink)}
@@ -148,6 +190,9 @@ body.route-mode #panel {display:none}
     --tree-limit:clamp(72px,100dvh - 637px,468px);
     max-height:var(--tree-limit);
     max-height:calc(round(down,var(--tree-limit),36px) + 5px);
+  }
+  #inspector:has(#props.assembly-props:not([hidden])) #parts {
+    --tree-limit:clamp(104px,100dvh - 506px,612px);
   }
   #inspector:has(#props:not([hidden])) #property-scroll {
     min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
@@ -220,6 +265,7 @@ body.route-mode #panel {display:none}
 .vector small {font-size:11px;color:var(--muted)}
 :root:lang(en) :is(.axis-head,.vector) {grid-template-columns:62px repeat(3,minmax(0,1fr))}
 #props #vectors input {padding:4px;height:32px;border-radius:6px;text-align:center;font-size:12px}
+#props #vectors input:not(:focus) {text-overflow:ellipsis}
 #placement-tools {display:grid;gap:10px;margin-top:12px}
 #snap-title {display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ui-quiet)}
 .choices {
@@ -254,6 +300,9 @@ body.route-mode #panel {display:none}
 #props .edits #remove:hover {background:color-mix(in srgb,var(--danger) 10%,transparent)}
 @media(max-width:385px) {
   #props {padding-inline:11px}
+  :root:lang(en) #inspector .structure-commands .tool-icon {display:none}
+  :root:lang(en) .structure-heading {gap:5px}
+  :root:lang(en) .structure-heading h2 {font-size:14px}
   .choices label {padding-inline:6px}
   #props #snap-title svg,:root:lang(en) #props .prop-tabs svg {display:none}
 }
@@ -304,6 +353,7 @@ body.route-mode #panel {display:none}
 @media(max-width:950px) {
   header #compute-location {display:none}
   #inspector {width:310px}
+  :root:lang(en) #inspector .structure-commands button {font-size:12px;gap:4px}
 }
 @media(max-width:720px) {
   header {padding-inline:9px;gap:6px}
@@ -315,8 +365,8 @@ body.route-mode #panel {display:none}
     width:min(354px,calc(100% - 12px));box-shadow:var(--ui-shadow);border-radius:10px;
   }
   #inspector #parts {max-height:50dvh}
+  #inspector:has(#props.assembly-props:not([hidden])) #parts {--tree-limit:clamp(72px,100dvh - 506px,276px)}
   #inspector:has(#props:not([hidden])) #parts {--tree-limit:clamp(72px,100dvh - 637px,180px)}
-  #scope-bar {bottom:70px}
 }
 @media(max-width:540px) {
   #back {font-size:0;padding:4px;line-height:1}

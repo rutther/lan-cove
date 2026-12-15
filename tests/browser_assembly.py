@@ -27,6 +27,33 @@ def run(chrome):
         page.goto(base+"?asset="+scene["id"]+"&version="+scene["version"])
         expect(page.locator("#add")).to_be_enabled()
         expect(panel.locator(".assembly")).to_have_count(0)
+        def no_selection():
+            expect(panel.locator(".selected")).to_have_count(0)
+            expect(page.locator("#props")).to_be_hidden()
+            expect(page.locator("#focus-selected")).to_be_disabled()
+        no_selection()
+        expect(page.locator(".structure-heading > #panel")).to_be_visible()
+        node=panel.locator('[data-id="pump"]')
+        node.click()
+        expect(node).to_have_attribute("aria-pressed","true")
+        node.click()
+        no_selection()
+        node.press("Enter")
+        expect(node).to_be_focused()
+        expect(page.locator("#props")).to_be_visible()
+        # Orbit away and back. The release pixel alone must not count as a click.
+        box=page.locator("#canvas canvas").first.bounding_box()
+        x0,y0=box["x"]+36,box["y"]+193
+        page.mouse.move(x0,y0)
+        page.mouse.down()
+        page.mouse.move(x0+45,y0+14)
+        page.mouse.move(x0,y0)
+        page.mouse.up()
+        expect(node).to_have_attribute("aria-pressed","true")
+        page.mouse.click(x0,y0)
+        no_selection()
+        expect(page.locator("#undo")).to_be_disabled()
+        expect(page.locator("#save")).to_be_disabled()
         # Legacy label paths are not automatically rigid.
         page.click("#organize")
         page.fill("#group-path","整机")
@@ -84,6 +111,13 @@ def run(chrome):
         expect(page.locator("#decal-list")).to_be_empty()
         page.check("#fixed")
         expect(page.locator("#decal-hint")).to_be_visible()
+        # The focused pump is centered and locked, with no draggable gizmo in the way.
+        page.click("#focus-selected")
+        page.locator("#canvas").click()
+        no_selection()
+        page.locator("#canvas").click()
+        expect(node).to_have_attribute("aria-pressed","true")
+        expect(page.locator("#fixed")).to_be_checked()
         page.click("#tab-pose")
         expect(page.locator("#position0")).to_have_attribute("readonly","")
         page.keyboard.press("Escape")
@@ -91,7 +125,10 @@ def run(chrome):
         page.click("#undo")
         page.keyboard.press("Escape")
         group_row=panel.locator(".assembly > .node-row")
-        group_row.locator(".node-name").first.click()
+        expect(group_row.locator(".node-name")).to_have_attribute("aria-pressed","true")
+        group_row.locator(".node-name").click()
+        no_selection()
+        group_row.locator(".node-name").click()
         page.click("#enter-group")
         leaf=panel.locator(".part-row").first
         def x_start(row):
@@ -159,6 +196,9 @@ def run(chrome):
         page.set_viewport_size({"width":405,"height":739})
         page.click("#panel")
         expect(panel).not_to_be_visible()
+        dock=page.locator("#panel-dock > #panel")
+        expect(dock).to_have_attribute("aria-expanded","false")
+        assert abs(dock.bounding_box()["x"]+dock.bounding_box()["width"]-405)<1
         expect(page.locator("#scene-name")).to_be_visible()
         assert page.locator("#save").bounding_box()["height"]<=36
         page.click("#panel")
@@ -220,8 +260,27 @@ def run(chrome):
         assert len({i["id"] for i in result["instances"]+result["assemblies"]})==8
         for left,right in zip(result["instances"][:2],result["instances"][2:]):
             assert abs(left["position"][0]-right["position"][0]-4)<1e-6
+        # Nested assembly > subgroup > part, after save and reload.
+        page.click("#fold-tree")
+        leaf=panel.locator(".assembly .assembly .part .node-name").first
+        leaf.click()
+        path=page.locator("#assembly-path")
+        expect(path.locator("button")).to_have_count(1)
+        expect(path.locator("[aria-current]")).to_have_text("整机")
+        expect(page.locator("#organize")).to_have_text("创建子组合")
+        leaf.click()
+        no_selection()
+        expect(path).to_be_visible()
+        path.locator("button").click()
+        expect(path.locator("button")).to_have_count(0)
+        expect(path.locator("[aria-current]")).to_be_visible()
+        page.click("#scene-root")
+        no_selection()
+        expect(page.locator("#scope-bar")).to_be_hidden()
+        expect(page.locator("#save")).to_be_disabled()
+        expect(page.locator("#undo")).to_be_disabled()
         assert not errors,errors
-        print("PASS legacy, group, lock, visibility, pose, tabs, text and image decals, narrow layout, undo, ungroup, save, reopen, nested copies")
+        print("PASS legacy, group, lock, visibility, pose, tabs, text and image decals, narrow layout, undo, ungroup, save, reopen, nested copies, breadcrumbs, panel dock, deselect, orbit")
         browser.close()
 
 

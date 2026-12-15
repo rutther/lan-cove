@@ -17,7 +17,7 @@
 <header>
   <a id="back" href="/library/">← 资料库</a><span class="divider"></span>
   <h1 id="scene-name">新建场景</h1><button id="version" aria-label="场景版本记录" aria-haspopup="dialog" hidden></button>
-  <small class="dev-stamp" translate="no"></small><span id="compute-location" aria-label="预览算力"></span><button id="panel" class="icon-action" aria-label="收起场景面板" title="收起场景面板" aria-expanded="true" aria-controls="inspector"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#panel-right-close"/></svg></button><button id="save" class="primary" disabled>保存场景</button>
+  <small class="dev-stamp" translate="no"></small><span id="compute-location" aria-label="预览算力"></span><button id="save" class="primary" disabled>保存场景</button>
 </header>
 <main><section id="lightSheet" aria-labelledby="lightHeading" hidden>
   <div class="bench-head"><svg class="icon" aria-hidden="true"><use href="#ic-lamp"/></svg><h2 id="lightHeading">布光台</h2>
@@ -59,7 +59,11 @@
 <button id="measure" aria-pressed="false"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#ruler"/></svg><span>测距</span></button>
 <button id="focus-selected" disabled><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#locate-fixed"/></svg><span>定位所选</span></button><button id="fit"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#scan"/></svg><span>默认视角</span></button>
 </div>
-
+<nav id="scope-bar" aria-label="当前编辑层级" hidden>
+  <button id="exit-scope" class="icon-action" title="返回上一级 (Esc)" aria-label="返回上一级 (Esc)"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#arrow-right"/></svg></button>
+  <button id="scene-root">整个场景</button>
+  <span id="assembly-path" translate="no"></span>
+</nav>
 </div>
 <div class="view-options"><button class="surface" id="photo" aria-pressed="false"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#camera"/></svg><span>照片模式</span></button>
 <button class="surface" id="tour" aria-expanded="false" disabled><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#route"/></svg><span>航路模式</span></button><button class="surface" id="take-photo" hidden>拍摄照片</button>
@@ -81,11 +85,12 @@
   <div class="preview-pair" aria-label="同机位光照对比"><button id="baseLook" aria-pressed="false">原始光照</button><button id="litLook" aria-pressed="true">布光效果</button></div>
   <button id="showHandles" aria-pressed="true">灯位标记</button><button id="savePhoto">导出照片</button>
 </div>
-<div id="scope-bar" hidden><button id="exit-scope" title="返回上一级 (Esc)">‹ 上一级</button><span id="assembly-path" translate="no"></span></div>
 <div id="empty">添加模型即可开始摆放</div><div class="caption">拖动空白处环绕 · 滚轮缩放</div></section>
+<div id="panel-dock"></div>
 <aside id="inspector"><section id="new-title"><label for="title">场景名称</label><input id="title" maxlength="140" placeholder="例如：瓶流检测工位"></section>
 <section id="structure" aria-labelledby="structure-title">
   <div class="structure-heading">
+    <button id="panel" class="icon-action" aria-label="收起场景面板" title="收起场景面板" aria-expanded="true" aria-controls="inspector"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#panel-right-close"/></svg></button>
     <h2 id="structure-title">场景结构</h2>
     <span id="part-total" aria-live="polite"><span id="count">0</span> <span id="count-unit">个部件</span></span>
     <button id="toggle-visibility" class="icon-action" aria-label="全部显示" title="全部显示" aria-controls="parts" aria-describedby="part-total" disabled>
@@ -93,8 +98,8 @@
     </button>
   </div>
   <div class="structure-commands">
-    <button id="add" aria-haspopup="dialog" disabled><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#plus"/></svg>添加到场景</button>
-    <button id="organize" aria-haspopup="dialog" disabled><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#group"/></svg>创建组合</button>
+    <button id="add" aria-haspopup="dialog" disabled><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#plus"/></svg><span>添加到场景</span></button>
+    <button id="organize" aria-haspopup="dialog" disabled><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#group"/></svg><span>创建组合</span></button>
   </div>
   <div class="structure-search">
     <label><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#search"/></svg><input type="search" id="find-part" aria-label="查找组合或部件" placeholder="查找组合或部件" autocomplete="off"></label>

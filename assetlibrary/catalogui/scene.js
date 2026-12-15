@@ -90,8 +90,39 @@ function leaveScope(){
 }
 $("#enter-group").onclick=()=>openScope(chosen);
 $("#exit-scope").onclick=leaveScope;
+$("#scene-root").onclick=()=>{scope=null;select(null);};
+const pathBar=$("#assembly-path");
+function revealLevel(){pathBar.scrollLeft=pathBar.scrollWidth;}
+new ResizeObserver(revealLevel).observe(pathBar);
+function showScope(){
+  $("#scope-bar").hidden=!scope;
+  $("#organize span").textContent=scope?"创建子组合":"创建组合";
+  $("#add span").textContent=scope?"添加到组合":"添加到场景";
+  const ids=scope?[...tree.ancestors(scope),scope]:[];
+  pathBar.replaceChildren(...ids.map(id=>{
+    const current=id===scope,crumb=document.createElement(current?"span":"button");
+    crumb.title=groups.get(id).name;
+    crumb.setAttribute("data-user-title","");
+    if(current){
+      crumb.setAttribute("aria-current","location");
+      crumb.textContent=crumb.title;
+    }else{
+      const label=document.createElement("span");
+      label.textContent=crumb.title;crumb.append(label);
+      crumb.onclick=()=>openScope(id);
+    }
+    return crumb;
+  }));
+  revealLevel();
+}
+// Only explicit picks toggle selection. Refreshes after edits must keep the target.
+function pickTarget(id){
+  select(id===chosen?null:id);
+}
 function selectHit(id,enter=false){
-  if(!instances.has(id)||busy)return;
+  if(busy)return;
+  if(id==null){if(chosen)select(null);return;}
+  if(!instances.has(id))return;
   if(scope&&!tree.ancestors(id).includes(scope))scope=null;
   let target=tree.pick(id,scope);
   if(enter&&groups.has(target)){
@@ -100,7 +131,8 @@ function selectHit(id,enter=false){
   const path=instances.get(id).systemPath||[];
   for(let i=1;i<=path.length;i++)folded.delete(JSON.stringify(path.slice(0,i)));
   for(const uid of tree.ancestors(target))folded.delete("group:"+uid);
-  structure.reveal(target);select(target);
+  structure.reveal(target);
+  if(enter)select(target);else pickTarget(target);
   if(!document.querySelector("main").classList.contains("panel-hidden"))
     $('#parts button[aria-current="true"]')?.scrollIntoView({block:"nearest"});
 }
@@ -126,7 +158,7 @@ function lock(value){
   $("#models").inert=value;$("#version").disabled=value;$("#attachments").inert=value;buttons();
 }
 const structure=sceneStructure({tree,instances,folded,unavailable,isHidden,visibility,
-  choose:id=>{scope=tree.parent.get(id);select(id);}
+  choose:id=>{scope=tree.parent.get(id);pickTarget(id);}
 });
 for(const btn of document.querySelectorAll(".tools button, .view-options button.surface")){
   btn.title=btn.querySelector("span")?.textContent||btn.textContent.trim();
@@ -143,7 +175,11 @@ function list(){
 }
 function fillVectors(item){
   for(const key of Object.keys(vectors)){
-    item[key]?.forEach((value,i)=>{$("#"+key+i).value=Number(value.toPrecision(8));});
+    item[key]?.forEach((value,i)=>{
+      const field=$("#"+key+i);
+      field.value=Number(value.toPrecision(8));
+      field.title=field.value;
+    });
   }
 }
 // Tabs keep the selected item in view. Only the property area scrolls.
@@ -183,8 +219,7 @@ function select(id){
   $("[data-mode=scale]").disabled=!!assembly;
   view.select(chosen,editable&&!blocked?chosen:null,assembly?{root:item,items:members}:null);
   list();
-  $("#scope-bar").hidden=!scope;
-  $("#assembly-path").textContent=scope?[...tree.ancestors(scope),scope].map(i=>groups.get(i).name).join(" / "):"";
+  showScope();
   $("#assembly-tools").hidden=!assembly;
   $("#assembly-note").hidden=!assembly;
   $("#focus-selected").disabled=!item||!tree.leaves(id).some(i=>!isHidden(i.id)&&!unavailable.has(i.id));
@@ -244,6 +279,7 @@ function makeFields(){
         if(!Number.isFinite(value)||Math.abs(value)>1e9||(key==="scale"&&value<=0)){
           status("请输入有效数值，缩放必须大于零。",true);fillVectors(item);return;
         }
+        box.title=box.value;
         if(groups.has(chosen)){
           const pose={position:[...item.position],rotation:[...item.rotation]};
           pose[key][i]=value;transformChanged(chosen,pose);return;
@@ -400,7 +436,9 @@ document.addEventListener("keydown",e=>{
   if(document.body.classList.contains("photo"))photoMode(false);
   else if(!$("#sheet").hidden){e.preventDefault();settings(false);$("#settings").focus();}
   else if(!pendingDecal&&!lightPanel?.open&&!document.body.classList.contains("route-mode")){
-    if(measuring)measureMode(false);else leaveScope();
+    if(measuring)measureMode(false);
+    else if(scope)leaveScope();
+    else if(chosen&&!busy)select(null);
   }
 });
 $("#grid").onchange=e=>view?.showGrid(e.target.checked);
@@ -502,10 +540,13 @@ $("#system-path").onchange=()=>{
 };
 $("#scale-mode").onchange=e=>view.uniform(e.target.value==="uniform");
 $("#panel").onclick=e=>{
+  const button=e.currentTarget,focused=document.activeElement===button;
   const collapsed=document.querySelector("main").classList.toggle("panel-hidden");
-  e.currentTarget.setAttribute("aria-expanded",String(!collapsed));
+  $(collapsed?"#panel-dock":".structure-heading").prepend(button);
+  button.setAttribute("aria-expanded",String(!collapsed));
+  if(focused)button.focus({preventScroll:true});
   const label=collapsed?"打开场景面板":"收起场景面板";
-  e.currentTarget.title=label;e.currentTarget.setAttribute("aria-label",label);
+  button.title=label;button.setAttribute("aria-label",label);
   $("#panel use").setAttribute("href","/library-ui/vendor/scene-icons.svg#panel-right-"+(collapsed?"open":"close"));
 };
 $("#focus-selected").onclick=()=>view?.focusSelected();

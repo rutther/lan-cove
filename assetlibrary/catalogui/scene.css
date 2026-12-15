@@ -75,13 +75,9 @@ dialog{width:min(450px,92vw);color:var(--ink);padding:18px;max-height:85dvh}dial
 .dev-stamp{white-space:nowrap;color:var(--action-text,var(--action));font-size:11px;font-weight:600}
 aside{width:clamp(310px,25vw,360px);flex:none}
 .structure-actions{flex-wrap:wrap}
-#scope-bar button{font-size:12px;white-space:nowrap}
 #group-members summary{padding-block:5px;font-size:13px}
 #group-members summary small{float:inline-end}
 #group-members details label{margin-inline-start:16px}
-#scope-bar{position:absolute;top:68px;left:12px;max-width:min(72%,520px);border-radius:7px;background:var(--paper);box-shadow:var(--shadow);display:flex;align-items:center;gap:10px;padding:4px 10px 4px 4px;font-size:13px}
-#assembly-path{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.photo #scope-bar,.route-mode #scope-bar{display:none}
 #group-members{border-block:1px solid var(--line);margin:9px 0 4px;padding-block:4px}
 #group-members label{padding:6px 4px;cursor:pointer;border-radius:4px}
 #group-members label:hover{background:var(--hover)}
@@ -91,6 +87,5 @@ aside{width:clamp(310px,25vw,360px);flex:none}
 .group-kind button{flex:1;border:0;background:none;font-size:13px}
 .group-kind button[aria-pressed=true]{background:var(--paper);font-weight:650;box-shadow:0 1px 4px #00123418}
 #apply-group{width:100%;min-height:34px}
-@media(max-width:980px){#scope-bar{top:102px}}
-@media(max-width:720px){aside{width:min(316px,86vw)}#compute-location{display:none}#scope-bar{top:auto;bottom:64px}}
+@media(max-width:720px){aside{width:min(316px,86vw)}#compute-location{display:none}}
 @media(max-width:520px){.dev-stamp{display:none}}

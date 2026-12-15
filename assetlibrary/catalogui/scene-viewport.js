@@ -396,9 +396,20 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     const hit=modelHit(e);
     if(hit){orbit.target.copy(hit.point);orbit.update();render();}
   });
-  canvas.addEventListener("pointerdown", e => {gizmoDrag=false;start=[e.clientX,e.clientY];}, true);
+  // A returning orbit drag or a pinch can finish at its starting pixel.
+  function moved(e){
+    return !start||e.pointerId!==start.id||Math.hypot(e.clientX-start.x,e.clientY-start.y)>4;
+  }
+  canvas.addEventListener("pointerdown", e => {
+    gizmoDrag=false;
+    start=e.isPrimary&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+  }, true);
+  canvas.addEventListener("pointermove",e=>{if(start&&moved(e))start=null;});
+  canvas.addEventListener("pointercancel",()=>{start=null;});
   canvas.addEventListener("pointerup", e => {
-    if (photoMode || !start || gizmoDrag || e.button!==0 || Math.hypot(e.clientX-start[0],e.clientY-start[1])>4) return;
+    const pick=!photoMode&&!gizmoDrag&&e.button===0&&!moved(e);
+    start=null;
+    if(!pick||document.body.classList.contains("route-mode"))return;
     const hit=modelHit(e);
     if(placingLamp){const p=lightSurface(ray,hit);if(p)lamps.pointAt(p);bench.placed(!!p);return;}
     if(decalPick){
@@ -429,7 +440,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     }
     let obj=hit?.object;
     while(obj && obj.parent!==content) obj=obj.parent;
-    if(obj) onSelect(obj.userData.instance);
+    if(!lightingOpen)onSelect(obj?.userData.instance??null);
   });
   let batching=false;
   const originals=new Map();

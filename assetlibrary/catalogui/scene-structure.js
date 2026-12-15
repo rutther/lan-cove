@@ -115,6 +115,7 @@ export function sceneStructure({tree,instances,folded,unavailable,isHidden,visib
     name.append(icon(({assembly:"boxes",system:"folder",duplicates:"layers",part:"box"})[n.type]),caption);
     if(n.item){
       name.dataset.id=n.item.id;
+      name.setAttribute("aria-pressed",String(n.item.id===chosen));
       if(n.item.id===chosen){name.setAttribute("aria-current","true");row.classList.add("selected");}
       name.onclick=()=>{
         choose(n.item.id);
@@ -129,6 +130,10 @@ export function sceneStructure({tree,instances,folded,unavailable,isHidden,visib
       name.onclick=()=>toggle.click();
     }
     row.append(name);
+    // Include the indent and quantity, but never change selection from an eye or twist.
+    row.onclick=e=>{
+      if(e.target===row||e.target.classList.contains("node-count"))name.click();
+    };
     const leaves=n.items.flatMap(i=>tree.leaves(i.id));
     const total=leaves.length,visible=leaves.filter(i=>!isHidden(i.id)&&!unavailable.has(i.id)).length;
     const partial=visible>0&&visible<total;
@@ -176,6 +181,14 @@ export function sceneStructure({tree,instances,folded,unavailable,isHidden,visib
     }
     panel.scrollTop=scroll;
   }
+  // The property pane and narrow layouts both change the available tree height.
+  new ResizeObserver(()=>{
+    const row=panel.querySelector(".selected");
+    if(!row?.getClientRects().length)return;
+    const bounds=panel.getBoundingClientRect(),rect=row.getBoundingClientRect();
+    if(rect.top<bounds.top)panel.scrollTop+=rect.top-bounds.top;
+    else if(rect.bottom>bounds.bottom)panel.scrollTop+=rect.bottom-bounds.bottom;
+  }).observe(panel);
   find.oninput=()=>{filterFolded.clear();render(chosen);panel.scrollTop=0;};
   // Navigate without changing the current transform target. Enter selects it.
   panel.addEventListener("keydown",e=>{
