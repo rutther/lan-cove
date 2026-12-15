@@ -141,7 +141,7 @@ class Library:
 
     @contextmanager
     def connect(self, write=False, maintenance=False):
-        db = sqlite3.connect(self.database, timeout=12, isolation_level=None)
+        db = sqlite3.connect(self.database, timeout=12, isolation_level=None, uri=getattr(self, "use_uri", False))
         db.row_factory = sqlite3.Row
         try:
             db.execute("PRAGMA foreign_keys=ON")

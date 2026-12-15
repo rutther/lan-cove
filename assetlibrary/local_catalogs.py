@@ -126,7 +126,7 @@ def describe(saved, *, items=None, guest=False):
                 sizes = catalog.listed_bytes("") if {"files", "external_members", "scene_model_files"} <= tables else "p.file_size"
                 result["items"] = [dict(row) for row in db.execute("SELECT p.*, " + sizes + " AS bytes FROM ( " + """
                     SELECT a.id,a.name,f.name AS folder,m.folder AS folder_id,m.kind,
-                           v.filename,v.id AS version,v.num AS number,v.preview,m.modified,v.size AS file_size
+                           v.filename,v.id AS version,v.num AS number,v.preview,m.modified,m.rev,v.size AS file_size
                     """ + catalog.BASE + """ LEFT JOIN folders f ON f.id=m.folder
                     WHERE m.deleted IS NULL AND (?='assets' OR m.kind='scene')
                     ) p ORDER BY p.name COLLATE NOCASE,p.id""", (items,))]
@@ -174,6 +174,8 @@ def directories(home, current, *, items=None, shared_rows=None):
                 qualify_item(row["key"], item)
         else:
             row["root"] = root
+            if root and saved.get("instance_id"):
+                row["binding"] = binding(saved)
         result.append(row)
     return result
 
@@ -263,3 +265,36 @@ class GuestLibrary(Library):
             if access_keys.mandatory(db):
                 raise Problem("此目录需要访问密钥。", 403)
             yield db
+
+
+def binding(saved):
+    """A path locates a registration. The identity pair detects replaced indexes."""
+    return hashlib.sha256((saved["library_id"] + ":" + saved["instance_id"]).encode()).hexdigest()
+
+
+class RegisteredLibrary(Library):
+    """Desktop owner only. Never initialize or migrate a directory on access."""
+    use_uri = True
+
+    def __init__(self, saved, expected):
+        if not saved or not saved.get("instance_id") or expected != binding(saved):
+            raise Problem("目录已更换，请刷新。", 409)
+        self.saved = saved
+        self.root = Path(saved["root"])
+        self.database = (self.root / "library.sqlite3").as_uri() + "?mode=rw"
+        self.blobs = self.root / "objects"
+
+    @contextmanager
+    def connect(self, write=False, maintenance=False):
+        try:
+            if not write:
+                with saved_index(self.saved) as db:
+                    yield db
+                return
+            with super().connect(write=True) as db:
+                identity = db.execute("SELECT library_id,instance_id FROM library_identity").fetchone()
+                if not identity or binding(identity) != binding(self.saved):
+                    raise Problem("目录已更换，请刷新。", 409)
+                yield db
+        except sqlite3.OperationalError as exc:
+            raise Problem("目录暂时不可读写，请检查连接后重试。", 409) from exc

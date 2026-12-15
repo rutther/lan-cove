@@ -135,7 +135,7 @@ def validate_site(lib,rows,kind):
 
 def register_catalog(app,lib,shared,updater=None):
     primary = lib
-    lib = LocalProxy(lambda: getattr(g, "guest_library", primary))
+    lib = LocalProxy(lambda: getattr(g, "owner_directory", getattr(g, "guest_library", primary)))
     api=Blueprint("catalog",__name__,url_prefix="/api/v1")
     local=not shared
 
@@ -248,6 +248,19 @@ def register_catalog(app,lib,shared,updater=None):
 
     @api.before_request
     def write_permission():
+        if "directory" in request.args:
+            desktop = desktop_catalogs()
+            allowed = {"item", "move", "trash_preview", "trash_batch", "trash", "scene_package",
+                       "download", "info", "tag_modify", "listing"}
+            if desktop is None or request.endpoint.split(".")[-1] not in allowed or g.access:
+                raise Problem("此操作需要服务电脑上的目录管理权限。", 403)
+            saved = desktop.registered_directory(request.args["directory"])
+            g.owner_directory = local_catalogs.RegisteredLibrary(saved, request.args.get("binding"))
+            if request.method in ("GET", "HEAD") and request.endpoint in {"catalog.download", "catalog.scene_package"}:
+                with lib.connect() as db:
+                    if not db.execute("SELECT 1 FROM versions v JOIN media m ON m.asset=v.asset "
+                                      "WHERE v.id=? AND m.deleted IS NULL", (request.view_args["version"],)).fetchone():
+                        raise Problem("版本已不可用。", 404)
         if request.method not in ("GET","HEAD","OPTIONS"):
             if not (g.access and request.endpoint in access_keys.WRITE_FLAGS and g.access[access_keys.WRITE_FLAGS[request.endpoint]]):
                 team.allowed(g.actor)
@@ -326,6 +339,16 @@ def register_catalog(app,lib,shared,updater=None):
                 for row in rows:
                     lib.publish_file(row["staged"],row["digest"],row["size"])
                 return value
+            if hasattr(g, "owner_directory") and request.endpoint in {"catalog.move", "catalog.trash_batch"}:
+                if not isinstance(data.get("items"), list) or "folder" in data and request.endpoint=="catalog.trash_batch":
+                    raise Problem("需要逐项确认来源和版本。")
+                for entry in data["items"]:
+                    if not isinstance(entry,dict) or "version" not in entry:
+                        raise Problem("请刷新后重新选择版本。",409)
+                    latest = db.execute("SELECT id FROM versions WHERE asset=? ORDER BY num DESC LIMIT 1",
+                                        (entry.get("id"),)).fetchone()
+                    if (latest[0] if latest else None) != entry["version"]:
+                        raise Problem("资产版本已变化，请重新选择。",409)
             result=catalog.once(db,request.headers.get("Idempotency-Key"),scope+" "+request.method+" "+request.path,data,rows,apply)
             if local:
                 for version in result.get("versions",[]):
@@ -422,7 +445,7 @@ def register_catalog(app,lib,shared,updater=None):
     def tag_modify(key):
         data=object_body() if request.method=="PATCH" else {}
         def change(db):
-            lookup(db,"tags",key)
+            current_tag=lookup(db,"tags",key)
             affected=[r[0] for r in db.execute("SELECT asset FROM labels WHERE tag=?",(key,))]
             if request.method=="DELETE":
                 db.execute("DELETE FROM labels WHERE tag=?",(key,))
@@ -432,6 +455,12 @@ def register_catalog(app,lib,shared,updater=None):
                 if db.execute("SELECT 1 FROM tags WHERE normalized=? AND id<>?",(catalog.normalize(name),key)).fetchone():
                     raise Problem("已有同名标签。",409)
                 db.execute("UPDATE tags SET name=?,normalized=? WHERE id=?",(name,catalog.normalize(name),key))
+                for saved in db.execute("SELECT id,query FROM quick_filters").fetchall():
+                    parts = parse_qsl(saved["query"])
+                    updated = [(k, name if k=="tag" and catalog.normalize(v)==current_tag["normalized"] else v)
+                               for k,v in parts]
+                    if updated != parts:
+                        db.execute("UPDATE quick_filters SET query=? WHERE id=?", (urlencode(updated),saved["id"]))
             for asset in affected:
                 db.execute("UPDATE media SET rev=rev+1,modified=? WHERE asset=?",(now(),asset))
                 catalog.reindex(db,asset)
