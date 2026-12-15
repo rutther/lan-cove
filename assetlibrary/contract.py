@@ -27,7 +27,7 @@ def contract():
     folder=obj({"id":string,"name":string,"parent":nullable,"color":color})
     asset["allOf"][1]["properties"]["ingest_notes"]=array(string)
     visible_folder=obj({**folder["properties"],"path":array(string),"color_order":integer,"automatic_color":color})
-    info=obj({"version":string,"ingest_guide":string,"ingest_summary":string,"root":nullable,"local":{"type":"boolean"},"folders":array(visible_folder),
+    info=obj({"version":string,"revision":string,"build_commit":string,"ingest_guide":string,"ingest_summary":string,"root":nullable,"local":{"type":"boolean"},"folders":array(visible_folder),
               "tags":array(obj({"id":string,"name":string,"count":integer})),"saved":array(obj({"id":string,"name":string,"query":string})),"types":{"type":"object"},"counts":{"type":"object"},"trash":integer,
               "unassigned":integer,"scene_limit":integer,"scene_counts":{"type":"object","additionalProperties":integer},"features":array(string)})
     for name in ("local","development_checkout","desktop_settings","local_directories","access_key","restricted_folders","can_download","can_create","can_group","can_upload","can_manage","guest"):
