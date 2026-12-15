@@ -115,6 +115,8 @@ def archive(package, ui):
                 '"./vendor/scene-three.min.js"', '"scene-three"')
             module = module.replace('import {createSceneView} from "./scene-viewport.js";',
                                     (ui/"scene-viewport.js").read_text(encoding="utf8"))
+            module = module.replace('import {sceneDraw} from "./scene-draw.js";',
+                                    (ui/"scene-draw.js").read_text(encoding="utf8"))
             offline_manifest = dict(package["manifest"])
             surface_file = offline_manifest.get("surfaceFile")
             if isinstance(surface_file, str) and re.fullmatch(r"lancove-surfaces(?:-[a-zA-Z0-9_-]{1,80})?\.json", surface_file):

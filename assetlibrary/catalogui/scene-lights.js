@@ -60,6 +60,7 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
     }
     if(type==='point') return new T.PointLight();
     const light = new T.SpotLight(); light.penumbra=.48;
+    light.shadow.autoUpdate=false;
     light.shadow.mapSize.set(1024,1024);light.shadow.normalBias=.012;light.shadow.bias=-.00008;
     rig.add(light.target); return light;
   }
@@ -111,17 +112,22 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
       if(!s){ s=available[l.type].pop()??newSlot(l.type); sources.set(l.id,s); }
       const pos=lampPosition(T, l);
       const target=new T.Vector3(...l.target);
-      if(s.isSpotLight && (s.castShadow!==l.shadow || (l.shadow &&
-          (!s.position.equals(pos)||!s.target.position.equals(target)||s.angle!==deg(l.beam/2)))))shadowsDirty=true;
-      if(s.isSpotLight && s.castShadow!==l.shadow)shaderRevision++;
+      const active=!original && l.enabled && (solo===null || solo===l.id);
+      if(s.isSpotLight){
+        const cast=Boolean(l.shadow && active && l.power>0);
+        if(s.castShadow!==cast){shadowsDirty=true;shaderRevision++;}
+        if(cast && (!s.castShadow || !s.position.equals(pos) || !s.target.position.equals(target) || s.angle!==deg(l.beam/2))){
+          s.shadow.needsUpdate=true;shadowsDirty=true;
+        }
+        s.target.position.copy(target);s.angle=deg(l.beam/2);s.castShadow=cast;
+      }
       s.position.copy(pos); s.color.copy(lightColor(T, l.kelvin));
-      s.intensity=(!original && l.enabled && (solo===null || solo===l.id)) ? energies[l.type]*l.power/100 : 0;
+      s.intensity=active ? energies[l.type]*l.power/100 : 0;
       if(s.isRectAreaLight){ s.width=l.width; s.height=l.width*.625; s.lookAt(target); }
-      if(s.isSpotLight){ s.target.position.copy(target); s.angle=deg(l.beam/2); s.castShadow=Boolean(l.shadow); }
       if(s.isPointLight) s.distance=l.range;
     }
     rig.visible=editing || entries.length>0;
-    setLocalShadows(entries.some(l=>l.type==='spot'&&l.shadow),shadowsDirty);
+    setLocalShadows([...sources.values()].some(s=>s.castShadow),shadowsDirty);
     updateGuide(); redraw(afterPaint);
   }
   function create(type,target,cameraPosition,overrides) {
@@ -138,6 +144,7 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
   return {
     get shaderRevision(){return rig.visible ? shaderRevision : 0;},
     prepare(){prepareSlots();},
+    invalidateShadows(){for(const light of sources.values())if(light.castShadow)light.shadow.needsUpdate=true;},
     get entries(){return entries;}, get active(){return current();}, get solo(){return solo;}, get original(){return original;},
     get guides(){return guides;}, get markersVisible(){return editing && guides && !original;},
     get canUndo(){return undo.length>0;}, get canRedo(){return redo.length>0;},

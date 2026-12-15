@@ -8,7 +8,7 @@ const base = path.resolve("build/scene-gpu-toolchain");
 const output = path.resolve("assetlibrary/catalogui/vendor");
 const entries = {
   "scene-gpu": [
-    'export {WebGPURenderer,PMREMGenerator,RectAreaLightNode,BoxHelper,Plane,LineSegments,LineDashedMaterial,RectAreaLight,SpotLight,PointLight,CanvasTexture,SRGBColorSpace,RepeatWrapping,MeshStandardMaterial,Mesh,PlaneGeometry,ShadowMaterial,PCFShadowMap,Line,LineBasicMaterial,ACESFilmicToneMapping,Scene,Group,Box3,BufferGeometry,Float32BufferAttribute,MeshLambertMaterial,Vector2,Vector3,PerspectiveCamera,Color,HemisphereLight,DirectionalLight,GridHelper,Raycaster,LoadingManager,MathUtils} from "three/webgpu";',
+    'export {WebGPURenderer,PMREMGenerator,RectAreaLightNode,BoxHelper,InstancedMesh,Plane,LineSegments,LineDashedMaterial,RectAreaLight,SpotLight,PointLight,CanvasTexture,SRGBColorSpace,RepeatWrapping,MeshStandardMaterial,Mesh,PlaneGeometry,ShadowMaterial,PCFShadowMap,Line,LineBasicMaterial,ACESFilmicToneMapping,Scene,Group,Box3,BufferGeometry,Float32BufferAttribute,MeshLambertMaterial,Vector2,Vector3,PerspectiveCamera,Color,HemisphereLight,DirectionalLight,GridHelper,Raycaster,LoadingManager,MathUtils} from "three/webgpu";',
     'export {RectAreaLightTexturesLib} from "three/addons/lights/RectAreaLightTexturesLib.js";',
     'export {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";',
     'export {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";',

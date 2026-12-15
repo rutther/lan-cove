@@ -1,3 +1,5 @@
+import {sceneDraw} from "./scene-draw.js";
+
 export function createSceneView(host, onSelect, onTransform, fileUrl = item => "/api/v1/versions/"+encodeURIComponent(item.version)+"/files/"+item.ordinal+"?inline=1", pipeline) {
   const T=pipeline.T;
   const scene = new T.Scene();
@@ -44,6 +46,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   renderer.toneMapping=T.ACESFilmicToneMapping;
   scene.add(handles,sky);
   const key = new T.DirectionalLight(0xfff6e9, 2.8);
+  key.shadow.autoUpdate=false;
   const lightDirection=new T.Vector3(-4,8,5);
   key.position.copy(lightDirection);
   scene.add(key);
@@ -52,6 +55,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   scene.add(grid);
   const content = new T.Group();
   scene.add(content);
+  const drawing=sceneDraw(T,renderer,scene,content);
   const ground=new T.Mesh(new T.PlaneGeometry(1,1),new T.ShadowMaterial({opacity:dark?.42:.28,depthWrite:false}));
   const shadowFloor=ground.material, solidFloor=new T.MeshStandardMaterial({color:0xaeb3b6,roughness:.9,metalness:0});
   let floorStyle={mode:"original"}, groundGeneration=0, currentImage="", floorMap=null;
@@ -102,6 +106,10 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   }
   function updateBounds(){
     if(!boundsDirty)return;
+    // Camera motion leaves world-space shadow maps valid.
+    drawing.sync();
+    key.shadow.needsUpdate=true;
+    lamps?.invalidateShadows();
     bounds.makeEmpty();
     for(const obj of content.children)if(obj.visible)bounds.expandByObject(obj);
     boundsDirty=false;
@@ -238,6 +246,9 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     render();
   });
   resize.observe(host);
+  const canvas = renderer.domElement;
+  function restored(){boundsDirty=true;render();}
+  canvas.addEventListener("webglcontextrestored",restored);
   orbit.addEventListener("change", render);
   transform.addEventListener("change", render);
   let decalPick=null;
@@ -275,7 +286,6 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     firstPoint=null;
     if(line){scene.remove(line);line.geometry.dispose();line.material.dispose();line=null;}
   }
-  const canvas = renderer.domElement;
   // A close-up pan can move several screen pixels before OrbitControls emits change.
   canvas.addEventListener("pointermove",e=>{
     if(e.buttons===2 && orbit.enabled && orbit.enablePan)render();
@@ -504,6 +514,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     readySurfaces(){return Promise.all([...loadingMarks,readyLighting()]);},
     async presentFirstFrame(report){
       await Promise.all([...loadingMarks]);
+      updateBounds();
       await compileLighting(report,"准备场景材质");
       compiledLights=lamps?.shaderRevision||0;
       report("绘制首帧");
@@ -564,6 +575,8 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       disposed=true;cancelAnimationFrame(warmFrame);resize.disconnect();cancelAnimationFrame(pendingFrame);observed=null;
       if(reportingLights)pipeline.lightingProgress?.(null);
       if(lightingCompile)await lightingCompile;
+      canvas.removeEventListener("webglcontextrestored",restored);
+      drawing.dispose();
       lamps?.dispose();lampHandles?.dispose();skyMap?.dispose();
       transform.detach();transform.dispose();orbit.dispose();clearLine();
       outline.geometry.dispose();
@@ -605,6 +618,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
         const response=await fetch(url);
         if(!response.ok) throw Error("无法读取模型文件（"+response.status+"）");
         const parsed=await loader.parseAsync(await response.arrayBuffer(),"");
+        drawing.register(parsed.scene);
         parsed.scene.traverse(obj=>{
           if(!obj.isMesh)return;
           const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -620,6 +634,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       obj.add(T.clone(source));
       if(key.castShadow||localShadows)obj.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true;});
       content.add(obj);
+      drawing.topologyChanged();
       byId.set(item.id,obj);
       apply(item);
     },
@@ -645,7 +660,15 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     measure(callback){measure=callback;clearLine();if(callback)transform.detach();render();},
     select(id,movable=id,group=null){selectedId=id;movableId=movable;assembly=group;updateSelection();},
     mode(value){transform.setMode(value);sizeTransform();},
-    remove(id){boundsDirty=true;transform.detach();if(byId.has(id)){const group=byId.get(id);if(group.userData.markLayer)releaseMarks(group.userData.markLayer);content.remove(group);}byId.delete(id);originals.delete(id);render();},
+    remove(id){
+      boundsDirty=true;transform.detach();
+      const group=byId.get(id);
+      if(group){
+        if(group.userData.markLayer)releaseMarks(group.userData.markLayer);
+        content.remove(group);drawing.topologyChanged();
+      }
+      byId.delete(id);originals.delete(id);render();
+    },
     fit(){
       const box=new T.Box3();for(const obj of content.children)if(obj.visible)box.expandByObject(obj);
       if(box.isEmpty()) return;
@@ -662,14 +685,17 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       for(const obj of concealed)obj.visible=true;
       if(line)line.visible=false;
       const hadSelection=selection?.visible;if(selection)selection.visible=false;lamps?.clean(true);
-      handles.visible=false;boundsDirty=true;updateClipPlanes();
-      renderer.render(scene,camera);
       const image=document.createElement("canvas");
-      image.width=Math.min(canvas.width,900);image.height=Math.max(1,Math.round(canvas.height*image.width/canvas.width));
-      image.getContext("2d").drawImage(canvas,0,0,image.width,image.height);
-      for(const obj of concealed)obj.visible=false;
-      if(line)line.visible=true;
-      if(selection)selection.visible=hadSelection;lamps?.clean(photoMode);handles.visible=visible;boundsDirty=true;render();
+      try{
+        handles.visible=false;boundsDirty=true;updateClipPlanes();
+        renderer.render(scene,camera);
+        image.width=Math.min(canvas.width,900);image.height=Math.max(1,Math.round(canvas.height*image.width/canvas.width));
+        image.getContext("2d").drawImage(canvas,0,0,image.width,image.height);
+      }finally{
+        for(const obj of concealed)obj.visible=false;
+        if(line)line.visible=true;
+        if(selection)selection.visible=hadSelection;lamps?.clean(photoMode);handles.visible=visible;boundsDirty=true;render();
+      }
       return new Promise(resolve=>image.toBlob(resolve,"image/png"));
     }
   };
