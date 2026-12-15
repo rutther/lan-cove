@@ -94,7 +94,7 @@ def legacy_desktop_checkpoint(home, install, previous, old_version, current):
     updater.desktop=True
     launch=dict(root=str(root),desktop=True,port=saved.get("port",8786),host=saved.get("bind","127.0.0.1"),
                 shared=saved.get("shared",False),lan_browse=saved.get("lan_browse",True))
-    record={"from":old_version,"to":current,"status":"pending","root":str(root),
+    record={"from":old_version,"to":current,"to_build":updater.build,"status":"pending","root":str(root),
             "identity":actual,"launch":launch,"checkpoint":str(folder),"started":time.time()}
     snapshot(root,home,folder)
     shutil.copy2(previous,folder/"AssetTeam.exe")

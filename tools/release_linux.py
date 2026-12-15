@@ -1,6 +1,8 @@
 """Build an offline Python server bundle from the release wheel and locked runtime."""
 import argparse
 import hashlib
+import json
+import runpy
 import importlib.metadata as metadata
 import shutil
 import tarfile
@@ -60,6 +62,13 @@ def build(out):
             return member
         with tarfile.open(archive, "w:gz", compresslevel=6) as tar:
             tar.add(app, arcname=label, filter=permissions)
+    stamp = runpy.run_path(str(ROOT/"assetlibrary"/"_build.py"))
+    if stamp["COMMIT"]:
+        names = [f"LanCove-{version}-Windows-x64-Setup.exe", archive.name]
+        manifest = dict(format="lancove.build/1", version=version, revision=stamp["REVISION"],
+                        build=stamp["BUILD"], commit=stamp["COMMIT"],
+                        packages={name: hashlib.sha256((out/name).read_bytes()).hexdigest() for name in names})
+        (out/"lancove-build.json").write_bytes((json.dumps(manifest, indent=2) + "\n").encode("ascii"))
     sums = [hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.name for p in sorted(out.iterdir())
             if p.is_file() and p.name != "SHA256SUMS.txt"]
     (out/"SHA256SUMS.txt").write_bytes(("\n".join(sums)+"\n").encode("ascii"))

@@ -74,6 +74,7 @@ def consume_assistant_retry(updater):
         TASK_ID.fullmatch(str(data.get("id", "")))
         and data["id"] == task.get("id") == record.get("task_id")
         and record.get("to") == updater.current
+        and (not record.get("to_build") or record["to_build"] == getattr(updater, "build", None))
         and record.get("status") == "pending"
     )
 
@@ -135,7 +136,7 @@ def _publish_show(path, config, version=None):
     if version:
         if not VERSION.fullmatch(version) or not all(config.get(k) for k in ("root", "instance", "url")):
             raise ValueError("Invalid installation request")
-        request.update(version=version, created=time.time(), root=config["root"],
+        request.update(version=version, digest=config.get("status", {}).get("latest_digest"), created=time.time(), root=config["root"],
                        instance=config["instance"], url=config["url"])
         # The helper removes this permit before the live preflight. Any replay finds it gone.
         atomic_json(path.with_name(f"install-{request['id']}.json"), request)
@@ -274,6 +275,7 @@ def _evidence(task):
     if (
         record.get("task_id") != task["id"]
         or record.get("to") != task.get("version")
+        or (task.get("digest") and record.get("package_digest") != task["digest"])
         or record.get("root") != task.get("root")
     ):
         return {}, None, None
@@ -557,6 +559,7 @@ class Assistant:
             config["instance"] = original_instance
         self.error = ""
         target = self.status.get("latest")
+        digest = self.status.get("latest_digest")
         source_version = self.status.get("current") or config.get("current", "")
         self.draw()
 
@@ -579,10 +582,13 @@ class Assistant:
                         if not target or not VERSION.fullmatch(target):
                             raise ValueError("Invalid release version")
                         extra["version"] = target
+                        if digest:
+                            extra["digest"] = digest
                     if action == "install":
                         task = {
                             "id": uuid.uuid4().hex,
-                            "version": target,
+                            "version": target, "digest": digest,
+                            "target_label": self.status.get("latest_label"),
                             "root": config["root"],
                             "name": config.get("name", ""),
                             "url": config.get("url", ""),
@@ -592,7 +598,7 @@ class Assistant:
                             "started": time.time(),
                         }
                         atomic_json(self.task_path, task)
-                        extra = {"version": target, "task_id": task["id"], "require_prepared": True}
+                        extra.update(task_id=task["id"], require_prepared=True)
                     result = _request(config, "preflight" if action == "confirm_install" else action, **extra)
                 self.inbox.put((action, result, task, None, config))
             except (OSError, ValueError, KeyError, http.client.HTTPException) as exc:
@@ -679,7 +685,7 @@ class Assistant:
                     self.offline_version = result["release"]
                 elif result:
                     self.online = True
-                    release_changed = result.get("latest") != self.status.get("latest")
+                    release_changed = any(result.get(k) != self.status.get(k) for k in ("latest", "latest_digest"))
                     self.status = result
                     if action in ("check", "download") or release_changed or not result.get("package_ready"):
                         self.preflight = {}
@@ -695,6 +701,7 @@ class Assistant:
                 live_config = _read(self.path)
                 if (result.get("state") == "available" and result.get("installable") is True
                         and result.get("package_ready") is True and result.get("latest") == intent["version"]
+                        and result.get("latest_digest") == intent.get("digest")
                         and self.preflight.get("state") == "ready" and _intent_matches(intent, live_config)
                         and _read(self.path.with_name("show.json")).get("id") == intent["id"]):
                     self.deferred_click = None
@@ -788,6 +795,11 @@ class Assistant:
         if verified and self.record.get("to"):
             current = self.record["to"]
         live_label = t("当前版本", "Current version") if self.online or verified else t("上次确认", "Last confirmed")
+        if verified and self.record.get("to_build"):
+            current = current + " · #" + str(self.record["to_build"])
+        elif self.online:
+            current = status.get("current_label") or current
+        target = self.task.get("target_label") or status.get("latest_label") or target
         meta = live_label + "   " + (current or "—")
         # A development build can be ahead of the published channel.
         # Only show a version transition when the update UI has a target.

@@ -36,7 +36,7 @@ export async function mountUpdates(root){
     const busy = ["checking","downloading","installing","restarting"].includes(next.state);
     if (next.state === "installing" || next.state === "restarting") awaitingRestart = true;
     const titles = {idle:"当前版本", checking:"正在检查更新", current:"已是最新正式版", downloading:"正在下载更新",
-      available:"发现新版 " + next.latest, installing:"正在更新", restarting:"服务正在重启",error:"更新未完成"};
+      available:"发现新版 " + (next.latest_label||next.latest), installing:"正在更新", restarting:"服务正在重启",error:"更新未完成"};
     byId("headline").textContent = titles[next.state];
     if(next.state==="current" && next.latest && next.latest!==next.current)
       byId("headline").textContent="更新源中的正式版：v"+next.latest;
@@ -44,11 +44,11 @@ export async function mountUpdates(root){
       root.querySelector(".version-label").textContent="览库 · 开发工作区";
       if(next.state==="current")byId("headline").textContent="当前运行开发版";
     }
-    byId("installed").textContent = next.current;
+    byId("installed").textContent = next.current_label || next.current;
     byId("last-install").hidden = !next.last_install;
     byId("last-install").textContent = next.last_install;
     if (next.last_install && next.state !== "installing" && next.state !== "restarting") awaitingRestart = false;
-    byId("action").textContent = available ? (next.installable ? "可更新 · " + next.latest : "下载正式版") : "检查更新";
+    byId("action").textContent = available ? (next.installable ? "可更新 · " + (next.latest_label||next.latest) : "下载正式版") : "检查更新";
     if (next.desktop_window) byId("action").textContent = "打开桌面更新窗口";
     byId("action").disabled = !next.desktop_window && (busy || next.recovery);
     byId("recovery").hidden = !next.recovery;
@@ -101,8 +101,8 @@ export async function mountUpdates(root){
     if (state?.desktop_window) return command({action:"open_window"});
     if (state?.state !== "available") return command({action:"check"});
     if (!state.installable) { window.open(state.source,"_blank","noopener"); return; }
-    proposed = state.latest;
-    byId("confirm-title").textContent = "确定更新到 " + proposed + "？";
+    proposed = {version:state.latest,digest:state.latest_digest};
+    byId("confirm-title").textContent = "确定更新到 " + (state.latest_label||state.latest) + "？";
     byId("confirmation").showModal();
   };
   byId("verify").onclick=()=>command({action:"verify"});
@@ -110,7 +110,7 @@ export async function mountUpdates(root){
   byId("cancel").onclick = () => byId("confirmation").close();
   byId("confirm").onclick = () => {
     byId("confirmation").close();
-    command({action:"install",version:proposed});
+    command({action:"install",...proposed});
   };
   byId("auto").onchange = e => command({action:"auto",enabled:e.target.checked});
   await refresh();

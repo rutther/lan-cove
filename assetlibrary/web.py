@@ -74,7 +74,7 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
                 updater.preflight()
             elif data.get("action") == "download":
                 try:
-                    updater.prepare_package(data.get("version"))
+                    updater.prepare_package(data.get("version"), data.get("digest"))
                 except ValueError as exc:
                     raise Problem(str(exc), 409) from exc
             elif data.get("action") == "open_window" and callable(getattr(updater, "open_update_window", None)):
@@ -83,7 +83,7 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
                 updater.set_auto(data["enabled"])
             elif data.get("action") == "install":
                 try:
-                    updater.install(data.get("version"), lib.root, data.get("task_id"))
+                    updater.install(data.get("version"), lib.root, data.get("task_id"), data.get("digest"))
                 except ValueError as e:
                     raise Problem(str(e), 409) from e
             else:

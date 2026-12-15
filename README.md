@@ -7,7 +7,7 @@
 
 <p align="center">在自己的文件目录中管理模型、图纸、视频和网页组件，在浏览器里预览、查版本，或共享给局域网里的同事。</p>
 
-<p align="center"><strong>正式版 1.8.7</strong> · 客户端「检查更新」使用此版本</p>
+<p align="center"><strong>正式版 1.8.7 R2 · 构建 3</strong> · 客户端「检查更新」使用此版本</p>
 
 <p align="center">
   <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.7/LanCove-1.8.7-Windows-x64-Setup.exe"><img src="./docs/images/download-windows.svg" alt="下载 Windows x64 安装包（.exe）" width="204"></a>
@@ -17,13 +17,13 @@
 
 <p align="center"><a href="https://github.com/rutther/lan-cove/releases/tag/v1.8.7">1.8.7 发行说明</a> · <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.7/SHA256SUMS.txt">SHA-256 校验文件</a></p>
 
-### 1.8.7 R2 · Windows x64 候选版
+### 如何更新
 
-`main` 已包含 R2 修订，改进了跨目录筛选与多选、树状全览、标签管理和作品页。
+- **1.8.6 用户**打开「设置 → 软件更新 → 检查更新」，直接下载正式版 1.8.7 R2（构建 3）。
+- **首发 1.8.7 和 R2 候选版用户**需要手动下载上方 Windows 安装包一次。保存工作，备份各目录与外部原件，退出托盘和独立服务，保留原安装路径。启动后核对 **1.8.7 R2 · #3**。Windows 安装包未签名，下载后请核对 SHA-256。
+- 从构建 3 开始，客户端会检查同一正式版本下更高的构建号。修订版支持跨目录筛选和多选，改进树状全览、标签管理和作品页。
 
-**[下载 R2 安装包](https://github.com/rutther/lan-cove/releases/download/v1.8.7-r2/LanCove-1.8.7-R2-Windows-x64-Setup.exe)** · [R2 安装与恢复说明](https://github.com/rutther/lan-cove/releases/tag/v1.8.7-r2) · [R2 校验文件](https://github.com/rutther/lan-cove/releases/download/v1.8.7-r2/SHA256SUMS.txt)
-
-1.8.6 的「检查更新」会提供正式版 1.8.7。已安装首发 1.8.7 的用户会看到「已是最新版本」。两者都需要手动下载 R2 才能试用本次修订。安装包未签名，同版本覆盖和回退尚未实机验证。请先备份各目录及外部原件，安装后核对界面上的 **v1.8.7 R2**。
+[构建清单](https://github.com/rutther/lan-cove/releases/download/v1.8.7/lancove-build.json) · [本次构建源码](https://github.com/rutther/lan-cove/tree/v1.8.7-build.3) · [首发归档](https://github.com/rutther/lan-cove/releases/tag/v1.8.7-r1)
 
 ## 看一版作品用了哪些文件
 

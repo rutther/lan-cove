@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from assetlibrary import __version__
+from assetlibrary import __version__, BUILD, REVISION
 from assetlibrary.agent_discovery import agent_discovery
 from assetlibrary.contract import contract
 
@@ -114,7 +114,7 @@ def make_release(out, msi_python=None, makensis=None):
         installers.append(installer)
         if makensis:
             setup = out / f"LanCove-{__version__}-Windows-x64-Setup.exe"
-            subprocess.run([makensis, "/V2", "/INPUTCHARSET", "UTF8", f"/DVERSION={__version__}",
+            subprocess.run([makensis, "/V2", "/INPUTCHARSET", "UTF8", f"/DVERSION={__version__}", f"/DBUILD={BUILD}", f"/DREVISION={REVISION}",
                             f"/DMSI={installer}", f"/DSETUP={setup}",
                             str(ROOT / "tools" / "setup.nsi")], check=True)
             installers.append(setup)

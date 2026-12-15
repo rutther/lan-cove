@@ -191,7 +191,7 @@ def run(background=False):
         pending = updater.profile_receipt(home / "Library", "", 0)
         if pending.is_file():
             record = json.loads(pending.read_text(encoding="utf8"))
-            if record.get("status") == "pending" and record.get("to") == updater.current:
+            if record.get("status") == "pending" and updater.matches_install(record):
                 root = Path(record["root"])
                 launch = record["launch"]
                 settings = dict(record["identity"], root=str(root), bind=launch["host"], port=launch["port"],
@@ -890,13 +890,14 @@ def run(background=False):
         if action == "check":
             updater.check()
         elif action == "download":
-            updater.prepare_package(request.get("version"))
+            updater.prepare_package(request.get("version"), request.get("digest"))
         elif action == "install":
             workspace.require_library(request)
             live = updater.status()
             version = request.get("version")
             if live["state"] != "available" or not live["package_ready"] or version != live["latest"]:
                 raise ValueError("版本状态已变化，请重新检查更新。")
+            updater.validate_target(version, request.get("digest"))
             install_handoff(version)
         elif action == "recover":
             if updater.status()["recovery"]:

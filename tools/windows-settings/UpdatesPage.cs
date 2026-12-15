@@ -41,7 +41,7 @@ namespace LanCoveSettings
             var content = Body(T("软件更新", "Software updates"));
             Record live = await pipe.Request("update", new { action = "status" });
             var info = new StackPanel();
-            var badge = Text(T("已安装 ", "Installed ") + live.String("current"), 13, Muted);
+            var badge = Text(T("已安装 ", "Installed ") + live.String("current_label"), 13, Muted);
             var title = Text("", 21, Black, true);
             var details = Text("", 14, Muted); details.TextWrapping = TextWrapping.Wrap;
             var progress = new ProgressBar { Height = 6, Maximum = 1, Foreground = Blue, Background = Soft, Margin = new Thickness(0, 13, 0, 0) };
@@ -56,7 +56,7 @@ namespace LanCoveSettings
             Action<Record> render = null;
             Action<string> request = action => Run(async () => {
                 var response = await pipe.Request("update", new {
-                    action = action, version = live.String("latest"), instance_id = Current.String("instance_id")
+                    action = action, version = live.String("latest"), digest = live.String("latest_digest"), instance_id = Current.String("instance_id")
                 });
                 if (!closed && screen == "updates") render(response);
                 if (action == "install") Report(T("正在打开独立安装助手。", "Opening the independent installer."));
@@ -74,13 +74,13 @@ namespace LanCoveSettings
             content.Children.Add(WrapCard(info)); content.Children.Add(Gap(14)); content.Children.Add(notesCard);
             render = record => {
                 live = record;
-                string state = live.String("state"), latest = live.String("latest");
+                string state = live.String("state"), latest = live.String("latest_label");
                 bool recovery = live.Flag("recovery"), downloading = state == "downloading";
                 bool busy = state == "checking" || downloading || state == "installing" || state == "restarting";
                 bool installable = live.Flag("installable"), available = state == "available";
                 bool retry = state == "error" && live.String("phase") == "downloading";
                 bool prepared = available && live.Flag("package_ready");
-                badge.Text = T("已安装 ", "Installed ") + live.String("current");
+                badge.Text = T("已安装 ", "Installed ") + live.String("current_label");
                 if (recovery) title.Text = T("上次更新需要恢复", "The last update needs recovery");
                 else if (prepared) title.Text = T("安装包已校验", "Update package verified");
                 else if (available) title.Text = T("可更新到 ", "Update available: ") + latest;

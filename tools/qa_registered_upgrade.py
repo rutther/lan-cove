@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import runpy
 import subprocess
 import sys
 import tarfile
@@ -77,7 +78,9 @@ def registration():
 
 
 def product_state(version):
-    revision = "-r2" if version in {"1.8.1","1.8.7"} else ""
+    revision = "-r2" if version == "1.8.1" else ""
+    if version == TARGET:
+        revision = "-build-" + str(runpy.run_path(str(Path(__file__).resolve().parents[1] / "assetlibrary" / "_build.py"))["BUILD"])
     product = uuid.uuid5(uuid.NAMESPACE_URL, "urn:asset-team:product-" + version + revision)
     return ctypes.windll.msi.MsiQueryProductStateW("{" + str(product).upper() + "}")
 

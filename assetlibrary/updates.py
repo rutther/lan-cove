@@ -17,7 +17,7 @@ from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from . import __version__, DEVELOPMENT_CHECKOUT, update_recovery
+from . import __version__, BUILD, REVISION, COMMIT, DEVELOPMENT_CHECKOUT, update_recovery
 
 REPOSITORY = "https://github.com/rutther/lan-cove"
 FEED = "https://api.github.com/repos/rutther/lan-cove/releases/latest"
@@ -37,6 +37,42 @@ def release_name(tag, platform):
     version = tag[1:]
     return (f"LanCove-{version}-Windows-x64-Setup.exe" if platform == "win32"
             else f"lancove-{version}-linux.tar.gz")
+
+
+BUILD_FILE = "lancove-build.json"
+
+
+def with_build(release, digest):
+    """Bind the public numeric build to this exact platform package."""
+    if digest is None:
+        return release  # Historical three-part releases have no build metadata.
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("构建清单校验值无效。")
+    url = release["url"].rsplit("/", 1)[0] + "/" + BUILD_FILE
+    with fetch(url) as response:
+        data = response.read(65537)
+    if len(data) > 65536 or hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("构建清单校验失败，请稍后重试。")
+    meta = json.loads(data)
+    if (not isinstance(meta, dict) or meta.get("format") != "lancove.build/1"
+            or meta.get("version") != release["version"]
+            or type(meta.get("build")) is not int or not 1 <= meta["build"] <= 65535
+            or not re.fullmatch(r"R[1-9][0-9]{0,4}", str(meta.get("revision")))
+            or not re.fullmatch(r"[0-9a-f]{40}", str(meta.get("commit")))
+            or not isinstance(meta.get("packages"), dict)
+            or meta["packages"].get(release["name"]) != release["digest"]):
+        raise ValueError("安装包与发布构建不一致，请稍后重新检查。")
+    return dict(release, build=meta["build"], revision=meta["revision"], commit=meta["commit"])
+
+
+def release_key(version, build):
+    return (*map(int, version.split(".")), build)
+
+
+def build_label(version, build, revision):
+    if not build:
+        return version
+    return f"{version} {revision} · #{build}"
 
 
 def published_release(platform):
@@ -67,7 +103,12 @@ def published_release(platform):
             notes = response.read(64 * 1024).decode("utf-8", errors="replace").strip()
     except (OSError, ValueError):
         pass
-    return dict(version=tag[1:], name=name, url=url, digest=matches[0], size=int(length), notes=notes)
+    rows = [line.split() for line in manifest.decode("ascii").splitlines()
+            if line.rstrip().endswith(BUILD_FILE)]
+    if rows and (len(rows) != 1 or len(rows[0]) != 2 or rows[0][1] != BUILD_FILE):
+        raise ValueError("构建清单条目无效。")
+    return with_build(dict(version=tag[1:], name=name, url=url, digest=matches[0],
+                           size=int(length), notes=notes), rows[0][0] if rows else None)
 
 
 def release_info(platform):
@@ -86,12 +127,20 @@ def release_info(platform):
     version = tag[1:]
     name = release_name(tag, platform)
     url = f"{REPOSITORY}/releases/download/{tag}/{name}"
+    manifests = [a for a in record["assets"] if a["name"] == BUILD_FILE]
+    digest = None
+    if manifests:
+        meta = manifests[0]
+        if (len(manifests) != 1 or meta.get("browser_download_url") != url.rsplit("/", 1)[0]+"/"+BUILD_FILE
+                or not re.fullmatch(r"sha256:[a-f0-9]{64}", meta.get("digest") or "")):
+            raise ValueError("构建清单来源无效。")
+        digest = meta["digest"][7:]
     for asset in record["assets"]:
         if (asset["name"] == name and asset["browser_download_url"] == url
                 and re.fullmatch(r"sha256:[a-f0-9]{64}", asset.get("digest") or "")
                 and 0 < asset["size"] <= LIMIT):
-            return dict(version=version, name=name, url=url, digest=asset["digest"][7:],
-                        size=asset["size"], notes=(record.get("body") or "").strip())
+            return with_build(dict(version=version, name=name, url=url, digest=asset["digest"][7:],
+                        size=asset["size"], notes=(record.get("body") or "").strip()), digest)
     raise ValueError("该正式版还缺少本平台安装包或 SHA-256 校验值。")
 
 
@@ -175,9 +224,10 @@ def snapshot(root, home, target):
 
 
 class Updater:
-    def __init__(self, home, current=__version__):
+    def __init__(self, home, current=__version__, build=None):
         self.home = home
         self.current = current
+        self.build = (BUILD if current == __version__ else 0) if build is None else build
         self.base = installation()
         self.lock = threading.RLock()
         self.state = "idle"
@@ -213,6 +263,12 @@ class Updater:
         key = hashlib.sha256((str(self.base)+"|"+key).encode()).hexdigest()
         return self.home / ("update-"+key+".json")
 
+    def matches_install(self, record):
+        # Receipts created by old clients (including 1.8.6) lack these fields.
+        return (record.get("to") == self.current
+                and (not record.get("to_build") or record["to_build"] == self.build)
+                and (not record.get("to_commit") or record["to_commit"] == COMMIT))
+
     def bind_library(self, root, host, port, shared, lan_browse):
         root = Path(root).resolve()
         self.launch = dict(root=str(root),host=host,port=port,shared=shared,lan_browse=lan_browse,desktop=self.desktop)
@@ -244,10 +300,10 @@ class Updater:
                 remembered=json.loads(self.remember_path.read_text(encoding="utf8"))
                 if any(actual[k]!=remembered[k] for k in ("library_id","instance_id")):
                     raise ValueError("这个位置的资料库已更换，请核对 "+str(root))
-            if self.current==record.get("to"):
+            if self.matches_install(record):
                 self.last_install = f"已更新到 {record['to']}，已核对原资料库。"
             return
-        if record.get("to") != self.current:
+        if not self.matches_install(record):
             self.last_install = f"上次更新未完成，当前运行 {self.current}。"
             return
         folder = Path(record["checkpoint"])
@@ -307,10 +363,12 @@ class Updater:
         if self.checkpoint:
             try:
                 record=json.loads(self.receipt_path.read_text(encoding="utf8"))
+                if not self.matches_install(record):
+                    raise ValueError("当前程序与目标构建不一致。")
                 if record["launch"]["port"]!=port or record["launch"]["host"]!=self.launch["host"]:
                     raise ValueError("原访问地址未就绪，请检查网络和端口后重试。")
                 update_recovery.verify(self.checkpoint,Path(root))
-                record["status"]="verified"
+                record.update(status="verified", to_build=self.build, to_commit=COMMIT)
                 update_recovery.atomic_json(self.receipt_path,record)
                 self.last_install=f"已更新到 {self.current}，已核对原资料库、场景和文件。"
                 self.checkpoint=None
@@ -373,7 +431,11 @@ class Updater:
     def status(self):
         with self.lock:
             r = self.release or {}
-            return dict(current=self.current, development_checkout=DEVELOPMENT_CHECKOUT, latest=r.get("version"), notes=r.get("notes",""),
+            return dict(current=self.current, current_build=self.build, build_commit=COMMIT,
+                        current_label=build_label(self.current, self.build, REVISION),
+                        latest_build=r.get("build", 0), latest_digest=r.get("digest"),
+                        latest_label=build_label(r.get("version"), r.get("build"), r.get("revision")),
+                        development_checkout=DEVELOPMENT_CHECKOUT, latest=r.get("version"), notes=r.get("notes",""),
                         task_id=self.task_id, phase=self.phase, preflight=self.last_preflight,
                         package_ready=bool(self.package_folder and self.package_digest == r.get("digest")),
                         downloaded_bytes=self.downloaded_bytes, total_bytes=self.total_bytes,
@@ -390,7 +452,7 @@ class Updater:
         def worker():
             try:
                 r = release_info(sys.platform)
-                newer = tuple(map(int,r["version"].split("."))) > tuple(map(int,self.current.split(".")))
+                newer = release_key(r["version"], r.get("build", 0)) > release_key(self.current, self.build)
                 with self.lock:
                     self.release = r
                     self.state = "available" if newer else "current"
@@ -449,7 +511,14 @@ class Updater:
             names = [f"{owner['name']} (PID {owner['pid']})" for owner in result["owners"] if not owner["managed"]]
             raise ValueError("、".join(names) or result["detail"] or "无法确认安装文件可替换，请重新检查。")
 
-    def prepare_package(self, version):
+    def validate_target(self, version, digest):
+        release = self.release
+        if (not release or version != release["version"]
+                or release_key(version, release.get("build", 0)) <= release_key(self.current, self.build)
+                or (release.get("build") and digest != release["digest"])):
+            raise ValueError("版本状态已变化，请重新检查更新。")
+
+    def prepare_package(self, version, digest=None):
         """Download on demand while the library stays online; installation needs a separate action."""
         with self.lock:
             if self.recovery_error or not self.base or not self.finish:
@@ -458,6 +527,7 @@ class Updater:
             if (self.state not in ("available", "downloading") and not retry_download
                     or not self.release or self.release["version"] != version):
                 raise ValueError("版本状态已变化，请重新检查更新。")
+            self.validate_target(version, digest)
             release = self.release.copy()
             if self.state == "downloading" or (self.package_folder and self.package_digest == release["digest"]):
                 return
@@ -490,7 +560,7 @@ class Updater:
                     self.state, self.message = "error", f"下载更新未完成：{exc}"
         threading.Thread(target=worker, name="Download release package", daemon=True).start()
 
-    def install(self, version, root, task_id=None):
+    def install(self, version, root, task_id=None, digest=None):
         if task_id is not None and (not isinstance(task_id, str) or not re.fullmatch(r"[0-9a-f]{32}", task_id)):
             raise ValueError("更新任务编号无效。")
         with self.lock:
@@ -498,6 +568,7 @@ class Updater:
                 raise ValueError("请使用正式安装版，或由管理安装目录的管理员更新。")
             if self.state != "available" or version != self.release["version"]:
                 raise ValueError("版本状态已变化，请重新检查更新。")
+            self.validate_target(version, digest)
             release = self.release.copy()
             cached = self.package_folder if self.package_digest == release["digest"] else None
             self.state, self.message = "installing", "正在下载并校验安装包"
@@ -550,6 +621,8 @@ class Updater:
                 record = {"from":self.current, "to":version, "started":time.time(), "root":str(root), "task_id":self.task_id,
                           "identity":update_recovery.identity(root), "launch":self.launch,
                           "checkpoint":str(directory), "status":"pending"}
+                record.update(from_build=self.build, to_build=release.get("build"),
+                              to_commit=release.get("commit"), package_digest=release["digest"])
                 update_recovery.save_runtime(self.base,directory)
                 update_recovery.atomic_json(directory/"checkpoint.json",record)
                 update_recovery.verify(directory,root)

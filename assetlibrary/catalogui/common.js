@@ -1,6 +1,6 @@
 export const $ = s => document.querySelector(s);
 export function versionLabel(info){
-  return "v"+info.version+(info.revision?" "+info.revision:"")+(info.development_checkout?" · 开发版":"");
+  return "v"+info.version+(info.revision?" "+info.revision:"")+(info.build_number?" · #"+info.build_number:"")+(info.development_checkout?" · 开发版":"");
 }
 export const escape = v => String(v ?? "").replace(/[&<>"']/g, x => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[x]);
 export const enc = encodeURIComponent;

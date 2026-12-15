@@ -32,16 +32,16 @@ Icon "icon.ico"
 !define MUI_HEADERIMAGE_BITMAP "setup-header.bmp"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "setup-brand.bmp"
 BrandingText "$(LCBrand)"
-VIProductVersion "${VERSION}.2"
+VIProductVersion "${VERSION}.${BUILD}"
 VIAddVersionKey /LANG=2052 "ProductName" "览库"
 VIAddVersionKey /LANG=2052 "FileDescription" "览库 Windows 安装向导"
-VIAddVersionKey /LANG=2052 "FileVersion" "${VERSION}.2"
+VIAddVersionKey /LANG=2052 "FileVersion" "${VERSION}.${BUILD}"
 VIAddVersionKey /LANG=2052 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "LAN-COVE contributors"
 
 VIAddVersionKey /LANG=1033 "ProductName" "LAN-COVE"
 VIAddVersionKey /LANG=1033 "FileDescription" "LAN-COVE Windows Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}.2"
+VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}.${BUILD}"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "LAN-COVE contributors"
 
@@ -82,8 +82,8 @@ LangString LCOptions ${LANG_SIMPCHINESE} "安装选项"
 LangString LCOptions ${LANG_ENGLISH} "Installation options"
 LangString LCOptionsBody ${LANG_SIMPCHINESE} "选择以后如何打开览库。"
 LangString LCOptionsBody ${LANG_ENGLISH} "Choose how to open LAN-COVE."
-LangString LCVerify ${LANG_SIMPCHINESE} "将安装 ${VERSION} R2，保留程序位置和原有目录。$\r$\n程序位置：$INSTDIR"
-LangString LCVerify ${LANG_ENGLISH} "Install ${VERSION} R2 in the existing location and retain your directories.$\r$\nLocation: $INSTDIR"
+LangString LCVerify ${LANG_SIMPCHINESE} "将安装 ${VERSION} ${REVISION} (#${BUILD})，保留程序位置和原有目录。$\r$\n程序位置：$INSTDIR"
+LangString LCVerify ${LANG_ENGLISH} "Install ${VERSION} ${REVISION} (#${BUILD}) in the existing location and retain your directories.$\r$\nLocation: $INSTDIR"
 LangString LCLocation ${LANG_SIMPCHINESE} "程序将安装到 $INSTDIR"
 LangString LCLocation ${LANG_ENGLISH} "Install location: $INSTDIR"
 LangString LCDesktopShortcut ${LANG_SIMPCHINESE} "创建桌面快捷方式"
@@ -125,6 +125,14 @@ Function .onInit
     StrCpy $DesktopChoice ${BST_CHECKED}
     StrCpy $StartupChoice ${BST_UNCHECKED}
     ReadRegStr $InstalledVersion HKCU "${SETTINGS}" "Version"
+    ${If} $InstalledVersion == "${VERSION}"
+        ReadRegStr $1 HKCU "${SETTINGS}" "Build"
+        ${If} $1 > ${BUILD}
+            MessageBox MB_ICONSTOP|MB_OK "已安装更新的构建。A newer build is already installed." /SD IDOK
+            SetErrorLevel 1638
+            Abort
+        ${EndIf}
+    ${EndIf}
     ${If} $InstalledVersion != ""
         ReadRegStr $INSTDIR HKCU "${SETTINGS}" "Directory"
         ReadRegDWORD $0 HKCU "${SETTINGS}" "DesktopLink"

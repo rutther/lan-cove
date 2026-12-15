@@ -2,6 +2,7 @@
 import argparse
 import ctypes
 import shutil
+import runpy
 import subprocess
 import tempfile
 import uuid
@@ -47,7 +48,11 @@ def build(staging, output, version, makensis):
             '"backup":"LanCove/Recovery/directory-history-v1.json"}\n', encoding="ascii")
         package = base / "setup.msi"
         # Supersede earlier installers with this display version, including local 1.8.1 previews.
-        revision = "-r2" if version in {"1.1.7", "1.8.1", "1.8.7"} else ""
+        stamp = runpy.run_path(str(Path(__file__).resolve().parents[1] / "assetlibrary" / "_build.py"))
+        number = stamp["BUILD"]
+        if type(number) is not int or not 1 <= number <= 65535:
+            raise ValueError("Invalid Windows build number")
+        revision = f"-build-{number}"
         product = guid("product-" + version + revision)
         generator = base / "generate.exe"
         subprocess.run([makensis, "/V2", "/INPUTCHARSET", "UTF8", f"/DGENERATOR={generator}",
@@ -116,7 +121,8 @@ def build(staging, output, version, makensis):
             if file.name == "AssetTeam.exe":
                 m.add_data(db, "Registry", [
                     ("RememberInstallDir", 1, settings_key, "Directory", "[INSTALLDIR]", component),
-                    ("RememberRevision", 1, settings_key, "Revision", revision or "-r1", component),
+                    ("RememberRevision", 1, settings_key, "Revision", "-" + stamp["REVISION"].lower(), component),
+                    ("RememberBuild", 1, settings_key, "Build", str(number), component),
                     ("RememberVersion", 1, settings_key, "Version", version, component)])
                 m.add_data(db, "Shortcut", [("LaunchAssetTeam", "ProgramMenuFolder", "AssetTeam|览库 LAN-COVE",
                             component, "[#" + file_id + "]", None, "览库 LAN-COVE", None, icon, 0, 1, "INSTALLDIR")])
@@ -135,13 +141,14 @@ def build(staging, output, version, makensis):
                 if row is None:
                     raise RuntimeError(f"Missing {table} row for {value}")
                 return row.GetString(1)
-            if (field("Property", "Value", "Property", "ProductCode").upper() != guid("product-1.8.7-r2")
+            if (field("Property", "Value", "Property", "ProductCode").upper() != product
                     or field("Property", "Value", "Property", "ProductVersion") != version
                     or field("Property", "Value", "Property", "UpgradeCode").upper() != guid("windows-install")
                     or field("Upgrade", "VersionMax", "ActionProperty", "OLDPRODUCTS") != version
                     or not int(field("Upgrade", "Attributes", "ActionProperty", "OLDPRODUCTS")) & 512
                     or field("Upgrade", "VersionMin", "ActionProperty", "NEWERPRODUCT") != version
-                    or field("Registry", "Value", "Registry", "RememberRevision") != "-r2"):
+                    or field("Registry", "Value", "Registry", "RememberRevision") != "-" + stamp["REVISION"].lower()
+                    or field("Registry", "Value", "Registry", "RememberBuild") != str(number)):
                 raise RuntimeError("Unexpected R2 package identity or upgrade policy")
             print("Verified MSI revision and same-version upgrade records", product)
         del db, root, local, programs, install, notices, folder, feature

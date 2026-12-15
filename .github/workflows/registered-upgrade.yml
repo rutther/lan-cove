@@ -199,7 +199,7 @@ jobs:
           if-no-files-found: warn
 
   verified-release:
-    name: Verify checksums for all seven release files
+    name: Verify release files and build identity
     needs: [candidate, installed-upgrade, uninstall-reinstall]
     if: >-
       always() && inputs.candidate_run == '' && needs.candidate.result == 'success' &&

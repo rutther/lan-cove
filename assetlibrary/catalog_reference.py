@@ -109,7 +109,7 @@ FILE = {"name":"notes.txt","size":len(CONTENT),"digest":DIGEST,"ordinal":0,"type
 ITEM = {**FIELDS,"versions":[{"id":VERSION,"num":1,"note":"","created":STAMP,"entry_ordinal":None,"files":[FILE]}]}
 PLAN = {"sceneIndices":[0],"extraModelKeys":[],"sceneDestination":{"mode":"original"},"assetDestination":{"mode":"original"}}
 OWNER_INFO = {
-    "version":__version__,"revision":"R2","build_commit":"a"*40,"local":True,"root":"D:/Example/Library","desktop_settings":True,"local_directories":True,
+    "version":__version__,"revision":"R2","build_number":3,"build_commit":"a"*40,"local":True,"root":"D:/Example/Library","desktop_settings":True,"local_directories":True,
     "development_checkout":False,"instance_id":"d"*32,"library_name":"Studio library","member_name":"Studio owner",
     "access_key":False,"restricted_folders":False,"guest":False,"can_manage":True,"can_create":True,
     "can_group":True,"can_upload":True,"can_download":True,"ingest_guide":"/llms.txt",

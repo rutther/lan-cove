@@ -202,7 +202,7 @@ export function locationForm(info) {
   show("目录信息",'<div class="directory-info"><strong translate="no">'+h(info.library_name)+'</strong>'+
     '<code translate="no">'+h(info.root||"由服务器管理")+'</code>'+
     (info.root?'<button type="button" class="secondary" id="copy-root">复制路径</button>':"")+
-    '<p>览库 '+h(info.version)+' '+h(info.revision)+' '+h(info.build_commit?.slice(0,12))+'</p><a class="secondary" href="/library-ui/access.html">管理访问密钥</a>'+
+    '<p>览库 '+h(info.version)+' '+h(info.revision)+' · #'+h(info.build_number)+' '+h(info.build_commit?.slice(0,12))+'</p><a class="secondary" href="/library-ui/access.html">管理访问密钥</a>'+
     '<p>仅备份上述目录的索引和托管文件，不含外部引用的原件及其他目录。</p>'+
     '<a class="primary" href="/api/backup">备份此目录（ZIP）</a></div>',"",null);
   if($("#copy-root"))$("#copy-root").onclick=()=>copy(info.root);

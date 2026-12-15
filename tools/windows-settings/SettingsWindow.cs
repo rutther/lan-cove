@@ -106,7 +106,7 @@ namespace LanCoveSettings
             if (snapshot.String("version").Length > 0) {
                 brand.Children.Add(Space(11));
                 var commit = snapshot.String("build_commit");
-                brand.Children.Add(Text("v" + snapshot.String("version") + " " + snapshot.String("revision")
+                brand.Children.Add(Text("v" + snapshot.String("version") + " " + snapshot.String("revision") + " · #" + snapshot.String("build_number")
                     + (commit.Length >= 8 ? " · " + commit.Substring(0,8) : ""), 12, Muted));
             }
             header.Children.Add(brand);
