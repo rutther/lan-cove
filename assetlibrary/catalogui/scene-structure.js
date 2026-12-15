@@ -19,6 +19,7 @@ function label(button,text){
 
 export function sceneStructure({tree,instances,folded,unavailable,isHidden,visibility,choose}){
   const panel=$("#parts"),find=$("#find-part"),fold=$("#fold-tree");
+  const master=$("#toggle-visibility");
   const expandedCopies=new Set();
   const filterFolded=new Set();
   let chosen,branches=[],serial=0,levels=1;
@@ -161,7 +162,14 @@ export function sceneStructure({tree,instances,folded,unavailable,isHidden,visib
     const visible=[...instances.keys()].filter(i=>!isHidden(i)&&!unavailable.has(i)).length;
     $("#count").textContent=visible===instances.size?instances.size:visible+" / "+instances.size;
     $("#count-unit").textContent=visible===instances.size?"个部件":"可见";
-    $("#show-all").disabled=$("#hide-all").disabled=!instances.size;
+    const available=instances.size-unavailable.size;
+    const full=available>0&&visible===available;
+    master.disabled=available<=0;
+    master.dataset.visibility=full?"true":visible?"mixed":"false";
+    label(master,full?"全部隐藏":"全部显示");
+    master.querySelector("use").setAttribute("href",sprite+(visible?"eye":"eye-off"));
+    // A mixed scene goes to fully visible first. Changing a search never limits this action.
+    master.onclick=()=>full?visibility(tree.children(),false):visibility([],true,true);
     if(focus){
       const row=Array.from(panel.querySelectorAll(".node-row")).find(r=>r.dataset.key===focus);
       row?.querySelector("."+active.className)?.focus({preventScroll:true});

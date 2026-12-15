@@ -58,14 +58,15 @@ body.route-mode #panel {display:none}
 #scope-bar button {border:0;color:var(--ui-accent);background:var(--ui-soft)}
 #inspector {width:clamp(324px,26vw,382px);background:var(--paper);scrollbar-width:thin}
 #structure {padding:12px 0 10px;border:0}
-.structure-heading,.structure-commands,.structure-search,.visibility-actions {
+.structure-heading,.structure-commands,.structure-search {
   display:flex;align-items:center;gap:8px;
 }
 .structure-heading,.structure-commands,.structure-search {margin-inline:15px}
 .structure-heading h2 {font-size:15px;line-height:22px;font-weight:650;letter-spacing:.3px}
 #part-total {font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
-.visibility-actions {margin-inline-start:auto;gap:2px}
-.visibility-actions .tool-icon {width:17px;height:17px}
+#toggle-visibility {margin-inline-start:auto;margin-inline-end:-5px}
+#toggle-visibility .tool-icon {width:17px;height:17px}
+#toggle-visibility[data-visibility=mixed] {color:var(--ui-accent);background:var(--ui-soft)}
 .structure-commands {margin-block:11px;gap:8px}
 .structure-commands:not(:has(button:not([hidden]))) {display:none}
 #inspector .structure-commands button {
@@ -90,11 +91,6 @@ body.route-mode #panel {display:none}
   --tree-step:clamp(7px,calc(138px / var(--levels,1)),17px);
   padding:2px 8px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
   max-height:calc(100dvh - 218px);scrollbar-color:var(--control-border) transparent;
-}
-#inspector:has(#props:not([hidden])) #parts {
-  max-height:clamp(155px,38dvh,470px);
-  /* Leave room for the property editor and avoid a half row on first open. */
-  max-height:calc(round(down,clamp(144px,34dvh,468px),36px) + 5px);
 }
 #inspector:has(#new-title:not([hidden])) #parts {max-height:clamp(128px,33dvh,400px)}
 #parts .node-row {
@@ -138,20 +134,136 @@ body.route-mode #panel {display:none}
 .node-row[data-visibility=false] .node-name,.node-row[data-visibility=false] .visibility {color:var(--marker)}
 .node-row[data-visibility=mixed] :is(.node-count,.visibility),.selected .visibility {color:var(--ui-accent)}
 .node-row .unloaded {font-size:11px;color:var(--danger);white-space:nowrap}
-#props,#attachments {padding:16px;border-top:1px solid var(--line);border-bottom:0}
-#props h2 {font-weight:650;font-size:14px}
-#enter-group {background:var(--ui-soft);color:var(--ui-accent)}
-#props>label,.group-label {margin-top:12px;margin-bottom:6px}
-#props :is(input:not([type=checkbox]),select),#title,#picker #query,#group-path {
+#title,#picker #query,#group-path {
   background:var(--surface);border:1px solid var(--line);padding:6px 9px;font-size:13px;
 }
-#props :is(input,select):focus-visible {background:var(--paper)}
-#props .vector {gap:7px}
-#vectors label {color:var(--ui-quiet);font-variant-numeric:tabular-nums}
-#vectors input[type=number] {padding:5px 6px;appearance:textfield;font-variant-numeric:tabular-nums}
-#vectors input::-webkit-inner-spin-button {appearance:none}
-#props #remove {color:var(--danger)}
-#source a {color:var(--ui-accent)}
+/* Tree and inspector scroll independently while a selection is active. */
+@media (min-height:540px) {
+  :where(#inspector:has(#props:not([hidden]))) {
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  #inspector:has(#props:not([hidden])) > :not(#property-scroll) {flex:none}
+  /* Keep the tree steady across tabs, with room for the transform controls below. */
+  #inspector:has(#props:not([hidden])) #parts {
+    --tree-limit:clamp(72px,100dvh - 637px,468px);
+    max-height:var(--tree-limit);
+    max-height:calc(round(down,var(--tree-limit),36px) + 5px);
+  }
+  #inspector:has(#props:not([hidden])) #property-scroll {
+    min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+    scrollbar-color:var(--control-border) transparent;
+  }
+  #inspector:has(#props:not([hidden])) #new-title {padding-block:7px}
+  #new-title label {margin-top:0}
+}
+#props,#attachments {padding:14px 16px 16px;border-top:1px solid var(--ui-edge);border-bottom:0}
+#props {font-size:13px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#props .tool-icon {width:15px;height:15px}
+#props :is(button,.file-action,.transform-lock),.choices label {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px;
+  font-weight:550;line-height:1.4;min-height:31px;border-radius:6px;cursor:pointer;
+}
+#props :is(button,.file-action) {background:var(--ui-fill);border:1px solid var(--ui-edge)}
+#props :is(button,.file-action,.transform-lock):hover {background:var(--hover)}
+#props :is(button:disabled,.transform-lock:has(:disabled)) {cursor:default}
+#props [inert] {opacity:.53}
+.property-head,.property-head h2,.snap-row,.decal-kind,.decal-size,#decal-pending {
+  display:flex;align-items:center;gap:8px;justify-content:space-between
+}
+.property-head h2 {font-size:14px;font-weight:650;letter-spacing:.25px;gap:7px}
+#props .property-head h2 svg {width:17px;height:17px;color:var(--ui-accent)}
+#props:not(.assembly-props) :is(.property-head h2 svg:last-of-type,#ungroup),
+#props.assembly-props :is(.property-head h2 svg:first-of-type,.transform-lock,.prop-tabs,#duplicate,#remove,#placement-tools,.scale-field),
+#props .transform-lock input:checked+svg,#props .transform-lock input:not(:checked)+svg+svg,
+#props .property-name:has(input[readonly]) svg {display:none}
+#props .transform-lock,#props #enter-group {
+  position:relative;padding:5px 8px;min-height:29px;color:var(--ui-quiet);border:1px solid transparent;
+}
+#props .transform-lock:has(:checked),#props #enter-group {color:var(--ui-accent);background:var(--ui-soft)}
+#props #enter-group:hover,#props .transform-lock:has(:checked):hover {border-color:var(--ui-accent)}
+#props .property-name {position:relative}
+#props .property-name svg {position:absolute;inset-inline-end:10px;top:10px;color:var(--muted);pointer-events:none}
+#props input:not([type=checkbox],[type=radio],[type=file]) {
+  height:35px;background:var(--surface);border:1px solid var(--line);padding:6px 9px;font-size:13px;
+  color:var(--ink);font-variant-numeric:tabular-nums;
+}
+#props input#name {padding-inline-end:32px;font-weight:550;text-overflow:ellipsis}
+#props input[readonly] {color:var(--ui-quiet)}
+#props #vectors input[readonly] {background:transparent;color:var(--muted)}
+#props input:not([readonly]):hover {border-color:var(--control-border)}
+#props input:not(.sr):focus {background:var(--paper);border-color:var(--ui-accent);outline:1px solid var(--ui-accent);outline-offset:0}
+#props input[type=number] {appearance:textfield}
+#props input[type=number]::-webkit-inner-spin-button,#props input[type=number]::-webkit-outer-spin-button {appearance:none;margin:0}
+#props input.sr {
+  position:absolute;inset:0;width:100%;height:100%;clip-path:none;opacity:0;
+  border:0;padding:0;margin:0;cursor:inherit
+}
+#props label:has(.sr:focus-visible) {outline:2px solid var(--ui-accent);outline-offset:1px}
+.prop-tabs {display:flex;gap:10px;border-bottom:1px solid var(--line);margin-top:-4px}
+#props .prop-tabs button {
+  flex:1;min-width:0;min-height:35px;padding:5px 0 8px;background:none;border:0;
+  border-bottom:2px solid transparent;color:var(--muted);border-radius:0;font-size:13px;
+}
+#props .prop-tabs button:hover {color:var(--ink);background:transparent}
+#props .prop-tabs button[aria-selected=true] {color:var(--ui-accent);border-color:currentColor;font-weight:650}
+:root:lang(en) #props .prop-tabs button {font-size:12px;gap:4px}
+#vectors {display:grid;gap:6px}
+.vector,.axis-head {
+  display:grid;grid-template-columns:51px repeat(3,minmax(0,1fr));gap:6px;align-items:center
+}
+.axis-head {font-size:11px;line-height:16px;text-align:center;--x:#be3b4c;--y:#097940;--z:#2563c0}
+:root[data-scheme=dark] .axis-head {--x:#ff908d;--y:#6ed79c;--z:#86b8ff}
+.axis-head b:first-of-type {color:var(--x)}
+.axis-head b:nth-of-type(2) {color:var(--y)}
+.axis-head b:last-of-type {color:var(--z)}
+.vector>div {display:flex;align-items:baseline;gap:4px;color:var(--ui-quiet);font-size:12px}
+.vector small {font-size:11px;color:var(--muted)}
+:root:lang(en) :is(.axis-head,.vector) {grid-template-columns:62px repeat(3,minmax(0,1fr))}
+#props #vectors input {padding:4px;height:32px;border-radius:6px;text-align:center;font-size:12px}
+#placement-tools {display:grid;gap:10px;margin-top:12px}
+#snap-title {display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ui-quiet)}
+.choices {
+  display:flex;align-items:stretch;gap:2px;background:var(--surface);padding:3px;border-radius:7px;
+}
+.choices label {position:relative;color:var(--muted);padding:3px 8px;font-weight:500;min-height:27px;white-space:nowrap}
+.choices label:hover {color:var(--ink)}
+.choices label:has(:checked) {color:var(--ui-accent);background:var(--paper);box-shadow:0 1px 3px #0002;font-weight:600}
+#props #land {min-height:32px}
+#props #land:hover {color:var(--ui-accent)}
+#assembly-note,#decal-hint {display:block;margin:12px 0 0;line-height:1.65;color:var(--muted)}
+#decal-hint {margin:0 0 10px;color:var(--ui-accent)}
+.prop-field,#decal-editor {display:grid;gap:6px}
+.prop-field>span,.decal-kind>span {color:var(--ui-quiet);font-size:12px}
+#decal-editor {gap:12px}
+.decal-kind label {padding-inline:13px}
+.decal-size {display:flex}
+#props #decal-width {width:110px;text-align:center}
+#props .place-action {min-height:34px;background:var(--ui-soft);color:var(--ui-accent);border-color:transparent}
+#props .place-action:hover {border-color:var(--ui-accent)}
+#props .file-action input {height:100%;padding:0;border:0}
+#decal-list:not(:empty) {margin-top:10px;padding-top:5px;border-top:1px solid var(--line)}
+#decal-list .row {align-items:center;font-size:12px}
+#decal-list button,#cancel-decal {flex:none}
+#source:empty {display:none}
+#source a {color:var(--ui-accent);display:block;width:fit-content;padding:3px 0;line-height:1.6}
+#source a:hover {text-decoration:underline}
+#props .edits {display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--line);justify-content:space-between}
+#props .edits button {background:transparent;border-color:transparent;color:var(--ui-quiet)}
+#props .edits button:enabled:hover {background:var(--hover);color:var(--ui-accent)}
+#props .edits #remove {color:var(--danger)}
+#props .edits #remove:hover {background:color-mix(in srgb,var(--danger) 10%,transparent)}
+@media(max-width:385px) {
+  #props {padding-inline:11px}
+  .choices label {padding-inline:6px}
+  #props #snap-title svg,:root:lang(en) #props .prop-tabs svg {display:none}
+}
+@media (max-height:785px) {
+  #props {gap:8px;padding-block:10px}
+  #placement-tools {margin-top:8px;gap:7px}
+  #props .edits {padding-top:6px}
+  #vectors {gap:4px}
+  #decal-editor {gap:9px}
+}
 #picker,#organizer {
   width:min(478px,94vw);border-radius:14px;border:1px solid var(--ui-edge);padding:18px 20px;
   box-shadow:0 22px 70px #0003;
@@ -203,7 +315,7 @@ body.route-mode #panel {display:none}
     width:min(354px,calc(100% - 12px));box-shadow:var(--ui-shadow);border-radius:10px;
   }
   #inspector #parts {max-height:50dvh}
-  #inspector:has(#props:not([hidden])) #parts {max-height:31dvh;max-height:calc(round(down,31dvh,36px) + 5px)}
+  #inspector:has(#props:not([hidden])) #parts {--tree-limit:clamp(72px,100dvh - 637px,180px)}
   #scope-bar {bottom:70px}
 }
 @media(max-width:540px) {
@@ -212,21 +324,23 @@ body.route-mode #panel {display:none}
   #version {padding:4px;font-size:11px}
   #save {white-space:nowrap;line-height:1.2;padding-inline:7px}
 }
+@media (min-height:540px) and (max-height:785px) {
+  #inspector:has(#props:not([hidden])) #parts {--tree-limit:clamp(72px,100dvh - 607px,144px)}
+}
 @media(max-height:580px) {
-  #inspector:has(#props:not([hidden])) #parts {max-height:149px}
   #group-members,#models {max-height:30dvh}
 }
 
 #parts .node-row.selected .node-name {color:var(--ui-accent)}
 #parts .node-row[data-visibility=false] .node-name .node-caption {color:var(--muted)}
-#group-form input[type=checkbox],#land-new-row input,.part-lock input#fixed {
+#group-form input[type=checkbox],#land-new-row input {
   appearance:none;flex:none;position:relative;padding:0;width:16px;height:16px;margin:0;
   background:var(--paper);border:1px solid var(--control-border);border-radius:4px;
 }
-:is(#group-form input[type=checkbox],#land-new-row input,.part-lock input#fixed):is(:checked,:indeterminate) {
+:is(#group-form input[type=checkbox],#land-new-row input):is(:checked,:indeterminate) {
   background:var(--action);border-color:var(--action);color:var(--on-action);
 }
-:is(#group-form input[type=checkbox],#land-new-row input,.part-lock input#fixed):checked::after {
+:is(#group-form input[type=checkbox],#land-new-row input):checked::after {
   content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;
   border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);
 }
@@ -236,9 +350,8 @@ body.route-mode #panel {display:none}
 .members-total label,#group-members label,.part-lock {gap:9px}
 #group-members label span {overflow-wrap:anywhere}
 #group-members>details summary {font-weight:500}
-#props #placement-tools label.setting {font-size:13px}
 @media(max-width:385px) {header {gap:4px} #save {font-size:11px}}
 @media(forced-colors:active) {
-  #group-form input[type=checkbox],#land-new-row input,.part-lock input#fixed {appearance:auto}
+  #group-form input[type=checkbox],#land-new-row input {appearance:auto}
   #parts .node-row.selected {outline:2px solid Highlight;outline-offset:-2px}
 }

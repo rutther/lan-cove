@@ -88,10 +88,9 @@
   <div class="structure-heading">
     <h2 id="structure-title">场景结构</h2>
     <span id="part-total" aria-live="polite"><span id="count">0</span> <span id="count-unit">个部件</span></span>
-    <div class="visibility-actions" role="group" aria-label="全场景可见性">
-      <button id="show-all" class="icon-action" aria-label="全部显示" title="全部显示"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#eye"/></svg></button>
-      <button id="hide-all" class="icon-action" aria-label="全部隐藏" title="全部隐藏"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#eye-off"/></svg></button>
-    </div>
+    <button id="toggle-visibility" class="icon-action" aria-label="全部显示" title="全部显示" aria-controls="parts" aria-describedby="part-total" disabled>
+      <svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#eye-off"/></svg>
+    </button>
   </div>
   <div class="structure-commands">
     <button id="add" aria-haspopup="dialog" disabled><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#plus"/></svg>添加到场景</button>
@@ -105,15 +104,72 @@
   <div id="no-match" role="status" hidden>没有匹配的组合或部件</div>
 </section>
 <p id="missing" role="status" hidden></p>
-<section id="props" hidden><div class="row"><h2 id="properties-title">部件属性</h2>
-<div id="assembly-tools" hidden><button id="enter-group">进入组合</button></div><label class="part-lock"><input id="fixed" type="checkbox"> 锁定变换</label></div>
-<small id="assembly-note" hidden></small>
-<label for="name">实例名称</label><input id="name" maxlength="140">
-<div id="vectors"></div><div id="placement-tools"><label class="setting">变换吸附<select id="snap"><option value="">关闭</option><option value="0.1">0.1 m / 15°</option><option value="1">1 m / 15°</option></select></label><button id="land">底部贴至地面 Y = 0</button><details id="decals"><summary>平面贴花</summary><label>文字<input id="decal-text" maxlength="64" placeholder="例如：灌装工位"></label><label class="setting">宽度（米）<input type="number" id="decal-width" step="any" min="0.01" max="100" value="0.5"></label><div class="structure-actions"><button id="place-text">贴文字</button><label class="file-action">贴图片<input type="file" id="decal-file" accept="image/png,image/jpeg,image/webp"></label><button id="cancel-decal" hidden>取消定位</button></div><div id="decal-list"></div></details></div>
-<label for="system-path">所属系统（以 / 分层）</label><datalist id="systems"></datalist><input list="systems" id="system-path" placeholder="例如：吹瓶系统 / 回转机构"><div id="source"></div>
-<button id="ungroup" hidden>取消组合</button>
-<div class="row edits"><button id="duplicate">复制部件</button><button id="remove">移除部件</button></div></section>
+<div id="property-scroll">
+<section id="props" aria-labelledby="properties-title" hidden>
+  <div class="property-head">
+    <h2><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#box"/></svg><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#boxes"/></svg><span id="properties-title">部件属性</span></h2>
+    <div id="assembly-tools" hidden><button id="enter-group">进入组合<svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#arrow-right"/></svg></button></div>
+    <label class="transform-lock">
+      <input id="fixed" class="sr" type="checkbox">
+      <svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#lock-keyhole-open"/></svg><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#lock-keyhole"/></svg><span>锁定变换</span>
+    </label>
+  </div>
+  <label class="property-name"><span class="sr" id="name-label">实例名称</span><input id="name" maxlength="140"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#pencil"/></svg></label>
+  <div class="prop-tabs" role="tablist" aria-label="部件属性">
+    <button role="tab" id="tab-pose" aria-controls="pose" aria-selected="true"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#move"/></svg>变换</button>
+    <button role="tab" id="tab-decals" aria-controls="decals" aria-selected="false" tabindex="-1"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#sticker"/></svg>贴花</button>
+    <button role="tab" id="tab-info" aria-controls="part-info" aria-selected="false" tabindex="-1"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#folder-tree"/></svg>归属</button>
+  </div>
+  <div id="pose" role="tabpanel" aria-labelledby="tab-pose">
+    <div id="vectors"><div class="axis-head" aria-hidden="true"><span></span><b>X</b><b>Y</b><b>Z</b></div></div>
+    <div id="placement-tools">
+      <div class="snap-row">
+        <span id="snap-title" title="变换吸附"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#magnet"/></svg>吸附</span>
+        <div id="snap" role="radiogroup" aria-labelledby="snap-title" class="choices">
+          <label><input class="sr" type="radio" name="snap" value="0" checked>不吸附</label>
+          <label><input class="sr" type="radio" name="snap" value="0.1">0.1 m / 15°</label>
+          <label><input class="sr" type="radio" name="snap" value="1">1 m / 15°</label>
+        </div>
+      </div>
+      <button id="land"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#arrow-down-to-line"/></svg>底部贴至地面 Y = 0</button>
+    </div>
+    <small id="assembly-note" hidden></small>
+  </div>
+  <div id="decals" role="tabpanel" aria-labelledby="tab-decals" hidden>
+    <p id="decal-hint" hidden></p>
+    <div id="decal-editor">
+      <div class="decal-kind">
+        <span id="decal-title">平面贴花</span>
+        <div class="choices" role="radiogroup" aria-labelledby="decal-title">
+          <label><input class="sr" type="radio" name="decal-kind" id="text-mode" checked><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#type"/></svg>文字</label>
+          <label><input class="sr" type="radio" name="decal-kind" id="image-mode"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#image"/></svg>图片</label>
+        </div>
+      </div>
+      <label class="prop-field" id="decal-copy"><span>文字内容</span><input id="decal-text" maxlength="64" placeholder="例如：灌装工位" required></label>
+      <label class="prop-field decal-size">
+        <span>宽度（米）</span><input type="number" id="decal-width" step="any" min="0.01" max="100" value="0.5" required>
+      </label>
+      <button id="place-text" class="place-action"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#locate-fixed"/></svg>贴文字</button>
+      <label class="file-action place-action" id="place-image" hidden><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#image"/></svg>选择图片并定位<input type="file" id="decal-file" accept="image/png,image/jpeg,image/webp"></label>
+    </div>
+    <div id="decal-pending" hidden><span>点击部件表面放置贴花</span><button id="cancel-decal">取消定位</button></div>
+    <div id="decal-list"></div>
+  </div>
+  <div id="part-info" role="tabpanel" aria-labelledby="tab-info" hidden>
+    <label class="prop-field"><span>所属系统（以 / 分层）</span>
+      <input list="systems" id="system-path" placeholder="例如：吹瓶系统 / 回转机构">
+    </label>
+    <datalist id="systems"></datalist>
+  </div>
+  <div id="source"></div>
+  <div class="edits">
+    <button id="duplicate"><svg class="tool-icon" aria-hidden="true"><use href="#ic-copy"/></svg>复制部件</button>
+    <button id="remove"><svg class="tool-icon" aria-hidden="true"><use href="#ic-remove"/></svg>移除部件</button>
+    <button id="ungroup" hidden><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#ungroup"/></svg>取消组合</button>
+  </div>
+</section>
 <details id="attachments" hidden><summary>版本附件 <small></small></summary><p>勾选的附件随下一版保存。</p><div id="attachment-list"></div></details>
+</div>
 </aside></main>
 <p id="status" role="status" aria-live="polite">正在打开场景…</p>
 <dialog id="shoot"><form method="dialog"><div class="row"><h2>拍摄照片</h2><button value="close" aria-label="关闭照片窗口">关闭</button></div>

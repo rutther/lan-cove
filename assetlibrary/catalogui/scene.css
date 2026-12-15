@@ -34,12 +34,11 @@ main{height:calc(100dvh - 54px);display:flex;position:relative}.viewport{positio
 #empty{position:absolute;top:48%;text-align:center;width:100%;pointer-events:none;color:var(--muted)}
 .caption{position:absolute;bottom:18px;right:12px;pointer-events:none;color:var(--muted);font-size:12px;background:var(--paper);border-radius:4px;padding:3px 6px}
 aside{width:300px;overflow:auto;background:var(--paper);border-inline-start:1px solid var(--line)}aside section,#attachments{padding:15px 14px;border-bottom:1px solid var(--line)}
-.row{gap:8px;justify-content:space-between}.structure-actions{margin:11px 0;gap:4px}.structure-actions button,.edits button,#version{font-size:12px}
+.row{gap:8px;justify-content:space-between}.structure-actions{margin:11px 0;gap:4px}.structure-actions button,#version{font-size:12px}
 summary{cursor:pointer;font-weight:600}
 input[type=checkbox]{accent-color:var(--action);cursor:pointer}
-#new-title label,#props>label,.group-label{display:block;font-size:12px;color:var(--muted);margin:9px 0 4px}
-aside input:not([type=checkbox]){width:100%;min-width:0}#props .part-lock{display:flex;align-items:center;font-size:12px;color:var(--muted)}#source{margin:7px 0}.edits{justify-content:start}
-.vector{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.vector label{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--muted)}.vector input{padding:5px 4px;font-size:13px}
+#new-title label{display:block;font-size:12px;color:var(--muted);margin:9px 0 4px}
+aside input:not([type=checkbox]){width:100%;min-width:0}
 #attachments small{float:right;font-weight:400}#attachments p,dialog p{font-size:12px;color:var(--muted);margin:9px 0}
 #attachment-list label,#group-members label{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:13px;overflow-wrap:anywhere}
 #status{position:fixed;bottom:65px;left:14px;max-width:min(470px,90vw);padding:6px 10px;border-radius:6px;background:var(--paper);box-shadow:var(--shadow);font-size:13px;pointer-events:none}
@@ -56,11 +55,7 @@ dialog{width:min(450px,92vw);color:var(--ink);padding:18px;max-height:85dvh}dial
 .scene-layer{position:absolute;inset:0}
 .photo #canvas{width:min(100%,177.77778dvh);height:auto;aspect-ratio:16/9;inset:50% auto auto 50%;transform:translate(-50%,-50%)}
 .photo .viewport{background:#17191c}
-#placement-tools{border-top:1px solid var(--line);padding-top:10px;margin:12px 0;display:grid;gap:9px}
-#placement-tools[hidden],.setting[hidden]{display:none}
-#placement-tools>button{justify-self:start}
-#decals summary{cursor:pointer;font-weight:600}
-#decals[open] summary{margin-bottom:8px}
+.setting[hidden]{display:none}
 .file-action{position:relative;display:inline-flex;align-items:center;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:4px 9px;color:var(--ink);background:var(--paper);font-size:13px}
 .file-action input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .file-action:focus-within{outline:2px solid var(--action)}
@@ -68,7 +63,7 @@ dialog{width:min(450px,92vw);color:var(--ink);padding:18px;max-height:85dvh}dial
 #decal-list .row span{min-width:0;overflow-wrap:anywhere}
 #preview-pixels{display:block;font-size:12px;color:var(--muted);margin-bottom:8px}
 .ground-controls{border-block:1px solid var(--line);padding:5px 0 9px;margin:6px 0}
-#ground-scale,#decal-width{width:5em}
+#ground-scale{width:5em}
 .placing canvas{cursor:crosshair}
 #active-raster{display:block;color:var(--muted);font-size:12px;margin:0 0 8px}
 .shot-options{padding:0;border:0;margin:16px 0}.shot-options legend{font-weight:650;margin-bottom:5px}
@@ -80,9 +75,7 @@ dialog{width:min(450px,92vw);color:var(--ink);padding:18px;max-height:85dvh}dial
 .dev-stamp{white-space:nowrap;color:var(--action-text,var(--action));font-size:11px;font-weight:600}
 aside{width:clamp(310px,25vw,360px);flex:none}
 .structure-actions{flex-wrap:wrap}
-#assembly-tools button,#ungroup,#scope-bar button{font-size:12px;white-space:nowrap}
-#enter-group{color:var(--action-text,var(--action));background:var(--tint);border-color:transparent;font-weight:600}
-#assembly-note{display:block;margin-top:6px}
+#scope-bar button{font-size:12px;white-space:nowrap}
 #group-members summary{padding-block:5px;font-size:13px}
 #group-members summary small{float:inline-end}
 #group-members details label{margin-inline-start:16px}
@@ -98,8 +91,6 @@ aside{width:clamp(310px,25vw,360px);flex:none}
 .group-kind button{flex:1;border:0;background:none;font-size:13px}
 .group-kind button[aria-pressed=true]{background:var(--paper);font-weight:650;box-shadow:0 1px 4px #00123418}
 #apply-group{width:100%;min-height:34px}
-#props.assembly-props :is(.part-lock,.edits,#system-path,label[for=system-path],#placement-tools,.scale-field){display:none}
-#props.assembly-props #ungroup{margin-top:6px}
 @media(max-width:980px){#scope-bar{top:102px}}
 @media(max-width:720px){aside{width:min(316px,86vw)}#compute-location{display:none}#scope-bar{top:auto;bottom:64px}}
 @media(max-width:520px){.dev-stamp{display:none}}

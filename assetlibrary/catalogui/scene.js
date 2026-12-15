@@ -24,7 +24,11 @@ const params=new URLSearchParams(location.search);
 // Scene manifests keep the original IDs. Resolve their references within the same shared folder.
 const sourcePrefix=params.get("asset")?.match(/^[a-f0-9]{64}~/)?.[0]||"";
 const sourceFile=item=>"/api/v1/versions/"+encodeURIComponent(sourcePrefix+item.version)+"/files/"+item.ordinal+"?inline=1";
-const vectors={position:"位置（米）",rotation:"旋转（度）",scale:"缩放（倍率）"};
+const vectors={
+  position:["位置","m","位置（米）"],
+  rotation:["旋转","°","旋转（度）"],
+  scale:["缩放","×","缩放（倍率）"]
+};
 const instances=new Map(),tree=assemblyTree(instances),groups=tree.groups;
 let scope=null;
 const unavailable = new Set();
@@ -142,9 +146,36 @@ function fillVectors(item){
     item[key]?.forEach((value,i)=>{$("#"+key+i).value=Number(value.toPrecision(8));});
   }
 }
+// Tabs keep the selected item in view. Only the property area scrolls.
+const propTabs=Array.from(document.querySelectorAll(".prop-tabs [role=tab]"));
+function showPropertyTab(active){
+  if(pendingDecal){
+    cancelDecal();
+    select(chosen);
+  }
+  for(const tab of propTabs){
+    const current=active===tab;
+    tab.setAttribute("aria-selected",String(current));
+    tab.tabIndex=current?0:-1;
+    document.getElementById(tab.getAttribute("aria-controls")).hidden=!current;
+  }
+  $("#source").hidden=!groups.has(chosen)&&active!==$("#tab-info");
+  $("#property-scroll").scrollTop=0;
+}
+for(const tab of propTabs){
+  tab.onclick=()=>showPropertyTab(tab);
+  tab.onkeydown=e=>{
+    const tabs=propTabs.filter(t=>!t.hidden);
+    const index=tabs.indexOf(tab);
+    const next={Home:0,End:tabs.length-1,ArrowLeft:(index+tabs.length-1)%tabs.length,ArrowRight:(index+1)%tabs.length}[e.key];
+    if(next==null)return;
+    e.preventDefault();tabs[next].focus();showPropertyTab(tabs[next]);
+  };
+}
 function select(id){
   if(!groups.has(scope))scope=null;
   const item=tree.get(id),assembly=groups.get(id);
+  const selectionChanged=chosen!==item?.id;
   chosen=item?.id;
   const members=assembly?tree.descendants(id):[];
   const blocked=!!item?.locked||members.some(i=>i.locked||unavailable.has(i.id));
@@ -160,7 +191,9 @@ function select(id){
   $("#props").hidden=!item;
   cancelDecal();
   if(!item)return;
-  $("#props label[for=name]").textContent=assembly?"组合名称":"实例名称";
+  $("#name-label").textContent=assembly?"组合名称":"实例名称";
+  $("#tab-decals").hidden=!editable;
+  if(selectionChanged||assembly)showPropertyTab($("#tab-pose"));
   $("#props").classList.toggle("assembly-props",!!assembly);
   $("#properties-title").textContent=assembly?"组合属性":"部件属性";
   $("#ungroup").hidden=!editable||!assembly;
@@ -173,7 +206,14 @@ function select(id){
     if(item.sourceScene)showSource(item.sourceScene);
     return;
   }
-  $("#placement-tools").hidden=!editable;$("#placement-tools").inert=!!item.locked;$("#land").disabled=unavailable.has(id);showDecals(item);
+  $("#placement-tools").hidden=!editable;
+  $("#placement-tools").inert=!!item.locked;
+  $("#land").disabled=unavailable.has(id);
+  const noSurface=item.locked||unavailable.has(id)||isHidden(id);
+  $("#decal-editor").inert=!!noSurface;
+  $("#decal-hint").hidden=!noSurface;
+  $("#decal-hint").textContent=item.locked?"解锁变换后可添加贴花":unavailable.has(id)?"未加载":"显示部件后可添加贴花";
+  showDecals(item);
   $("#fixed").checked=!!item.locked;$("#fixed").disabled=!editable;
   $("#system-path").value=(item.systemPath||[]).join(" / ");
   $("#system-path").readOnly=!editable;
@@ -187,15 +227,15 @@ function showSource(source){
   if(!source.asset||!source.version)return;
   const system=document.createElement("a");system.href="/library/#/a/"+encodeURIComponent(sourcePrefix+source.asset)+"?v="+encodeURIComponent(sourcePrefix+source.version);
   system.textContent="查看系统来源版本 ↗";
-  if($("#source").childElementCount)$("#source").append(document.createElement("br"));
   $("#source").append(system);
 }
 function makeFields(){
-  for(const [key,title] of Object.entries(vectors)){
-    const heading=document.createElement("span");heading.className="group-label";heading.textContent=title;
+  for(const [key,[name,unit,title]] of Object.entries(vectors)){
+    const heading=document.createElement("div"),caption=document.createElement("span"),suffix=document.createElement("small");
+    caption.textContent=name;suffix.textContent=unit;heading.append(caption,suffix);
     const group=document.createElement("div");group.className="vector";
+    group.append(heading);
     for(const [i,axis] of ["X","Y","Z"].entries()){
-      const label=document.createElement("label");label.textContent=axis;
       const box=document.createElement("input");box.type="number";box.step="any";box.id=key+i;
       box.readOnly=!editable;box.setAttribute("aria-label",title+" "+axis);
       box.onchange=()=>{
@@ -214,10 +254,10 @@ function makeFields(){
           item.scale=next;fillVectors(item);
         }else item[key][i]=value;view.apply(item);changed();
       };
-      label.append(box);group.append(label);
+      group.append(box);
     }
-    if(key==="scale"){group.classList.add("scale-field");heading.classList.add("scale-field");}
-    $("#vectors").append(heading,group);
+    if(key==="scale")group.classList.add("scale-field");
+    $("#vectors").append(group);
   }
 }
 async function insert(item,land=false){
@@ -460,8 +500,6 @@ $("#system-path").onchange=()=>{
   if(path.length>16||path.some(s=>s.length>140)){status("最多 16 层，每层最多 140 字。",true);select(chosen);return;}
   instances.get(chosen).systemPath=path;select(chosen);changed();
 };
-$("#show-all").onclick=()=>visibility([],true,true);
-$("#hide-all").onclick=()=>visibility(tree.children(),false);
 $("#scale-mode").onchange=e=>view.uniform(e.target.value==="uniform");
 $("#panel").onclick=e=>{
   const collapsed=document.querySelector("main").classList.toggle("panel-hidden");
@@ -559,44 +597,63 @@ $("#ground-image").onchange=async e=>{
   const file=e.target.files[0];e.target.value="";if(!file)return;
   try{await setGround({...ground,...await imageSurface(file,2048),mode:"image"});}catch(error){status(error.message,true);}
 };
-$("#snap").onchange=e=>view.snap(Number(e.target.value));
+const snapValue=()=>Number($("#snap input:checked").value);
+$("#snap").onchange=()=>view.snap(snapValue());
 $("#land").onclick=()=>{
   const item=instances.get(chosen),offset=view.floorOffset(chosen);
   if(!item || item.locked || offset==null)return;
   item.position[1]+=offset;view.apply(item);fillVectors(item);changed();
 };
+$("#text-mode").onchange=$("#image-mode").onchange=()=>{
+  const image=$("#image-mode").checked;
+  $("#decal-copy").hidden=$("#place-text").hidden=image;
+  $("#place-image").hidden=!image;
+};
+function decalPlacement(active){
+  pendingDecal=active;
+  $("#decal-editor").hidden=active;
+  $("#decal-pending").hidden=!active;
+  $("#canvas").classList.toggle("placing",active);
+}
 function cancelDecal(){
   if(!pendingDecal)return;
-  view.pickDecal(null,null);pendingDecal=false;$("#cancel-decal").hidden=true;$("#canvas").classList.remove("placing");status("");
+  view.pickDecal(null,null);decalPlacement(false);status("");
 }
 function showDecals(item){
   const list=$("#decal-list");list.replaceChildren();
   for(const [index,mark] of (item.decals||[]).entries()){
     const row=document.createElement("div"),name=document.createElement("span"),remove=document.createElement("button");
     row.className="row";name.translate=false;name.textContent=mark.name;remove.textContent="移除";remove.setAttribute("aria-label","移除 "+mark.name);
+    remove.disabled=!!item.locked||!editable;
     remove.onclick=()=>{item.decals=item.decals.filter((_,i)=>i!==index);view.apply(item);showDecals(item);changed();};
     row.append(name,remove);list.append(row);
   }
 }
 function placeMark(item,source,name){
-  if(!item||item.id!==chosen||item.locked||busy||!editable)return;
-  const width=$("#decal-width");if(!width.reportValidity()||!width.valueAsNumber)return;
-  pendingDecal=true;$("#cancel-decal").hidden=false;$("#canvas").classList.add("placing");
+  if(!item||item!==instances.get(chosen)||item.locked||isHidden(chosen)||busy||!editable||$("#decals").hidden)return;
+  const width=$("#decal-width");if(!width.reportValidity())return;
+  decalPlacement(true);
+  if(innerWidth<=720&&$("#panel").getAttribute("aria-expanded")==="true")$("#panel").click();
   status("点击所选部件的平面放置贴花，Esc 取消");
   view.pickDecal(item.id,{...source,name,width:width.valueAsNumber},mark=>{
     cancelDecal();item.decals=[...(item.decals||[]),mark];view.apply(item);select(item.id);changed();
   });
 }
 $("#place-text").onclick=()=>{
-  const text=$("#decal-text").value.trim();if(!text){$("#decal-text").focus();return;}
+  const field=$("#decal-text"),text=field.value.trim();
+  if(!text){field.value="";field.reportValidity();return;}
   const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
   ctx.font="bold 60px sans-serif";canvas.width=Math.ceil(ctx.measureText(text).width)+24;canvas.height=88;
   ctx.font="bold 60px sans-serif";ctx.textBaseline="middle";ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,88);ctx.fillStyle="#14171c";ctx.fillText(text,12,44);
   placeMark(instances.get(chosen),{image:canvas.toDataURL("image/png"),aspect:canvas.width/88},text);
 };
+$("#decal-file").onclick=e=>{if(!$("#decal-width").reportValidity())e.preventDefault();};
 $("#decal-file").onchange=async e=>{
   const item=instances.get(chosen),file=e.target.files[0];e.target.value="";if(!file)return;
-  try{placeMark(item,await imageSurface(file,1024),file.name);}catch(error){status(error.message,true);}
+  try{
+    const surface=await imageSurface(file,1024);
+    if($("#image-mode").checked)placeMark(item,surface,file.name);
+  }catch(error){status(error.message,true);}
 };
 $("#cancel-decal").onclick=()=>{cancelDecal();select(chosen);};
 document.addEventListener("keydown",e=>{if(e.key==="Escape" && pendingDecal){cancelDecal();select(chosen);}});
@@ -734,7 +791,7 @@ $("#raster").onchange=async e=>{
       prepared.next.shadows($("#shadows").checked);prepared.next.showGrid($("#grid").checked);
       for(const id of instances.keys())if(isHidden(id))prepared.next.show(id,false);
       prepared.next.mode(transformMode);prepared.next.uniform($("#scale-mode").value==="uniform");
-      prepared.next.previewSize(Number($("#preview-size").value));prepared.next.snap(Number($("#snap").value));
+      prepared.next.previewSize(Number($("#preview-size").value));prepared.next.snap(snapValue());
       await prepared.next.setFloor(ground);prepared.next.restoreCamera(pose);
       lightPanel?.syncView(prepared.next);
       await prepared.next.presentFirstFrame(rasterProgress);
