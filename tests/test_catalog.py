@@ -51,6 +51,45 @@ class CatalogTest(unittest.TestCase):
             self.assertEqual(asset["versions"][0]["entry_ordinal"],0)
         self.assertEqual(self.req("GET","/assets?folder="+folder)["total"],2)
 
+    def test_nested_scene_assemblies_keep_world_placements_and_reject_broken_trees(self):
+        model = self.upload("/assets", {"name":"阀"}, [("valve.glb", b"model")])
+        parts = [dict(id=uid, name="阀", asset=model["id"], version=model["version"], ordinal=0,
+                      position=[n,0,1], rotation=[0,0,0], scale=[1,2,1]) for n,uid in enumerate(("a","b","c"))]
+        def group(uid, *ids):
+            return dict(id=uid, name="机组", members=list(ids), position=[1,0,1], rotation=[0,90,0])
+        def files(groups):
+            data = dict(format="asset-team.scene/1", instances=parts, assemblies=groups)
+            return [("scene.json", json.dumps(data).encode())]
+        bad = [
+            None, {}, [None], [group("a","b")], [group("m","a","a")], [group("m")],
+            [group("m","gone")], [group("m","a"),group("m","b")],
+            [group("u","a"),group("m","a","b")], [group("u","m"),group("m","u")],
+            [dict(group("m","a"),rotation=[True,0,1])], [dict(group("m","a"),position=[0,1])],
+            [group("g"+str(n),"g"+str(n-1) if n else "a") for n in range(17)]]
+        for groups in bad:
+            with self.subTest(groups=groups):
+                self.upload("/assets", dict(kind="scene",name="错误组合"), files(groups), 400)
+        groups = [group("machine","a","b"),group("line","machine","c")]
+        scene = self.upload("/assets", dict(kind="scene",name="测试装配"), files(groups))
+        with self.c.get(BASE+"/versions/"+scene["version"]+"/scene-package") as res:
+            self.assertEqual(res.status_code,200)
+            payload=res.data
+        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+            self.assertEqual(json.loads(archive.read("scene-package.json"))["assemblies"],groups)
+        receiver = create_app(self.root/"other").test_client()
+        plan=dict(sceneIndices=[0],extraModelKeys=[],assetDestination={"mode":"original"},
+                  sceneDestination={"mode":"original"})
+        with receiver.post(BASE+"/scene-import",headers=H,data={
+                "plan":json.dumps(plan),"file":(io.BytesIO(payload),"工位.zip")}) as response:
+            self.assertEqual(response.status_code,201,response.json)
+            scene_id=response.json["scenes"][0]["id"]
+        version=receiver.get(BASE+"/assets/"+scene_id).json["version"]
+        with receiver.get(BASE+"/versions/"+version+"/files/0") as response:
+            copy=json.loads(response.data)
+            self.assertEqual(copy["assemblies"],groups)
+            self.assertNotEqual(copy["instances"][0]["asset"],model["id"])
+            self.assertEqual([i["position"] for i in copy["instances"]], [i["position"] for i in parts])
+
     def test_scene_instances_pin_source_and_preserve_history(self):
         model = self.upload("/assets", {"name": "传感器"}, [("sensor.glb", b"model")])
         source = model["versions"][0]["id"]

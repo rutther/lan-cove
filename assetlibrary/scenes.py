@@ -7,6 +7,54 @@ from .library import Problem
 
 
 MAX_INSTANCES = 512
+MAX_ASSEMBLY_DEPTH = 16
+
+
+def validate_assemblies(data):
+    """Assemblies index existing placements. Neither paths nor model IDs imply membership."""
+    rows = data.get("assemblies", [])
+    if not isinstance(rows, list) or len(rows) > MAX_INSTANCES:
+        raise Problem("场景组合列表无效或超过数量上限。")
+    if not rows:
+        return
+    parts = set()
+    for item in data["instances"]:
+        uid = item.get("id")
+        if not isinstance(uid, str) or uid in parts:
+            raise Problem("部件标识无效或重复。")
+        parts.add(uid)
+    groups = set()
+    parent = {}
+    for row in rows:
+        uid = row.get("id") if isinstance(row, dict) else None
+        if (not isinstance(uid, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", uid)
+                or uid in parts or uid in groups):
+            raise Problem("组合标识无效或重复。")
+        groups.add(uid)
+        name = row.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name) > 140:
+            raise Problem("请为组合填写名称（最多 140 字）。")
+        for key in ("position", "rotation"):
+            values = row.get(key)
+            if not isinstance(values, list) or len(values) != 3 or not all(
+                    type(v) in (float, int) and abs(v) <= 1e9 for v in values):
+                raise Problem("组合的位置和旋转需要三个有效数值。")
+        members = row.get("members")
+        if not isinstance(members, list) or not members:
+            raise Problem("组合内至少要有一项。")
+        for child in members:
+            if not isinstance(child, str) or child in parent:
+                raise Problem("同一项不能重复加入组合。")
+            parent[child] = uid
+    if parent.keys() - parts - groups:
+        raise Problem("组合引用了不存在的成员。")
+    for uid in groups:
+        depth = 1
+        while uid in parent:
+            uid = parent[uid]
+            depth += 1
+            if depth > MAX_ASSEMBLY_DEPTH:
+                raise Problem("组合存在循环或超过 16 层。")
 
 
 def inherit_attachments(db, asset, rows, data):
@@ -77,6 +125,7 @@ def validate_scene(lib, db, rows):
         if not row or not row["name"].lower().endswith(".glb"):
             raise Problem("此部件引用的 GLB 文件或版本不存在。")
         model_files.add((item["version"], ordinal))
+    validate_assemblies(data)
     return model_files
 
 

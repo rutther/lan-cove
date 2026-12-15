@@ -256,6 +256,12 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   }
   transform.addEventListener("objectChange",()=>{
     boundsDirty=true;
+    if(assembly && transform.object===pivot){
+      poseAssembly(assembly.root,assembly.items,{
+        position:pivot.position.toArray(),rotation:pivot.rotation.toArray().slice(0,3).map(T.MathUtils.radToDeg)
+      },false);
+      outlineAssembly();render();
+    }
     if(uniform && transform.getMode()==="scale" && baseline){
       const obj=transform.object;
       const ratios=obj.scale.toArray().map((n,i)=>n/baseline.getComponent(i));
@@ -299,10 +305,70 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   if(lamps)lampHandles=bench.lightHandles(T,host,camera,lamps,r=>lightSurface(r,intersect(r)),bench.refresh);
   const selection=bench?new T.BoxHelper(undefined,0x3879ff):null;
   if(selection){selection.visible=false;scene.add(selection);}
+  // Keep the scene flat for picking, camera tours, photos and offline viewers.
+  // Only the transform gizmo is attached to a temporary rigid pivot.
+  const pivot=new T.Group(),outline=new T.Group();
+  outline.geometry=new T.BufferGeometry();
+  scene.add(pivot);
+  let assembly=null;
+  function assemblyBounds(items,visibleOnly){
+    const box=new T.Box3();
+    for(const item of items){
+      const part=byId.get(item.id);
+      if(part && (!visibleOnly||part.visible))box.expandByObject(part);
+    }
+    return box;
+  }
+  function outlineAssembly(){
+    const box=assemblyBounds(assembly.items,true);
+    if(box.isEmpty())return false;
+    // BoxHelper reads the local bounding box of this unrendered proxy.
+    outline.geometry.boundingBox=box;
+    selection?.setFromObject(outline);
+    return true;
+  }
+  function setPivot(root){
+    pivot.userData.instance=root.id;
+    pivot.position.fromArray(root.position);
+    pivot.rotation.set(...root.rotation.map(T.MathUtils.degToRad));
+    pivot.updateMatrixWorld();
+  }
+  function poseAssembly(root,items,pose,commit=true){
+    const from=new T.Vector3(...root.position),to=new T.Vector3(...pose.position);
+    const temp=new T.Group();
+    temp.rotation.set(...root.rotation.map(T.MathUtils.degToRad));
+    const inverse=temp.quaternion.clone().invert();
+    temp.rotation.set(...pose.rotation.map(T.MathUtils.degToRad));
+    const delta=temp.quaternion.clone().multiply(inverse);
+    // Always start from the saved pose. Never accumulate mouse-move deltas.
+    const updates=[];
+    for(const item of items){
+      const pos=new T.Vector3(...item.position).sub(from).applyQuaternion(delta).add(to);
+      temp.rotation.set(...item.rotation.map(T.MathUtils.degToRad));
+      temp.quaternion.premultiply(delta);
+      const rotation=pose.rotation.every((v,i)=>v===root.rotation[i])?item.rotation:
+        temp.rotation.toArray().slice(0,3).map(T.MathUtils.radToDeg);
+      updates.push({item,position:pos.toArray(),rotation});
+    }
+    for(const {item,position,rotation} of updates){
+      const object=byId.get(item.id);
+      if(object){
+        object.position.fromArray(position);object.rotation.set(...rotation.map(T.MathUtils.degToRad));
+      }
+      if(commit)Object.assign(item,{position,rotation});
+    }
+    boundsDirty=true;
+    if(commit){
+      Object.assign(root,{position:pose.position,rotation:pose.rotation});
+      setPivot(root);outlineAssembly();render();
+    }
+  }
   function updateSelection(){
     transform.detach();
-    const obj=byId.get(selectedId), show=!!obj?.visible && !photoMode && !lightingOpen && !measure;
-    if(selection){selection.visible=show;if(show)selection.setFromObject(obj);}
+    if(assembly)setPivot(assembly.root);
+    const obj=assembly?pivot:byId.get(selectedId);
+    const show=!!obj?.visible && !photoMode && !lightingOpen && !measure && (!assembly||outlineAssembly());
+    if(selection){selection.visible=show;if(show&&!assembly)selection.setFromObject(obj);}
     if(show && movableId===selectedId)transform.attach(obj);
     render();
   }
@@ -319,7 +385,13 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     return ray.intersectObjects(content.children.filter(o=>o.visible),true)[0];
   }
   canvas.addEventListener("dblclick", e=>{
-    if(!document.body.classList.contains("route-mode"))return;
+    if(!document.body.classList.contains("route-mode")){
+      if(photoMode||measure||lightingOpen||decalPick)return;
+      let obj=modelHit(e)?.object;
+      while(obj && obj.parent!==content)obj=obj.parent;
+      if(obj)bench?.enterHit?.(obj.userData.instance);
+      return;
+    }
     const hit=modelHit(e);
     if(hit){orbit.target.copy(hit.point);orbit.update();render();}
   });
@@ -401,7 +473,12 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     addLamp(type){const part=byId.get(selectedId),target=part?.visible?new T.Box3().setFromObject(part).getCenter(new T.Vector3()):orbit.target;
       if(type==="duo")lamps.setup(target,camera.position);else lamps.add(type,target,camera.position);},
     frameLights(){const lamp=lamps.active;if(lamp)frameBox(new T.Box3().setFromPoints([new T.Vector3(...lamp.target),bench.lampPosition(T,lamp)]));},
-    focusSelected(){const obj=byId.get(selectedId);if(obj?.visible)frameBox(new T.Box3().setFromObject(obj));},
+    focusSelected(){
+      if(assembly)return frameBox(assemblyBounds(assembly.items,true));
+      const obj=byId.get(selectedId);if(obj?.visible)frameBox(new T.Box3().setFromObject(obj));
+    },
+    assemblyCenter(items){return assemblyBounds(items,false).getCenter(new T.Vector3()).toArray();},
+    poseAssembly,
     lightingMode(on){
       if(on && !lightingOpen && !lamps.shaderRevision){
         cancelAnimationFrame(warmFrame);
@@ -477,6 +554,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       if(lightingCompile)await lightingCompile;
       lamps?.dispose();lampHandles?.dispose();skyMap?.dispose();
       transform.detach();transform.dispose();orbit.dispose();clearLine();
+      outline.geometry.dispose();
       const geometries=new Set(),mats=new Set(),textures=new Set();
       function collect(root){root.traverse(o=>{
         if(o.geometry)geometries.add(o.geometry);
@@ -553,7 +631,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       balance();
     },
     measure(callback){measure=callback;clearLine();if(callback)transform.detach();render();},
-    select(id,movable=id){selectedId=id;movableId=movable;updateSelection();},
+    select(id,movable=id,group=null){selectedId=id;movableId=movable;assembly=group;updateSelection();},
     mode(value){transform.setMode(value);sizeTransform();},
     remove(id){boundsDirty=true;transform.detach();if(byId.has(id)){const group=byId.get(id);if(group.userData.markLayer)releaseMarks(group.userData.markLayer);content.remove(group);}byId.delete(id);originals.delete(id);render();},
     fit(){
