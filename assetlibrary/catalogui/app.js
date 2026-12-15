@@ -306,7 +306,7 @@ async function directoryList(collection,params,token){
       if(ext&&![item.filename,...item.filenames||[]].some(n=>n?.toLowerCase().endsWith("."+ext)))continue;
       if(needle&&![dir.name,item.name,item.filename||"",...(item.filenames||[]),...(item.tags||[]),...trail.map(g=>g.name)].some(s=>s.toLocaleLowerCase().includes(needle)))continue;
       const id=dir.key+"/"+item.id;
-      const entry={...item,id,assetId:item.id,source:dir.key,binding:dir.binding,sourceName:dir.name,kind:item.kind||"other",
+      const entry={...item,id,assetId:item.id,source:dir.key,binding:dir.binding,sourceName:dir.name,groupTrail:sharedView()?trail:undefined,kind:item.kind||"other",
         folder:item.folder_id?dir.key+"/"+item.folder_id:dir.key,path:[displaySource(dir),...trail.map(g=>g.name)].join(" / "),
         href:sharedView()?assetLink(item.id):"#/from/"+enc(dir.key)+"/"+enc(item.id)};
       items.push(entry);
@@ -339,7 +339,7 @@ async function directoryList(collection,params,token){
   $("#sort").value=sort;
   if(picking)showPickCount();
   if(mode==="tree"&&items.length){
-    overview=mountOverview($(".asset-graph-shell"),{types:info.types,folders:groups,features:info.features},items,
+    overview=mountOverview($(".asset-graph-shell"),{types:info.types,folders:groups,features:info.features,can_download:info.can_download},items,
       !loose&&folder&&source?source+"/"+folder:source,title,!needle&&!scenes,{
         active:()=>picking,has:id=>picked.has(id),
         change(rows,checked){
@@ -352,7 +352,7 @@ async function directoryList(collection,params,token){
             let cursor=["",""];
             do{
               if(token!==generation)return [];
-              const page=await api("/desktop/directories/"+enc(dir.key)+"/open","POST",{dependencies:cursor});
+              const page=await api("/desktop/directories/"+enc(dir.key)+"/open","POST",{dependencies:cursor,binding:dir.binding});
               for(const row of page.dependencies.items){
                 rows.push({...row,asset:dir.key+"/"+row.asset,source:dir.key,origin:new URL(page.url).origin});
               }
@@ -364,7 +364,7 @@ async function directoryList(collection,params,token){
         async loadAsset(id){
           const item=byId.get(id);
           if(sharedView())return api("/assets/"+enc(item.assetId));
-          const result=await api("/desktop/directories/"+enc(item.source)+"/open","POST",{asset:item.assetId});
+          const result=await api("/desktop/directories/"+enc(item.source)+"/open","POST",{asset:item.assetId,binding:item.binding});
           return {...result.asset,baseUrl:new URL(result.url).origin};
         }
       });
@@ -397,7 +397,7 @@ function createInDirectory(action){
       assetForm(info,folder,null,afterAsset);
       return;
     }
-    const {url}=await api("/desktop/directories/"+enc(key)+"/open","POST",{});
+    const {url}=await api("/desktop/directories/"+enc(key)+"/open","POST",{binding:directorySummaries.find(d=>d.key===key)?.binding});
     if(action==="scene")location.assign(new URL(sceneEditorHref(folder),url));
     else{
       const address=new URL(url);
@@ -1176,7 +1176,7 @@ document.addEventListener("click",async e=>{
       case "open-directory":{
         b.disabled=true;
         try {
-          const {url}=await api("/desktop/directories/"+enc(b.dataset.library)+"/open","POST",{});
+          const {url}=await api("/desktop/directories/"+enc(b.dataset.library)+"/open","POST",{binding:directorySummaries.find(d=>d.key===b.dataset.library)?.binding});
           location.assign(url+(b.dataset.item?assetLink(b.dataset.item):(localCollection()==="scenes"?sceneList+"&scope=directory":"#/?scope=directory")));
         }finally{b.disabled=false;}
         break;

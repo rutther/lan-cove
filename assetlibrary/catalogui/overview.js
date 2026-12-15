@@ -165,7 +165,7 @@ function graphTags(tags){
     '<span class="graph-all-tags">'+tagStrip(tags)+'</span></span>';
 }
 
-function nodeMarkup(node, collapsed, selected, versionId, loading, selectable) {
+function nodeMarkup(node, collapsed, selected, versionId, loading, selectable, canDownload) {
   const style='style="left:'+node.x+'px;width:'+node.w+'px;--branch:'+h(node.color)+'"';
   const userTitle=node.id || node.href || node.key.startsWith('group-') || node.type==='file';
   const label='<span class="graph-node-text"><strong'+(userTitle?' translate="no"':'')+'>'+h(node.name)+'</strong><small>'+h(node.note)+'</small>'+graphTags(node.tags)+'</span>';
@@ -178,7 +178,8 @@ function nodeMarkup(node, collapsed, selected, versionId, loading, selectable) {
     const toggle=expandable?'<button type="button" class="graph-expander" data-graph-node="'+h(node.key)+'" aria-expanded="'+expanded+'" aria-label="'+(expanded?"收起":"展开")+" "+h(node.name)+'">'+(expanded?"−":"＋")+'</button>':"";
     return '<div class="'+classes+' graph-selectable" '+style+'>'+check+toggle+'</div>';
   }
-  if(node.download)return '<div class="'+classes+' graph-downloadable" '+style+'><a class="graph-file-open" href="'+h(node.href)+'" data-user-title title="'+h(node.title||node.name)+'">'+label+'</a>'+
+  if(node.download&&!canDownload&&node.download===node.href)return '<div class="'+classes+'" '+style+'>'+label+'</div>';
+  if(node.download&&canDownload)return '<div class="'+classes+' graph-downloadable" '+style+'><a class="graph-file-open" href="'+h(node.href)+'" data-user-title title="'+h(node.title||node.name)+'">'+label+'</a>'+
     '<a class="graph-download" href="'+h(node.download)+'" download aria-label="下载 '+h(node.name)+'" title="下载文件">↓</a></div>';
   if (node.type==="file") return '<a class="'+classes+'" '+style+' href="'+h(node.href)+'" data-user-title title="'+h(node.title||node.name)+'">'+label+'</a>';
   if (!expandable) return '<div class="'+classes+'" '+style+'>'+label+'</div>';
@@ -278,7 +279,7 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
     graph=arrange(root,collapsed,selected,asset,versionId);
     plane.style.width=graph.width+"px";
     plane.innerHTML='<canvas class="graph-links" aria-hidden="true"></canvas>'+
-      graph.points.map(node=>nodeMarkup(node,collapsed,selected,versionId,loading,selection.active() && members.has(node.key))).join("");
+      graph.points.map(node=>nodeMarkup(node,collapsed,selected,versionId,loading,selection.active() && members.has(node.key),info.can_download!==false)).join("");
     positionRows(graph,plane.querySelectorAll(".graph-node"));
     plane.style.height=graph.height+"px";
     drawLinks(plane.querySelector("canvas"),graph);

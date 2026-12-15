@@ -28,7 +28,7 @@ export async function downloadSelection(items, progress) {
       progress("正在打包 "+(index+1)+" / "+items.length);
       if(!item.version){empty++;continue;}
       const source=item.source||"";
-      if(!indexes.has(source)){
+      if(!item.groupTrail&&!indexes.has(source)){
         const info=await api(atDirectory("/info",item));
         indexes.set(source,new Map(info.folders.map(group=>[group.id,group])));
       }
@@ -49,8 +49,13 @@ export async function downloadSelection(items, progress) {
         yield {name:path,input:response,lastModified:new Date(version.created)};
         continue;
       }
-      const branch=[];
-      for(let group=groups.get(asset.folder);group;group=groups.get(group.parent))branch.unshift(group);
+      const branch=item.groupTrail||[];
+      if(!item.groupTrail){
+        const seen=new Set();
+        for(let group=groups.get(asset.folder);group&&!seen.has(group.id);group=groups.get(group.parent)){
+          seen.add(group.id);branch.unshift(group);
+        }
+      }
       let inherited=false;
       const colors=branch.map(group=>{
         const color=group.color || (inherited?null:group.automatic_color) || null;
