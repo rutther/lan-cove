@@ -10,7 +10,7 @@ function show(title,contents,button,action) {
   $("#editor").classList.remove("trash-confirm","tag-manager");
   $("#dialog-title").textContent=title;
   $("#fields").innerHTML=contents;
-  $("#error").hidden=true;
+  $("#error").hidden=true;$("#error").textContent="";
   $("#confirm").textContent=button;
   $("#confirm").hidden=!action;
   $(".dialog-actions .secondary").textContent=action?"取消":"关闭";
@@ -303,10 +303,13 @@ export async function directoryBatch(action,items,directories,done){
         plan.completed=true;
         success.push(...rows.map(row=>row.id));
         $("#fields").querySelectorAll(".batch-target")[i].hidden=true;
-      }catch(error){failed.push(dir.name+" · "+error.message);}
+      }catch(error){failed.push(dir.root+" · "+error.message);}
     }
     await done(success);
-    if(failed.length)throw new Error("以下目录未完成，请重试。 "+failed.join(" / "));
+    if(failed.length){
+      $("#confirm").textContent="重试";
+      throw new Error("以下目录未完成，请重试。 "+failed.join(" / "));
+    }
     notify(moving?"已移动到资产组":"已移入回收站");
   });
 }

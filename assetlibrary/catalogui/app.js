@@ -193,7 +193,8 @@ const closedSources=new Set(JSON.parse(sessionStorage.getItem("closed-sources")|
 function displaySource(dir){
   if(directorySummaries.filter(d=>d.name===dir.name).length<2)return dir.name;
   const last=dir.root?.split(/[\\/]/).pop();
-  return dir.name+" · "+(last&&last!==dir.name?last:dir.key.slice(0,6));
+  if(last&&directorySummaries.filter(d=>d.root?.endsWith(last)).length===1)return last;
+  return dir.name+" · "+dir.key.slice(0,6);
 }
 function directoryBranches(directories, collection, source, folder, query, kinds=["assets","scenes"]) {
   return kinds.map(kind=>{
@@ -264,6 +265,11 @@ async function directoryList(collection,params,token){
   await loadDirectoryIndex(collection,token);
   if(token!==generation)return;
   const directories=directorySummaries;
+  if(sharedView()){
+    for(const [id,row] of picked){
+      if(!directories.some(d=>d.key===row.source&&d.items?.some(i=>i.id===row.assetId)))picked.delete(id);
+    }
+  }
   const scenes=collection==="scenes", source=params.get("source"), folder=params.get("folder");
   const query=(params.get("q")||"").trim(), needle=query.toLocaleLowerCase();
   input.value=query;
@@ -323,12 +329,12 @@ async function directoryList(collection,params,token){
   selectionItems=items;
   const scoped=sourceRecord?'<a class="secondary small" href="'+(scenes?localScenes:localAssets)+'">'+(scenes?"全部场景":"全部资产")+'</a>':"";
   const actions=sharedView()?"":scenes?btn("导入场景","local-import")+btn("新建场景","local-create-scene","primary"):btn("＋ 新建资产","new","primary");
-  const offline=sources.filter(d=>d.asset_count==null).map(d=>h(d.name)).join("、");
+  const offline=source&&!sourceRecord?"目录暂时不可用":sources.filter(d=>d.asset_count==null).map(d=>h(d.name)).join("、");
   main.innerHTML='<header class="catalog-page-header"><div class="page-head"><h1>'+h(title)+'</h1><div class="actions">'+scoped+actions+'</div></div></header>'+
     directoryControls(params,scenes,count,mode,[...names].sort())+
     (!sharedView()&&undoRows.length?'<div class="selection-bar"><span>已移入回收站</span>'+btn("恢复","undo-batch","secondary small")+'</div>':"")+
     (offline?'<p role="status">目录离线或暂时无法读取 · '+offline+'</p>':'')+
-    (items.length===0?'<div class="empty"><h2>没有匹配的结果</h2></div>':mode==="tree"?overviewMarkup(items.length,items.length):
+    (items.length===0&&offline?"":items.length===0?'<div class="empty"><h2>没有匹配的结果</h2></div>':mode==="tree"?overviewMarkup(items.length,items.length):
     '<div class="'+(mode==="grid"?"gallery local-gallery":"local-list")+'">'+items.map(item=>directoryItem(item,mode)).join("")+'</div>');
   $("#sort").value=sort;
   if(picking)showPickCount();
@@ -495,7 +501,7 @@ function showPickCount() {
   if(move)move.disabled=count===0 || count>100;
   const remove=$("#trash-picked");
   if(remove)remove.disabled=!count || count>1000 || downloading;
-  $("#download-picked").disabled=count===0 || downloading;
+  $("#download-picked").disabled=!info.can_download || count===0 || downloading;
   const visible=selectionItems.filter(i=>picked.has(i.id)).length;
   if(localCollection()&&count){
     const sources=new Set([...picked.values()].map(i=>i.source));
@@ -1207,7 +1213,7 @@ document.addEventListener("click",async e=>{
         break;
       }
       case "download-picked":{
-        if(downloading || !picked.size)break;
+        if(!info.can_download || downloading || !picked.size)break;
         const items=[...picked.values()];
         downloading=true;b.disabled=true;
         try {
@@ -1341,8 +1347,8 @@ document.addEventListener("keydown",e=>{
   }else if(!typing && e.key.toLowerCase()==="n" && !e.altKey && !e.ctrlKey && !e.metaKey && info && info.can_manage!==false){
     e.preventDefault();newAsset();
   }else if(e.key==="Escape" && !$("#library-sidebar").hidden && (narrowScreen.matches || $("#library-sidebar").contains(e.target))){
-    setNavigation(false,true);navSwitch.focus();
-  }else if(e.key==="Escape" && route().id){location.hash=lastList;}
+    setNavigation(false,true);navReopen.focus();
+  }else if(e.key==="Escape" && route().id){main.querySelector(".detail-top .back")?.click();}
 });
 window.addEventListener("hashchange",()=>render());
 let checkingDirectories=false;

@@ -470,9 +470,18 @@ export function mountOverview(shell, info, items, scope, label, showEmptyGroups,
     else fit();
   });
   observer.observe(viewport);
+  const remeasure=()=>{
+    if(disposed||!graph)return;
+    positionRows(graph,plane.querySelectorAll(".graph-node"));
+    plane.style.height=graph.height+"px";
+    drawLinks(plane.querySelector("canvas"),graph);
+    if(manualZoom)position();else fit();
+  };
+  document.fonts?.addEventListener("loadingdone",remeasure);
+  document.addEventListener("lancove:languagechange",remeasure);
   return {
     refreshSelection:()=>repaint(null),
-    dispose(){disposed=true;observer.disconnect();document.removeEventListener("keydown",onEscape);}
+    dispose(){disposed=true;hideLabels();document.fonts?.removeEventListener("loadingdone",remeasure);document.removeEventListener("lancove:languagechange",remeasure);observer.disconnect();document.removeEventListener("keydown",onEscape);}
   };
 }
 

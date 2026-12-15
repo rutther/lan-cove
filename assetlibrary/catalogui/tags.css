@@ -58,8 +58,6 @@
 .graph-tags .graph-all-tags {display:none}
 .graph-tags>.asset-tags {flex-wrap:wrap}
 .graph-tags .compact {display:none}
-.graph-node:focus-within .graph-all-tags,.graph-node:hover .graph-all-tags {display:block}
-.graph-node:is(:focus-within,:hover) .graph-tags>.asset-tags {display:none}
 .graph-all-tags>.asset-tags {flex-wrap:wrap}
 .graph-all-tags .tagchip>span {white-space:normal;overflow-wrap:anywhere}
 .directory-info,.batch-target {display:grid;gap:12px;justify-items:start;padding:12px 0}
@@ -79,7 +77,24 @@
 .source-title a.nav-item {min-width:0;flex:1;gap:4px}
 .source-title .tree-toggle {width:22px;flex:none}
 .source-title a.nav-item span {white-space:normal;overflow-wrap:anywhere}
-.studio .graph-node:is(:focus-within,:hover) .graph-tags>.asset-tags {display:flex}
-.studio .graph-node:is(:focus-within,:hover) .graph-all-tags {display:none}
 .graph-tag-popup {position:fixed;z-index:30;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);box-shadow:0 4px 18px #0002;max-width:min(300px,90vw);pointer-events:none}
 .graph-tag-popup .tagchip>span {white-space:normal;overflow-wrap:anywhere}
+
+.studio .filter-disclosure .catalog-filters {max-height:min(60dvh,485px);overflow:auto}
+@media (min-width:701px) and (max-width:1060px) {
+  .studio .studio-header {height:auto;min-height:60px;gap:12px;flex-wrap:wrap;padding:10px 16px}
+  .studio-header .search {flex:1 0 154px}
+  .studio-header .search input {min-width:0;width:100%}
+  .studio-header .product-version {margin-left:0}
+  .studio .result-bar>.controls {flex-wrap:wrap;min-width:0}
+}
+@media(max-width:430px) {
+  .studio .result-bar>.controls {flex-wrap:wrap}
+  .studio .result-bar #sort {min-width:130px;white-space:nowrap}
+  .studio .result-bar>.controls .view-switch {margin-left:auto}
+  .studio .catalog-controls {position:relative;top:0}
+  .studio .page-head,.studio .page-head .actions {flex-wrap:wrap}
+  .studio .selection-bar {gap:8px;justify-content:flex-start}
+  .studio .filter-disclosure .catalog-filters {max-height:55dvh}
+  .studio .gallery {grid-template-columns:repeat(auto-fill,minmax(min(100%,142px),1fr))}
+}
