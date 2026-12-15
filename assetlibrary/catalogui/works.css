@@ -9,3 +9,23 @@ button,select,input,textarea{font:inherit;color:inherit}button,select,input,text
 .bar,footer{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:16px 0}.bar h1{margin-right:auto}.bar label,.field{display:grid;gap:4px}.field{margin:12px 0}.panel{padding:18px;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin:16px 0}
 .item{display:block;margin:8px 0;text-decoration:none}.item strong,.item small{display:block}.item small,.muted{color:var(--muted)}.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.row button.active{background:var(--active);border-color:var(--focus)}.stage{width:100%;aspect-ratio:16/9;border:0;background:var(--surface)}.path{overflow-wrap:anywhere}.file{padding:10px 0;border-top:1px solid var(--line)}.file strong{display:block}dialog{border:1px solid var(--control-border);border-radius:12px;max-width:min(560px,92vw);width:100%;color:inherit}dialog::backdrop{background:#18294755}dialog footer{justify-content:flex-end}#form-error,#message{color:var(--danger)}.work-main a{color:var(--action-text,var(--action))}section{min-width:0}summary{cursor:pointer}textarea{min-height:5em}.grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(230px,1fr);gap:16px}@media(max-width:760px){.grid{display:block}.work-main{padding:16px}.bar input{max-width:100%}}
 
+
+.studio .work-query {display:flex;align-items:end;flex-wrap:wrap;gap:14px;padding:16px 0 20px;border-block:1px solid var(--line);margin-bottom:8px}
+.work-query fieldset {margin:0;padding:0 0 0 18px;border:0;border-left:1px solid var(--line);display:flex;gap:12px;align-items:end;flex-wrap:wrap;min-width:0}
+.work-query legend,.work-query label,.work-record small {font-size:13px;color:var(--muted)}
+.work-query legend {margin-bottom:6px}
+.work-query label {display:grid;gap:6px;min-width:0}
+.studio .work-query :is(input,select) {width:100%;max-width:220px;min-width:0;height:38px}
+.studio .work-query fieldset input {max-width:142px}
+.studio .work-main .work-record {grid-template-columns:minmax(160px,2fr) repeat(3,minmax(84px,1fr)) auto;gap:16px;padding:18px 6px;overflow-wrap:anywhere}
+.work-record strong {font-size:16px}
+.studio .work-record a.secondary {padding:8px 14px;border:1px solid var(--line);border-radius:6px;text-decoration:none}
+.work-empty {text-align:center;padding:clamp(30px,9vh,96px) 12px}
+.work-empty h2 {font-size:19px;margin-bottom:18px}
+.work-error {display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px;background:var(--surface)}
+@media(max-width:760px){
+ .studio .work-main .work-record {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+ .studio .work-record>div:first-child {grid-column:1/3}
+ .studio .work-record>a.secondary {grid-column:3;grid-row:1;justify-self:end;text-align:center}
+ .work-query fieldset {border:0;padding:0}
+}

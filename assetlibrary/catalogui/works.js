@@ -14,6 +14,7 @@ let search = sessionStorage.getItem("works-search") || "";
 let locale = sessionStorage.getItem("works-locale") || "zh-CN";
 let channel = sessionStorage.getItem("works-channel") || "内部审片";
 let generation = 0;
+let source=sessionStorage.getItem("works-source")||"", sources=[];
 let pageCursor="",nextPage=null,previousPages=[];
 async function api(path, method="GET", data, key) {
   const url = path.startsWith("/api/") ? path : endpoint+path;
@@ -38,15 +39,35 @@ async function render() {
   $("message").hidden=true;
   const [workId,sid] = location.hash.slice(1).split("/");
   if (!workId) {
-    const data = await api("/works?q="+encodeURIComponent(search)+"&limit=24&cursor="+encodeURIComponent(pageCursor));
-    const rows = await Promise.all(data.items.map(async w => {
-      const [history,versions] = await Promise.all([api("/works/"+w.id+"/deliveries"+filter()),api("/works/"+w.id+"/snapshots")]);
-      const last=history.items[0], recent=versions.items[0];
-      return '<article class="work-record"><div class="work-record-name"><span class="film-stripe" aria-hidden="true"></span><a href="#'+w.id+(last?'/'+last.snapshot_id:'')+'"><strong>'+html(w.name)+'</strong></a></div><div><small>上次交付</small>'+(last?'<a href="#'+w.id+'/'+last.snapshot_id+'">'+label(last.version_number)+'</a>':'尚无交付')+'</div><div><small>当前版本</small>'+(recent?'<a href="#'+w.id+'/'+recent.id+'">'+label(recent.seq)+' · '+reviewName(recent.decision)+'</a>':'尚无版本')+'</div></article>';
-    }));
+    body.innerHTML='<p role="status">正在读取作品…</p>';
+    const data=await api("/works?"+new URLSearchParams({summary:1,q:search,source,locale,channel,cursor:pageCursor}));
     if(seq!==generation)return;
+    sources=data.directories;
     nextPage=data.next_cursor;
-    body.innerHTML='<div class="bar"><h1>作品</h1>'+button("new","新建作品",true)+'</div><div class="bar"><label>作品名称<input id="q" type="search" value="'+attr(search)+'"></label>'+filters()+'</div>'+ (rows.join("")||'<p>这里还没有符合条件的作品。</p>');
+    const directories=new Map(sources.map(d=>[d.key,d]));
+    const name=d=>d.name+(sources.filter(s=>s.name===d.name).length>1?" · "+d.key.slice(0,6):"");
+    const rows=data.items.map(w=>{
+      const dir=directories.get(w.source);
+      const link=dir.current?'href="#'+attr(w.id)+'"':'href="#'+attr(w.id)+'" data-owner="'+attr(dir.key)+'"';
+      return '<article class="work-record"><div><a '+link+'><strong translate="no">'+html(w.name)+'</strong></a>'+
+        '<small translate="no">'+html(name(dir))+'</small></div><div><small>当前版本</small><span>'+
+        (w.snapshot?label(w.seq):"尚无版本")+'</span></div><div><small>审核</small><span>'+
+        (w.snapshot?reviewName(w.decision):"—")+'</span></div><div><small>最近交付</small><span>'+
+        (w.delivered?label(w.delivered):"尚无交付")+'</span></div><a class="secondary" '+link+'>查看作品</a></article>';
+    }).join("");
+    const offline=sources.filter(d=>d.offline&&(!source||d.key===source));
+    const missing=source&&!directories.has(source);
+    const warning=offline.length||missing?'<div class="work-error" role="alert">目录暂时不可用　'+
+      offline.map(d=>userText(name(d))).join("、")+button("retry","重试")+button("reset","全部目录")+'</div>':"";
+    const empty=search||pageCursor?'<h2>没有符合条件的作品</h2>'+button("reset","清除筛选"):
+      source?'<h2>这个目录还没有作品</h2>'+button("reset","全部目录"):'<h2>还没有作品</h2><p>新建作品后，可以添加镜头、保存版本并登记交付。</p>';
+    const choices=sources.map(d=>'<option translate="no" value="'+attr(d.key)+'" '+(source===d.key?"selected":"")+'>'+html(name(d))+'</option>').join("");
+    body.innerHTML='<div class="bar"><h1>作品</h1>'+button("new","新建作品",true)+'</div>'+
+      '<div class="work-query"><label>作品名称<input id="q" type="search" value="'+attr(search)+'"></label>'+
+      '<label>来源<select id="work-source"><option value="">全部目录</option>'+choices+'</select></label>'+
+      '<fieldset><legend>仅筛选最近交付</legend>'+filters()+'</fieldset></div>'+warning+
+      (rows||(warning?"":'<div class="work-empty">'+empty+'</div>'));
+    $("work-source").onchange=()=>act("filter").catch(error);
     if(previousPages.length||nextPage)body.insertAdjacentHTML("beforeend",'<div class="bar">'+
       (previousPages.length?button("previous","上一页"):"")+(nextPage?button("next","下一页"):"")+'</div>');
     return;
@@ -98,7 +119,17 @@ function form(title,fields,submit) {
 async function act(id) {
   if(id==="next" && nextPage){previousPages.push(pageCursor);pageCursor=nextPage;return render();}
   if(id==="previous" && previousPages.length){pageCursor=previousPages.pop();return render();}
+  if(id==="retry")return render();
+  if(id==="reset"){
+    search=source=pageCursor="";previousPages=[];
+    sessionStorage.removeItem("works-source");sessionStorage.removeItem("works-search");
+    return render();
+  }
   if(id==="filter"){
+    if($("work-source")){
+      source=$("work-source").value;
+      sessionStorage.setItem("works-source",source);
+    }
     pageCursor="";previousPages=[];
     locale=$("locale").value.trim();channel=$("channel").value.trim();
     if($("q"))search=$("q").value.trim();
@@ -106,6 +137,9 @@ async function act(id) {
     return render();
   }
   if(id==="new"){
+    const dir=sources.find(d=>d.key===source);
+    if(source&&(!dir||dir.offline))throw new Error("目录暂时不可用");
+    if(dir&&!dir.current)return openWork(dir,"");
     const desk=await api("/api/desk");
     return form("新建作品",field("name","作品名")+select("project_id","项目",[...desk.projects.map(p=>[p.id,p.name]),["","新建同名项目"]]),async(d,k)=>{
       if(!d.project_id)d.project_id=(await api("/api/projects","POST",{name:d.name})).id;
@@ -214,8 +248,23 @@ function showComparison() {
     comparison.time=Math.max(0,Number(box.querySelector("input").value)||0);showComparison();};
 }
 async function refresh() {await render();showComparison();}
-function error(err){$("message").hidden=false;$("message").textContent=err.message;}
+function error(err){
+  if(body.querySelector("[role=status]"))body.innerHTML='<div class="work-empty">'+button("retry","重试")+'</div>';
+  $("message").hidden=false;$("message").textContent=err.message;}
+async function openWork(dir,work){
+  const {url}=await api("/api/v1/desktop/directories/"+dir.key+"/open","POST",{binding:dir.binding,...(work?{work}:{})});
+  location.assign(new URL("/works/?from=directory"+(work?"#"+work:"&new=1"),url));
+}
 body.addEventListener("click",e=>{
+  const link=e.target.closest("[data-owner]");
+  if(link){
+    e.preventDefault();
+    openWork(sources.find(d=>d.key===link.dataset.owner),link.hash.slice(1)).catch(error);
+    return;
+  }
+  if(e.target.matches("a[href='#']")&&location.search.includes("from=directory")&&history.length>1){
+    e.preventDefault();history.back();return;
+  }
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.withdraw)form("撤回交付",field("reason","撤回原因"),(d,k)=>api("/deliveries/"+b.dataset.withdraw+"/withdraw","POST",{...d,expected_rev:current.rev},k));
   else act(b.dataset.action).catch(error);
@@ -223,5 +272,11 @@ body.addEventListener("click",e=>{
 body.addEventListener("keydown",e=>{if(e.key==="Enter" && e.target.matches("#q,#locale,#channel"))act("filter").catch(error);});
 $("cancel").onclick=()=>$("action").close();
 window.addEventListener("hashchange",()=>refresh().catch(error));
-try{library=await api("/info");$("library-name").textContent=library.name;await refresh();}catch(err){error(err);}
+try{library=await api("/info");$("library-name").textContent=library.name;await refresh();
+  if(location.search.includes("new=1")&&!location.hash){
+    source=sources.find(d=>d.current)?.key||"";
+    history.replaceState(null,"","?from=directory");
+    await act("new");
+  }
+}catch(err){error(err);}
 

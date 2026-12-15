@@ -39,6 +39,13 @@ def register(app, lib, shared):
 
     @api.get("/works")
     def works():
+        if request.args.get("summary") == "1":
+            from . import access_keys, work_index
+            desktop = None
+            if (g.actor["role"] == "lead" and access_keys.local_owner_request()
+                    and (not shared or request.environ.get("SERVER_PORT") == app.config.get("OWNER_PORT"))):
+                desktop = app.config.get("DESKTOP_CATALOGS")
+            return work_index.page(lib, desktop, request.args)
         try:
             limit = max(1,min(100,int(request.args.get("limit",30))))
         except ValueError:
