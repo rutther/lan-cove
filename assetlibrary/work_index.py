@@ -1,5 +1,6 @@
 """Stable keyset pagination across explicitly authorized work indexes."""
 import sqlite3
+from pathlib import Path
 from . import known_libraries, local_catalogs
 from .library import Problem
 
@@ -34,13 +35,15 @@ def page(lib, desktop, args):
             continue
         key = local_catalogs.catalog_key(saved["root"])
         here = key == local_catalogs.catalog_key(current["root"])
-        directory = dict(key=key, name=saved["name"], current=here)
+        name = saved["name"]
+        if desktop and sum(row["name"] == name for row in entries) > 1:
+            name = Path(saved["root"]).name or name
+        directory = dict(key=key, name=name, current=here)
         try:
             with local_catalogs.saved_index(saved) as db:
                 identity = db.execute("SELECT library_id,instance_id FROM library_identity").fetchone()
                 directory["binding"] = local_catalogs.binding(identity)
                 if desktop:
-                    from pathlib import Path
                     stat = (Path(saved["root"]) / "library.sqlite3").stat()
                     file_id = (stat.st_dev, stat.st_ino)
                     if stat.st_ino and file_id in seen:

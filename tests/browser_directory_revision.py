@@ -242,6 +242,7 @@ def run():
     click("#move-picked")
     for sel in p.locator("#fields select").all():
         sel.select_option(index=1)
+    assert set(p.locator(".batch-target strong").all_inner_texts()) == {"主目录", "副目录"}
     evidence("06-preview")
     requests = []
 
@@ -303,6 +304,7 @@ def run():
     goto("works/")
     expect(p.locator(".work-record")).to_have_count(4)
     expect(p.locator(".work-record").last).to_contain_text("已通过")
+    expect(p.locator("#work-source")).to_contain_text("副目录")
     evidence("10-works")
     click(".work-record a")
     click("#content>a")
@@ -334,6 +336,8 @@ def run():
     goto(url2 + "#/local-assets")
     click(".local-indicator")
     expect(p.locator(".directory-info")).to_be_visible()
+    expect(p.locator(".directory-info strong")).to_have_text("副目录")
+    expect(p.locator(".directory-info code")).to_have_text(str(b.root))
     evidence("14-location")
     assert not errors, errors
 

@@ -190,11 +190,14 @@ function directoryHref(collection, source, folder, query, sort=route().params.ge
 }
 
 const closedSources=new Set(JSON.parse(sessionStorage.getItem("closed-sources")||"[]"));
-function displaySource(dir){
-  if(directorySummaries.filter(d=>d.name===dir.name).length<2)return dir.name;
-  const last=dir.root?.split(/[\\/]/).pop();
-  if(last&&directorySummaries.filter(d=>d.root?.endsWith(last)).length===1)return last;
-  return dir.name+" · "+dir.key.slice(0,6);
+// Resolve names once per response so confirmation dialogs use the same targets as the rail.
+function namedDirectories(rows){
+  const names=rows.map(d=>{
+    if(rows.filter(r=>r.name===d.name).length===1)return d.name;
+    return d.root?.split(/[\\/]/).pop()||d.name;
+  });
+  return rows.map((d,i)=>({...d,name:names.indexOf(names[i])===names.lastIndexOf(names[i])
+    ?names[i]:names[i]+" · "+(d.key||"").slice(0,6)}));
 }
 function directoryBranches(directories, collection, source, folder, query, kinds=["assets","scenes"]) {
   return kinds.map(kind=>{
@@ -215,7 +218,7 @@ function directoryBranches(directories, collection, source, folder, query, kinds
       return '<section class="local-source'+(scenes?' scene-tree':'')+'"><div class="source-title">'+
         (folders.length?'<button type="button" class="tree-toggle" data-source-toggle="'+h(prefix)+'" aria-controls="'+h(prefix)+'groups" aria-label="展开或收起 '+h(dir.name)+'" aria-expanded="'+!closedSources.has(prefix)+'"><i></i></button>':'')+
         '<a class="nav-item" href="'+h(scope)+'"'+active(selected&&!folder)+'><span translate="no">'+
-        h(displaySource(dir))+'</span><small>'+h((scenes?dir.scene_count:dir.asset_count)??"—")+(scenes?" 个场景":" 项资产")+'</small></a></div><div id="'+h(prefix)+'groups"'+(closedSources.has(prefix)?' hidden':'')+'>'+
+        h(dir.name)+'</span><small>'+h((scenes?dir.scene_count:dir.asset_count)??"—")+(scenes?" 个场景":" 项资产")+'</small></a></div><div id="'+h(prefix)+'groups"'+(closedSources.has(prefix)?' hidden':'')+'>'+
         (loose?scopeRow("loose-"+h(dir.key),"未分组场景",loose,directoryHref(kind,dir.key,"unassigned",query),selected&&folder==="unassigned"):"")+
         groupTree({folders},selected&&folder?prefix+folder:null,id=>directoryHref(kind,dir.key,id.slice(prefix.length),query))+'</div></section>';
     }).join("");
@@ -232,7 +235,7 @@ async function loadDirectoryIndex(kind,token){
   if(Date.now()-localIndexTime<3000 && (localIndexKind==="assets" || localIndexKind===kind))return;
   const {directories}=await api(directoryEndpoint(info)+"?items="+kind);
   if(token!==generation)return;
-  directorySummaries=directories;
+  directorySummaries=namedDirectories(directories);
   localIndexKind=kind;
   localIndexTime=Date.now();
 }
@@ -275,7 +278,7 @@ async function directoryList(collection,params,token){
   input.value=query;
   const sourceRecord=directories.find(d=>d.key===source);
   const loose=scenes && folder==="unassigned";
-  const title=loose?"未分组场景":sourceRecord?.folders?.find(g=>g.id===folder)?.name || (sourceRecord&&displaySource(sourceRecord)) || (scenes?"全部场景":"全部资产");
+  const title=loose?"未分组场景":sourceRecord?.folders?.find(g=>g.id===folder)?.name || (sourceRecord&&sourceRecord.name) || (scenes?"全部场景":"全部资产");
   if(!picking && history.state?.checked && history.state.instance===info.instance_id){
     for(const row of history.state.checked){
       const dir=directories.find(d=>d.key===row.source&&d.binding===row.binding);
@@ -295,7 +298,7 @@ async function directoryList(collection,params,token){
   for(const dir of sources){
     if(dir.asset_count==null)continue;
     const catalog={folders:dir.folders||[]};
-    groups.push({id:dir.key,name:displaySource(dir),parent:null});
+    groups.push({id:dir.key,name:dir.name,parent:null});
     for(const g of catalog.folders)groups.push({...g,id:dir.key+"/"+g.id,parent:g.parent?dir.key+"/"+g.parent:dir.key});
     for(const item of dir.items||[]){
       if(scenes && item.kind!=="scene")continue;
@@ -307,7 +310,7 @@ async function directoryList(collection,params,token){
       if(needle&&![dir.name,item.name,item.filename||"",...(item.filenames||[]),...(item.tags||[]),...trail.map(g=>g.name)].some(s=>s.toLocaleLowerCase().includes(needle)))continue;
       const id=dir.key+"/"+item.id;
       const entry={...item,id,assetId:item.id,source:dir.key,binding:dir.binding,sourceName:dir.name,groupTrail:sharedView()?trail:undefined,kind:item.kind||"other",
-        folder:item.folder_id?dir.key+"/"+item.folder_id:dir.key,path:[displaySource(dir),...trail.map(g=>g.name)].join(" / "),
+        folder:item.folder_id?dir.key+"/"+item.folder_id:dir.key,path:[dir.name,...trail.map(g=>g.name)].join(" / "),
         href:sharedView()?assetLink(item.id):"#/from/"+enc(dir.key)+"/"+enc(item.id)};
       items.push(entry);
       byId.set(id,entry);
@@ -882,7 +885,9 @@ async function render(refresh=false) {
       const endpoint=directoryEndpoint(data);
       const summaries=endpoint?(await api(endpoint)).directories:[];
       if(token!==generation)return;
-      directorySummaries=summaries;
+      directorySummaries=namedDirectories(summaries);
+      const activeDirectory=directorySummaries.find(d=>d.current);
+      if(activeDirectory&&data.local_directories)data.library_name=activeDirectory.name;
       localIndexTime=0;
       info=data;
       const version=$("#product-version");
@@ -1366,7 +1371,7 @@ async function refreshDirectoryAvailability(){
     if(token!==generation)return;
     const signature=rows=>JSON.stringify(rows.map(d=>[d.key,d.binding,d.name,d.asset_count,d.scene_count]));
     if(signature(directories)!==signature(directorySummaries)){
-      directorySummaries=directories;
+      directorySummaries=namedDirectories(directories);
       localIndexTime=0;
       await render();
     }
