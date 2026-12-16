@@ -3,18 +3,18 @@
 <title>资料库设置 · 览库</title><link rel="icon" href="/static/lancove-favicon.svg"><link rel="stylesheet" href="/static/lancove.css">
 <link rel="stylesheet" href="/static/i18n.css"><script src="/static/i18n.js"></script><script src="/static/i18n-en.js"></script><script defer src="/static/i18n-settings.js"></script><script src="/static/appearance.js"></script><script defer src="/static/lancove-logo.js"></script>
 <link rel="stylesheet" href="/library-ui/base.css"><link rel="stylesheet" href="/library-ui/catalog.css"><link rel="stylesheet" href="/library-ui/studio.css"><link rel="stylesheet" href="/library-ui/access.css"><link rel="stylesheet" href="/library-ui/storage.css"><link rel="stylesheet" href="/library-ui/scene-import.css"><link rel="stylesheet" href="/library-ui/updates.css"><link rel="stylesheet" href="/library-ui/manual/api.css"><script type="module" src="/library-ui/access.js"></script>
-<link rel="stylesheet" href="/static/select.css"><script defer src="/static/select.js"></script></head><body class="studio"><header class="studio-header"><a class="studio-brand lc-brand" href="/library/"><lancove-logo></lancove-logo><span>览库</span></a><a id="product-version" class="product-version" href="#updates" hidden></a></header>
+<link rel="stylesheet" href="/static/select.css"><script defer src="/static/select.js"></script><link rel="stylesheet" href="/static/workbench.css"><script defer src="/static/workbench.js"></script></head><body class="studio"><header class="studio-header"><a class="studio-brand lc-brand" href="/library/"><lancove-logo></lancove-logo><span>览库</span></a><a id="product-version" class="product-version" href="#updates" hidden></a></header>
 <main class="access-page"><p id="message" role="status" aria-live="polite"></p>
 <section id="login-panel" hidden><a href="/library/"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#back"/></svg>返回资产库</a><h1>访问资料库</h1><form id="login"><label>输入访问密钥<input name="code" minlength="8" maxlength="8" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label><p>共 8 位，包含字母、数字和一个特殊字符。登录后此浏览器会记住，直到密钥到期或停用。</p><button class="primary">进入资料库</button></form>
 <details><summary>主账号登录</summary><form id="remote-login"><label>账号<input name="username" autocomplete="username" required></label><label>密码<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">登录主账号</button></form></details></section>
 <button type="button" class="secondary" hidden id="logout">退出当前登录</button><div id="owner" hidden>
 <button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings-nav">设置目录</button><nav id="settings-nav" class="settings-nav" aria-label="资料库设置">
-<a class="back-link" href="/library/"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#back"/></svg>返回资产库</a>
+<div class="settings-title">资料库设置</div><a class="back-link" href="/library/"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#back"/></svg>返回资产库</a>
 <small>访问与安全</small>
 <a href="#keys"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#key"/></svg>访问密钥</a>
 <a href="#share"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#network"/></svg>共享访问</a>
 <a href="#account" id="account-link" hidden><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#account"/></svg>主账号管理</a>
-<small>资料库设置</small>
+<small>工作环境</small>
 <a href="#storage"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#storage"/></svg>资料库与存储</a>
 <a href="#display"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#display"/></svg>三维显示</a>
 <small>软件与文档</small>

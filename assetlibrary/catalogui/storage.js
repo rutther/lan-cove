@@ -2,6 +2,40 @@ import {newRequestKey} from "./common.js";
 import {actions, section, showPage, bindFolders} from "./storage-nav.js";
 const $=id=>document.getElementById(id);
 let job,interval,instanceId;
+// Only filter tools the server permits in this mode. Never reveal a disabled section.
+const searchTools=$("tool-search");
+function filterTools() {
+  const term=searchTools.value.trim().toLocaleLowerCase();
+  let count=0;
+  for(const section of document.querySelectorAll(".storage-tasks .transfer-tools,#library-tools section")){
+    let matches=0;
+    for(const link of section.querySelectorAll("a")){
+      link.classList.toggle("filtered-out",!link.textContent.toLocaleLowerCase().includes(term));
+      if(!link.classList.contains("filtered-out"))matches++;
+    }
+    section.classList.toggle("filtered-out",matches===0);
+    if(!section.closest("#library-tools") || !$("library-tools").hidden)count+=matches;
+  }
+  $("transfer-title").hidden=!!term;
+  $("tool-miss").hidden=count>0;
+}
+searchTools.addEventListener("input",filterTools);
+searchTools.addEventListener("keydown",e=>{if(e.key==="Enter"){
+  const visible=[...document.querySelectorAll(".storage-tasks a")].filter(a=>a.getClientRects().length);
+  if(visible.length===1)visible[0].click();
+}});
+function updateSteps(){
+  const state=$("progress").textContent.trim();
+  const step=state?2:$("execute").hidden?0:1;
+  document.querySelectorAll(".task-steps li").forEach((el,i)=>{
+    el.classList.toggle("done",i<step || (state && $("progress").dataset.state==="committed"));
+    if(i===step)el.setAttribute("aria-current","step");
+    else el.removeAttribute("aria-current");
+  });
+}
+const observeSteps=new MutationObserver(updateSteps);
+observeSteps.observe($("execute"),{attributes:true,attributeFilter:["hidden"]});
+observeSteps.observe($("progress"),{childList:true,subtree:true});
 function fmt(bytes){
   const units=["B","KiB","MiB","GiB","TiB"];
   let index=0,value=bytes;
@@ -235,7 +269,9 @@ function navigate(){
   if(locked && activePage && section()!==activePage){location.replace("#storage/"+activePage);return;}
   if(!localPage && !["locations","import","receive","send"].includes(section())){location.replace("#storage");return;}
   if(activePage===section())return;
-  activePage=section();showPage(activePage);window.scrollTo(0,0);$("msg").textContent="";
+  activePage=section();showPage(activePage);
+  if(activePage==="locations"){searchTools.disabled=false;searchTools.value="";filterTools();}
+  window.scrollTo(0,0);$("msg").textContent="";
   forgetPlan();$("target").value="";$("resume").hidden=pause.hidden=cancel.hidden=true;
   if(job?.kind===activePage)monitor().catch(e=>$("msg").textContent=e.message);
 }

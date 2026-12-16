@@ -60,7 +60,7 @@ async function render() {
     const warning=offline.length||missing?'<div class="work-error" role="alert">目录暂时不可用　'+
       offline.map(d=>userText(name(d))).join("、")+button("retry","重试")+button("reset","全部目录")+'</div>':"";
     const empty=search||pageCursor?'<h2>没有符合条件的作品</h2>'+button("reset","清除筛选"):
-      source?'<h2>这个目录还没有作品</h2>'+button("reset","全部目录"):'<h2>还没有作品</h2><p>新建作品后，可以添加镜头、保存版本并登记交付。</p>';
+      source?'<h2>这个目录还没有作品</h2>'+button("reset","全部目录"):'<h2>还没有作品</h2><p>新建作品后，可以添加镜头、保存版本并登记交付。</p>'+button("new","创建第一部作品",true);
     const choices=sources.map(d=>'<option translate="no" value="'+attr(d.key)+'" '+(source===d.key?"selected":"")+'>'+html(name(d))+'</option>').join("");
     body.innerHTML='<div class="bar"><h1>作品</h1>'+button("new","新建作品",true)+'</div>'+
       '<div class="work-query"><label>作品名称<input id="q" type="search" value="'+attr(search)+'"></label>'+

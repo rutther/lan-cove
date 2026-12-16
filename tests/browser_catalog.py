@@ -253,6 +253,8 @@ def run(args):
                 expect(b("列表视图")).to_have_attribute("aria-pressed","true")
                 page.locator("#scope-all").click()
                 expect(heading("全部资产")).to_be_visible()
+                expect(b("网格视图")).to_have_attribute("aria-pressed","true")
+                b("树状全览").click()
                 expect(b("树状全览")).to_have_attribute("aria-pressed","true")
                 b("树状全览").click()
                 b("分组导航").click()

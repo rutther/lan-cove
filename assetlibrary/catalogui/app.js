@@ -7,7 +7,7 @@ import {mountOverview,overviewMarkup} from "./overview.js";
 
 let info, current=null, version=null, selected=null, generation=0, lastList="#/", debounce;
 const viewStorageKey="asset-team.studio-view";
-const views={assets:"tree",scenes:"grid"};
+const views={assets:"grid",scenes:"grid"};
 function viewKey(collection){return collection==="scenes"?viewStorageKey+".scenes":viewStorageKey;}
 for(const collection of Object.keys(views)){
   try {
@@ -1417,7 +1417,7 @@ document.addEventListener("keydown",e=>{
   if(document.querySelector("dialog[open]"))return;
   if(e.key==="Escape" && sheet){sheet.open=false;sheet.querySelector("summary").focus();return;}
   const typing=e.target.closest("input,select,textarea,[contenteditable]");
-  if((e.key.toLowerCase()==="k"&&(e.ctrlKey||e.metaKey))||(!typing&&e.key==="/")){
+  if((e.key.toLowerCase()==="k"&&!e.shiftKey&&(e.ctrlKey||e.metaKey))||(!typing&&e.key==="/")){
     e.preventDefault();input.focus();input.select();
   }else if(!typing && e.key.toLowerCase()==="n" && !e.altKey && !e.ctrlKey && !e.metaKey && info && info.can_manage!==false){
     e.preventDefault();newAsset();
