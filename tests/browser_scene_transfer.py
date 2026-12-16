@@ -162,6 +162,22 @@ def run(args):
         expect(page.locator("[data-act=scene-import]")).to_be_visible()
         with source.test_client().get("/api/v1/versions/"+other["version"]+"/scene-package?check=1") as res:
             assert res.json=={"models":1}
+        # File previews must use the available CSS width, even when the render buffer is 1920px.
+        with source.test_client().get("/api/v1/versions/"+other["version"]+"/scene-package") as res:
+            with zipfile.ZipFile(io.BytesIO(res.data)) as archive:
+                archive.extractall(root/"portable")
+        preview=browser.new_page(viewport={"width":1060,"height":800},device_scale_factor=1.5,offline=True)
+        preview.goto((root/"portable"/"打开场景.html").as_uri())
+        preview.locator("#choose input").set_input_files(root/"portable"/"models")
+        expect(preview.get_by_role("status")).to_contain_text("已加载 2 / 2",timeout=30000)
+        for width in (1060,510,1300):
+            preview.set_viewport_size({"width":width,"height":800})
+            preview.wait_for_function("""() => {
+                const canvas=document.querySelector("#canvas canvas");
+                return canvas.clientWidth===innerWidth && canvas.getBoundingClientRect().bottom<=innerHeight
+                    && document.documentElement.scrollWidth===innerWidth && canvas.clientHeight>0;
+            }""")
+        preview.close()
         second=commit(page,inspect(page,path,1,2))
         assert not second["assets"] and not second["scenes"] and second["newFileBytes"]==0,second
         assert any(r["id"]==pump["id"] and r["folder"]==text["folder"] for r in second["reused"])
