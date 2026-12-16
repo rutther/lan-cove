@@ -79,6 +79,36 @@ CHECK = """async ({model,backend})=>{
     view.lamps.toggle(view.lamps.active.id);
     check(spot.castShadow && spot.shadow.needsUpdate,"spotlight restore");
     await view.readySurfaces();await draw();
+    // Simulate a small valve behind a cover. Focusing should move the camera,
+    // keep the cover visible, and leave the angle alone when nothing blocks it.
+    const part=content.children.find(o=>o.userData.instance==="pump-0");
+    const center=new T.Vector3(40,5,40);
+    part.position.copy(center);
+    part.scale.setScalar(.0001);
+    const disk=new T.Mesh(new T.PlaneGeometry(1000,1000),new T.MeshLambertMaterial({side:2}));
+    part.add(disk);
+    const shield=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshLambertMaterial());
+    shield.position.copy(center);shield.position.z+=.12;
+    content.add(shield);
+    content.updateMatrixWorld(true);
+    view.select("pump-0",null);
+    const approach={target:center.toArray(),position:[40,5,43]};
+    view.restoreCamera(approach);
+    view.focusSelected();
+    let pose=view.cameraState();
+    check(pose.position[2]<center.z && shield.visible,"part still behind enclosure");
+    shield.rotation.y=Math.PI;
+    shield.updateMatrixWorld(true);
+    view.restoreCamera(approach);
+    view.focusSelected();
+    check(view.cameraState().position[2]<center.z,"camera inside the shell");
+    content.remove(shield);
+    view.restoreCamera(approach);
+    view.focusSelected();
+    pose=view.cameraState();
+    check(pose.position[2]>center.z && Math.abs(pose.position[0]-center.x)<.001,"clear view rotated");
+    part.remove(disk);
+    disk.geometry.dispose();disk.material.dispose();shield.geometry.dispose();shield.material.dispose();
     return {backend,n,refreshed};
   }finally{await view.dispose();}
 }"""

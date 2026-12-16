@@ -383,12 +383,49 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     if(show && movableId===selectedId)transform.attach(obj);
     render();
   }
-  function frameBox(box){
+  // Only probe on an explicit part focus. Preserve the current angle when clear,
+  // and never change visibility just to get a sight line through an assembly.
+  function focusDirection(part,heading,distance){
+    const bounds=new T.Box3();
+    const objects=content.children.filter(o=>o.visible &&
+      bounds.setFromObject(o).distanceToPoint(orbit.target)<=distance);
+    const probe=new T.Raycaster(),point=new T.Vector3();
+    probe.far=distance;
+    function first(direction){
+      probe.set(point.copy(orbit.target).addScaledVector(direction,distance),direction.clone().negate());
+      probe.near=0;
+      const hit=probe.intersectObjects(objects,true)[0];
+      let root=hit?.object;
+      while(root && root.parent!==content)root=root.parent;
+      if(root && root!==part)return root;
+      // The candidate camera can be inside an opaque shell. Its outward face
+      // only registers from the reverse direction. Ignore anything behind the part.
+      probe.near=hit ? Math.max(0,distance-hit.distance+1e-6) : 0;
+      probe.set(orbit.target,direction);
+      const back=probe.intersectObjects(objects,true)[0];
+      return back ? back.object : root;
+    }
+    const front=first(heading);
+    if(!front || front===part)return heading;
+    // Try side views before diagonals to avoid aiming along rows of neighbouring parts.
+    for(const offset of [0,Math.PI/3,-Math.PI/3,Math.PI/4]){
+      const directions=Array.from({length:4},(_,i)=>{
+        const a=offset+i*Math.PI/2;
+        return new T.Vector3(Math.sin(a),.045,Math.cos(a)).normalize();
+      });
+      directions.sort((a,b)=>b.dot(heading)-a.dot(heading));
+      for(const direction of directions)if(first(direction)===part)return direction;
+    }
+    return heading;
+  }
+  function frameBox(box,part){
     if(box.isEmpty())return;
     const heading=camera.position.clone().sub(orbit.target).normalize();
     box.getCenter(orbit.target);
-    const distance=Math.max(.5,box.getSize(new T.Vector3()).length())*.65/Math.tan(camera.fov*Math.PI/360);
-    camera.position.copy(orbit.target).addScaledVector(heading,distance/Math.min(1,camera.aspect));orbit.update();render();
+    const size=Math.max(part ? .001 : .5,box.getSize(new T.Vector3()).length());
+    const distance=size*.65/Math.tan(camera.fov*Math.PI/360)/Math.min(1,camera.aspect);
+    const direction=part?focusDirection(part,heading,distance):heading;
+    camera.position.copy(orbit.target).addScaledVector(direction,distance);orbit.update();render();
   }
   function modelHit(e){
     const box=canvas.getBoundingClientRect();
@@ -497,7 +534,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     frameLights(){const lamp=lamps.active;if(lamp)frameBox(new T.Box3().setFromPoints([new T.Vector3(...lamp.target),bench.lampPosition(T,lamp)]));},
     focusSelected(){
       if(assembly)return frameBox(assemblyBounds(assembly.items,true));
-      const obj=byId.get(selectedId);if(obj?.visible)frameBox(new T.Box3().setFromObject(obj));
+      const obj=byId.get(selectedId);if(obj?.visible)frameBox(new T.Box3().setFromObject(obj),obj);
     },
     assemblyCenter(items){return assemblyBounds(items,false).getCenter(new T.Vector3()).toArray();},
     poseAssembly,

@@ -177,7 +177,7 @@ function fillVectors(item){
   for(const key of Object.keys(vectors)){
     item[key]?.forEach((value,i)=>{
       const field=$("#"+key+i);
-      field.value=Number(value.toPrecision(8));
+      field.value=Math.abs(value)<1e-12 ? 0 : Number(value.toPrecision(8));
       field.title=field.value;
     });
   }
