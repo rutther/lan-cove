@@ -132,25 +132,24 @@ def build(staging, output, version, makensis):
         cab.commit(db)
         db.Commit()
         # Validate the actual MSI tables without launching an installer.
-        if version == "1.8.7":
-            def field(table, column, key, value):
-                view = db.OpenView(f"SELECT `{column}` FROM `{table}` WHERE `{key}`='{value}'")
-                view.Execute(None)
-                row = view.Fetch()
-                view.Close()
-                if row is None:
-                    raise RuntimeError(f"Missing {table} row for {value}")
-                return row.GetString(1)
-            if (field("Property", "Value", "Property", "ProductCode").upper() != product
-                    or field("Property", "Value", "Property", "ProductVersion") != version
-                    or field("Property", "Value", "Property", "UpgradeCode").upper() != guid("windows-install")
-                    or field("Upgrade", "VersionMax", "ActionProperty", "OLDPRODUCTS") != version
-                    or not int(field("Upgrade", "Attributes", "ActionProperty", "OLDPRODUCTS")) & 512
-                    or field("Upgrade", "VersionMin", "ActionProperty", "NEWERPRODUCT") != version
-                    or field("Registry", "Value", "Registry", "RememberRevision") != "-" + stamp["REVISION"].lower()
-                    or field("Registry", "Value", "Registry", "RememberBuild") != str(number)):
-                raise RuntimeError("Unexpected R2 package identity or upgrade policy")
-            print("Verified MSI revision and same-version upgrade records", product)
+        def field(table, column, key, value):
+            view = db.OpenView(f"SELECT `{column}` FROM `{table}` WHERE `{key}`='{value}'")
+            view.Execute(None)
+            row = view.Fetch()
+            view.Close()
+            if row is None:
+                raise RuntimeError(f"Missing {table} row for {value}")
+            return row.GetString(1)
+        if (field("Property", "Value", "Property", "ProductCode").upper() != product
+                or field("Property", "Value", "Property", "ProductVersion") != version
+                or field("Property", "Value", "Property", "UpgradeCode").upper() != guid("windows-install")
+                or field("Upgrade", "VersionMax", "ActionProperty", "OLDPRODUCTS") != version
+                or not int(field("Upgrade", "Attributes", "ActionProperty", "OLDPRODUCTS")) & 512
+                or field("Upgrade", "VersionMin", "ActionProperty", "NEWERPRODUCT") != version
+                or field("Registry", "Value", "Registry", "RememberRevision") != "-" + stamp["REVISION"].lower()
+                or field("Registry", "Value", "Registry", "RememberBuild") != str(number)):
+            raise RuntimeError("Unexpected MSI package identity or upgrade policy")
+        print("Verified MSI revision and same-version upgrade records", product)
         del db, root, local, programs, install, notices, folder, feature
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(base / "setup.msi", output)

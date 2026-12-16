@@ -15,6 +15,8 @@ sys.path.insert(0,str(ROOT))
 from assetlibrary import __version__, BUILD, REVISION
 from assetlibrary.agent_discovery import agent_discovery
 from assetlibrary.contract import contract
+from assetlibrary import modeling
+from packaging.version import Version
 
 def call(*args):
     subprocess.run([sys.executable,"-m",*map(str,args)],cwd=ROOT,check=True)
@@ -38,7 +40,17 @@ def build_native_settings(out):
                     *sorted(source.glob("*.cs"))], check=True)
     return output
 
-def make_release(out, msi_python=None, makensis=None):
+def make_release(out, msi_python=None, makensis=None, model_zip=None):
+    component_args = []
+    if model_zip is not None:
+        if not (msi_python and makensis):
+            raise ValueError("The offline component requires the Windows Setup toolchain")
+        model_zip = model_zip.resolve(strict=True)
+        with model_zip.open("rb") as source:
+            if modeling.digest(source) != modeling.PACKAGE:
+                raise ValueError("Unexpected Blender package digest")
+        component_args = [f"/DMODEL_ZIP={model_zip}", f"/DMODEL_VERSION={modeling.VERSION}",
+                          f"/DMODEL_COMPONENT={modeling.COMPONENT}"]
     out.mkdir(parents=True,exist_ok=True)
     build=ROOT/"build"/"windows"
     build.mkdir(parents=True,exist_ok=True)
@@ -59,6 +71,7 @@ def make_release(out, msi_python=None, makensis=None):
     shutil.copy2(ROOT/"LICENSE",staging/"LICENSE")
     notices=staging/"third-party-licenses"
     notices.mkdir(exist_ok=True)
+    shutil.copy2(ROOT/"assetlibrary"/"catalogui"/"vendor"/"lucide-LICENSE.txt",notices/"lucide-LICENSE.txt")
     for source_license in (ROOT/"tools"/"licenses").glob("*.txt"):
         shutil.copy2(source_license,notices/source_license.name)
     shutil.copy2(ROOT/"assetlibrary"/"catalogui"/"vendor"/"model-viewer.LICENSE",notices/"model-viewer-LICENSE.txt")
@@ -82,7 +95,8 @@ def make_release(out, msi_python=None, makensis=None):
     for d in ("assetlibrary","tools","tests"):entries.extend(files(ROOT/d))
     entries.extend(files(ROOT/"docs"/"release"))
     entries.extend(files(ROOT/"docs"/"images"))
-    for name in ("资产库-版本分类与AI接口.md", "界面与标识设计.md", "三维场景.md"):
+    for name in ("资产库-版本分类与AI接口.md", "界面与标识设计.md", "三维场景.md",
+                 "scene-assemblies-a1.md", "scene-rendering-a2.md", "modeling-a4-a7.md"):
         product=ROOT/"docs"/"product"/name
         if product.is_file():entries.append(product)
     # Include the browser migration adapter and its v1 reader; project-specific media stay local.
@@ -93,7 +107,10 @@ def make_release(out, msi_python=None, makensis=None):
         entries.extend(files(legacy/"vendor"))
     with zipfile.ZipFile(source,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for f in sorted(entries):z.write(f,"asset-team-"+__version__+"/"+f.relative_to(ROOT).as_posix())
-    wheels=list(out.glob("asset_team-"+__version__+"-*.whl"))
+    wheels=[f for f in out.glob("asset_team-*-py3-none-any.whl")
+            if Version(f.name.split("-")[1]).base_version == __version__]
+    if len(wheels) != 1:
+        raise ValueError("Use a clean output directory with exactly one matching wheel")
     frontend=out/("asset-team-"+__version__+"-web.zip")
     ui=ROOT/"assetlibrary"/"catalogui"
     with zipfile.ZipFile(frontend,"w",zipfile.ZIP_DEFLATED) as bundle:
@@ -116,7 +133,7 @@ def make_release(out, msi_python=None, makensis=None):
         if makensis:
             setup = out / f"LanCove-{__version__}-Windows-x64-Setup.exe"
             subprocess.run([makensis, "/V2", "/INPUTCHARSET", "UTF8", f"/DVERSION={__version__}", f"/DBUILD={BUILD}", f"/DREVISION={REVISION}",
-                            f"/DMSI={installer}", f"/DSETUP={setup}",
+                            f"/DMSI={installer}", f"/DSETUP={setup}", *component_args,
                             str(ROOT / "tools" / "setup.nsi")], check=True)
             installers.append(setup)
     summary="".join(hashlib.sha256(f.read_bytes()).hexdigest()+"  "+f.name+"\n" for f in sorted([source,binary,frontend,*wheels,*installers]))
@@ -128,7 +145,8 @@ if __name__=="__main__":
     p.add_argument("--out",type=Path,default=ROOT/"dist")
     p.add_argument("--msi-python", help="Windows build Python with msilib (3.10–3.12)")
     p.add_argument("--makensis", help="Path to NSIS 3 makensis.exe to build the Windows setup wizard")
+    p.add_argument("--model-zip", type=Path, help="Include a verified optional offline Blender component in Setup")
     args=p.parse_args()
     if args.makensis and not args.msi_python:
         p.error("--makensis requires --msi-python")
-    make_release(args.out.resolve(),args.msi_python,args.makensis)
+    make_release(args.out.resolve(),args.msi_python,args.makensis,args.model_zip)

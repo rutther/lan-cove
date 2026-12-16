@@ -45,10 +45,18 @@ OutFile "AssetTeam.exe"
 !include "FileFunc.nsh"
 Section
     ${GetParameters} $0
+    StrCpy $1 $0 13
+    StrCmp $1 "model install" record_component
     StrCmp $0 "hold" hold_file
     StrCmp $0 "resume-update" write_marker
     ReadEnvStr $0 "TEST_MSI_EXIT"
     SetErrorLevel $0
+    Return
+    record_component:
+    FileOpen $1 "$EXEDIR\component" w
+    FileWriteUTF16LE $1 "$0"
+    FileClose $1
+    SetErrorLevel 0
     Return
     hold_file:
     IfFileExists "$EXEDIR\released" fixture_done
@@ -68,6 +76,7 @@ SectionEnd
         source = source.replace('$SYSDIR\\msiexec.exe', '$INSTDIR\\AssetTeam.exe')
         (self.folder / "fixture.msi").write_bytes(b"not an installer")
         from assetlibrary import BUILD, REVISION, __version__
+        self.source = source
         self.compile("test.nsi", source, f"/DVERSION={__version__}", f"/DBUILD={BUILD}",
                      f"/DREVISION={REVISION}", "/DSETUP=bridge.exe", "/DMSI=fixture.msi")
 
@@ -75,6 +84,26 @@ SectionEnd
         (self.folder / filename).write_text(source, encoding="utf8")
         subprocess.run([str(NSIS), "/V2", "/INPUTCHARSET", "UTF8", *defines, filename],
                        cwd=self.folder, check=True, timeout=30, capture_output=True)
+
+    def test_offline_component_is_opt_in_and_uses_new_application(self):
+        from assetlibrary import BUILD, REVISION, __version__, modeling
+        args = (f"/DVERSION={__version__}", f"/DBUILD={BUILD}", f"/DREVISION={REVISION}",
+                "/DSETUP=offline.exe", "/DMSI=fixture.msi", "/DMODEL_ZIP=fixture.msi",
+                f"/DMODEL_VERSION={modeling.VERSION}", f"/DMODEL_COMPONENT={modeling.COMPONENT}")
+        marker = self.folder / 'component'
+        for selected in (False, True):
+            source = self.source
+            if selected:
+                # Simulate a selection in an unattended run using the isolated registration.
+                source = source.replace('StrCpy $ModelChoice ${BST_UNCHECKED}',
+                                        'StrCpy $ModelChoice ${BST_CHECKED}')
+            self.compile("offline.nsi", source, *args)
+            subprocess.run([str(self.folder / "offline.exe"), "/S"], cwd=self.folder,
+                           env=dict(os.environ, TEST_MSI_EXIT="0"), check=True, timeout=30)
+            self.assertEqual(marker.is_file(), selected)
+        command = marker.read_text("utf-16-le")
+        self.assertTrue(command.startswith('model install "'), command)
+        self.assertTrue(command.endswith('\\Blender-LC.zip"'), command)
 
     def run_update(self, msi_exit):
         result = self.folder / "installer-result.txt"

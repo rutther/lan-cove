@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
+from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ("flask", "werkzeug", "jinja2", "markupsafe", "itsdangerous", "blinker", "click", "waitress")
@@ -16,7 +17,7 @@ RUNTIME = ("flask", "werkzeug", "jinja2", "markupsafe", "itsdangerous", "blinker
 
 def build(out):
     wheel, = out.glob("asset_team-*-py3-none-any.whl")
-    version = wheel.name.split("-")[1]
+    version = Version(wheel.name.split("-")[1]).base_version
     label = f"lancove-{version}-linux"
     locked = dict(x.strip().lower().split("==") for x in (ROOT/"tools/build-windows.lock").read_text().splitlines() if x.strip())
     archive = out/(label+".tar.gz")

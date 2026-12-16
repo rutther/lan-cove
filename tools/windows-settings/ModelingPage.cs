@@ -101,7 +101,7 @@ namespace LanCoveSettings
             body.Children.Add(Text(T("使用说明", "Using this component"), 16, Black, true));
             body.Children.Add(Gap(8));
             foreach (var line in new [] {
-                T("选择览库专用 ZIP 组件包，安装时预留 1 GiB 空间。", "Choose the LAN-COVE ZIP package. Allow 1 GiB for installation."),
+                T("可重新运行完整安装包，勾选独立建模组件，或在这里导入览库专用 ZIP。", "Run the full installer again and select the modeling component, or import a LAN-COVE ZIP here."),
                 T("建模按需启动，使用独立配置和临时目录。个人 Blender 及其设置保持原样。", "Modeling runs on demand with a private profile. Your own Blender installation and preferences stay separate."),
                 T("将本机览库网址和素材目录交给有本机文件权限的 AI 助手。只运行可信的建模脚本。", "Give a local AI assistant the library URL and source folders. Run only trusted local scripts.")
             }) {

@@ -19,6 +19,11 @@ Var StartupBox
 Var InstalledVersion
 Var UpdateMode
 Var WaitCount
+Var FinishText
+!ifdef MODEL_ZIP
+Var ModelBox
+Var ModelChoice
+!endif
 !define SETTINGS "Software\AssetTeam\Installer"
 Name "$(LCBrand)"
 OutFile "${SETUP}"
@@ -55,7 +60,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "LAN-COVE contributors"
 Page custom OptionsPage SaveOptions
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "$(LCFinish)"
-!define MUI_FINISHPAGE_TEXT "$(LCFinishBody)"
+!define MUI_FINISHPAGE_TEXT "$FinishText"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\AssetTeam.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "$(LCRun)"
 !insertmacro MUI_PAGE_FINISH
@@ -66,8 +71,8 @@ LangString LCBrand ${LANG_SIMPCHINESE} "览库"
 LangString LCBrand ${LANG_ENGLISH} "LAN-COVE"
 LangString LCWelcome ${LANG_SIMPCHINESE} "安装览库"
 LangString LCWelcome ${LANG_ENGLISH} "Install LAN-COVE"
-LangString LCWelcomeBody ${LANG_SIMPCHINESE} "在这台电脑上创建和管理资料库，也可以通过局域网共享给团队。$\r$\n$\r$\n将为当前 Windows 用户安装 览库 ${VERSION}。"
-LangString LCWelcomeBody ${LANG_ENGLISH} "Create and manage libraries on this computer and share them with your team over the LAN.$\r$\n$\r$\nLAN-COVE ${VERSION} will be installed for the current Windows user."
+LangString LCWelcomeBody ${LANG_SIMPCHINESE} "在这台电脑上创建和管理资料库，也可以通过局域网共享给团队。$\r$\n$\r$\n将为当前 Windows 用户安装 览库 ${VERSION} ${REVISION} · #${BUILD}。"
+LangString LCWelcomeBody ${LANG_ENGLISH} "Create and manage libraries on this computer and share them with your team over the LAN.$\r$\n$\r$\nLAN-COVE ${VERSION} ${REVISION} · #${BUILD} will be installed for the current Windows user."
 LangString LCDirectory ${LANG_SIMPCHINESE} "请选择程序的安装位置。素材保存在独立的资料库目录，可在启动器中新建或切换。"
 LangString LCDirectory ${LANG_ENGLISH} "Choose where to install the application. Assets are stored in separate library folders, which you can create or switch in the launcher."
 LangString LCFinish ${LANG_SIMPCHINESE} "览库已安装"
@@ -80,8 +85,8 @@ LangString LCWriteFailure ${LANG_SIMPCHINESE} "无法写入所选位置。请选
 LangString LCWriteFailure ${LANG_ENGLISH} "Cannot write to this location. Choose a folder you can write to."
 LangString LCOptions ${LANG_SIMPCHINESE} "安装选项"
 LangString LCOptions ${LANG_ENGLISH} "Installation options"
-LangString LCOptionsBody ${LANG_SIMPCHINESE} "选择以后如何打开览库。"
-LangString LCOptionsBody ${LANG_ENGLISH} "Choose how to open LAN-COVE."
+LangString LCOptionsBody ${LANG_SIMPCHINESE} "选择要安装的组件和启动方式。"
+LangString LCOptionsBody ${LANG_ENGLISH} "Choose components and startup options."
 LangString LCVerify ${LANG_SIMPCHINESE} "将安装 ${VERSION} ${REVISION} (#${BUILD})，保留程序位置和原有目录。$\r$\n程序位置：$INSTDIR"
 LangString LCVerify ${LANG_ENGLISH} "Install ${VERSION} ${REVISION} (#${BUILD}) in the existing location and retain your directories.$\r$\nLocation: $INSTDIR"
 LangString LCLocation ${LANG_SIMPCHINESE} "程序将安装到 $INSTDIR"
@@ -113,6 +118,27 @@ LangString LCFailed ${LANG_ENGLISH} "Windows Installer could not finish (error $
 LangString LCUnverified ${LANG_SIMPCHINESE} "新版程序已安装，但原资料库尚未通过核对。请连接原磁盘。旧程序保存在用户目录 AssetTeam\updates 中。"
 LangString LCUnverified ${LANG_ENGLISH} "The application was updated, but the original library has not been verified. Reconnect the original drive. The previous application is stored in AssetTeam\updates in your user profile."
 
+!ifdef MODEL_ZIP
+LangString LCModel ${LANG_SIMPCHINESE} "安装独立建模组件（Blender ${MODEL_VERSION}）"
+LangString LCModel ${LANG_ENGLISH} "Install the modeling component (Blender ${MODEL_VERSION})"
+LangString LCModelRepair ${LANG_SIMPCHINESE} "重新安装独立建模组件（Blender ${MODEL_VERSION}）"
+LangString LCModelRepair ${LANG_ENGLISH} "Reinstall the modeling component (Blender ${MODEL_VERSION})"
+LangString LCModelHint ${LANG_SIMPCHINESE} "用于本机 AI 建模，浏览场景可跳过。离线安装请在系统盘预留 2 GB。个人 Blender 和已有工程不受影响。"
+LangString LCModelHint ${LANG_ENGLISH} "For local AI modeling. Optional for viewing scenes. Allow 2 GB on the system drive. Your personal Blender and projects stay separate."
+LangString LCModelRetain ${LANG_SIMPCHINESE} "已检测到组件。不勾选会保留现有组件。重新安装会校验并替换览库专用版本，个人 Blender 不受影响。"
+LangString LCModelRetain ${LANG_ENGLISH} "Leave unchecked to keep the current component. Reinstalling only replaces the private copy used by LAN-COVE."
+LangString LCModelStage ${LANG_SIMPCHINESE} "正在读取离线建模组件…"
+LangString LCModelStage ${LANG_ENGLISH} "Preparing the offline modeling component…"
+LangString LCModelInstalling ${LANG_SIMPCHINESE} "正在校验并试运行 Blender，请稍候…"
+LangString LCModelInstalling ${LANG_ENGLISH} "Verifying and starting Blender. Please wait…"
+LangString LCModelFailed ${LANG_SIMPCHINESE} "览库主程序已安装，建模组件未完成安装。请确认系统盘有 2 GB 空间并关闭正在运行的建模任务。点「重试」再次安装，点「取消」跳过组件。"
+LangString LCModelFailed ${LANG_ENGLISH} "LAN-COVE is installed but the modeling component could not be installed. Allow 2 GB of free space and close any modeling jobs. Retry or cancel to skip the component."
+LangString LCModelDone ${LANG_SIMPCHINESE} "已安装并验证独立 Blender ${MODEL_VERSION}。$\r$\n$\r$\n在托盘「设置 → 三维建模」中可检查或移除组件。个人 Blender 及其设置保持原样。"
+LangString LCModelDone ${LANG_ENGLISH} "Private Blender ${MODEL_VERSION} is installed and verified.$\r$\n$\r$\nOpen Settings → 3D modeling from the tray to verify or remove it. Your own Blender settings are unchanged."
+LangString LCModelSkipped ${LANG_SIMPCHINESE} "览库已安装，本次未完成建模组件安装。仍可浏览、编排和分享场景。可稍后重新运行完整安装包，勾选独立建模组件。"
+LangString LCModelSkipped ${LANG_ENGLISH} "The modeling component was not installed. Viewing, arranging and sharing scenes are available. Run full Setup again to install the optional component."
+!endif
+
 Function .onInit
     SetRegView 64
     !insertmacro MUI_LANGDLL_DISPLAY
@@ -122,6 +148,10 @@ Function .onInit
     ${IfNot} ${Errors}
         StrCpy $UpdateMode 1
     ${EndIf}
+    StrCpy $FinishText "$(LCFinishBody)"
+!ifdef MODEL_ZIP
+    StrCpy $ModelChoice ${BST_UNCHECKED}
+!endif
     StrCpy $DesktopChoice ${BST_CHECKED}
     StrCpy $StartupChoice ${BST_UNCHECKED}
     ReadRegStr $InstalledVersion HKCU "${SETTINGS}" "Version"
@@ -186,14 +216,31 @@ Function OptionsPage
         ${NSD_CreateLabel} 0 0 100% 26u "$(LCLocation)"
     ${EndIf}
     Pop $0
-    ${NSD_CreateCheckbox} 0 40u 100% 14u "$(LCDesktopShortcut)"
+    ${NSD_CreateCheckbox} 0 33u 100% 14u "$(LCDesktopShortcut)"
     Pop $DesktopBox
     ${NSD_SetState} $DesktopBox $DesktopChoice
-    ${NSD_CreateCheckbox} 0 64u 100% 14u "$(LCStartup)"
+    ${NSD_CreateCheckbox} 0 52u 100% 14u "$(LCStartup)"
     Pop $StartupBox
     ${NSD_SetState} $StartupBox $StartupChoice
-    ${NSD_CreateLabel} 0 94u 100% 18u "$(LCMenu)"
+!ifdef MODEL_ZIP
+    ${NSD_CreateHLine} 0 74u 100% 1u ""
     Pop $0
+    ${If} ${FileExists} "$LOCALAPPDATA\AssetTeam\components\${MODEL_COMPONENT}\blender.exe"
+        StrCpy $1 "$(LCModelRepair)"
+        StrCpy $2 "$(LCModelRetain)"
+    ${Else}
+        StrCpy $1 "$(LCModel)"
+        StrCpy $2 "$(LCModelHint)"
+    ${EndIf}
+    ${NSD_CreateCheckbox} 0 83u 100% 15u "$1"
+    Pop $ModelBox
+    ${NSD_SetState} $ModelBox $ModelChoice
+    ${NSD_CreateLabel} 12u 103u 96% 36u "$2"
+    Pop $0
+!else
+    ${NSD_CreateLabel} 0 94u 100% 30u "$(LCMenu)"
+    Pop $0
+!endif
     GetDlgItem $0 $HWNDPARENT 1
     SendMessage $0 ${WM_SETTEXT} 0 "STR:$(LCInstall)"
     nsDialogs::OnBack SaveOptions
@@ -203,6 +250,9 @@ FunctionEnd
 Function SaveOptions
     ${NSD_GetState} $DesktopBox $DesktopChoice
     ${NSD_GetState} $StartupBox $StartupChoice
+!ifdef MODEL_ZIP
+    ${NSD_GetState} $ModelBox $ModelChoice
+!endif
 FunctionEnd
 
 ; Windows can rename a loaded executable into Config.Msi during an upgrade.
@@ -270,6 +320,15 @@ Section
         Abort
     ${EndIf}
     legacy_copy_done:
+!ifdef MODEL_ZIP
+    ; Stage before changing the installed app. Silent upgrades never opt in.
+    ${If} $ModelChoice == ${BST_CHECKED}
+        SetDetailsPrint textonly
+        DetailPrint "$(LCModelStage)"
+        File /oname=Blender-LC.zip "${MODEL_ZIP}"
+        SetDetailsPrint both
+    ${EndIf}
+!endif
     File /oname=AssetTeam.msi "${MSI}"
     ClearErrors
     StrCpy $1 "Main"
@@ -337,6 +396,28 @@ Section
         Abort
     ${EndIf}
     legacy_ready:
+!ifdef MODEL_ZIP
+    ${If} $ModelChoice == ${BST_CHECKED}
+        StrCpy $FinishText "$(LCModelSkipped)"
+        ${If} $0 == 0
+            ; Keep the MSI result separate from the optional component.
+            Push $0
+            model_retry:
+            DetailPrint "$(LCModelInstalling)"
+            ClearErrors
+            ExecWait '"$INSTDIR\AssetTeam.exe" model install "$PLUGINSDIR\Blender-LC.zip"' $1
+            ${If} ${Errors}
+            ${OrIf} $1 != 0
+                MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(LCModelFailed)" /SD IDCANCEL IDRETRY model_retry
+            ${Else}
+                StrCpy $FinishText "$(LCModelDone)"
+            ${EndIf}
+            Pop $0
+        ${Else}
+            MessageBox MB_OK|MB_ICONINFORMATION "$(LCRestart)$\r$\n$(LCModelSkipped)" /SD IDOK
+        ${EndIf}
+    ${EndIf}
+!endif
     SetErrorLevel $0
     Call WriteTaskResult
     ${If} $UpdateMode == 1
