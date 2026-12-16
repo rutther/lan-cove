@@ -405,3 +405,5 @@ body.route-mode #panel {display:none}
   #group-form input[type=checkbox],#land-new-row input {appearance:auto}
   #parts .node-row.selected {outline:2px solid Highlight;outline-offset:-2px}
 }
+
+#reveal-scene{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);background:#1d2635;color:white;border:1px solid #657898;box-shadow:0 3px 14px #0003;padding:10px 16px;border-radius:8px;white-space:nowrap}

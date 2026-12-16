@@ -651,6 +651,7 @@ window.LanCoveI18n.register({
   "指定照射点": "Set light target",
   "将视角对准灯具与照射区域": "Frame the light and its target",
   "定位灯具": "Frame light",
+  "所有部件已隐藏 · 全部显示": "All parts hidden · Show all",
   "灯光随场景版本保存": "Saved with scene version",
   "布光未保存": "Unsaved lighting",
   "只读 · 调整仅供预览": "Read-only · Preview only",

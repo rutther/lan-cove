@@ -259,6 +259,7 @@ def scene_doc(archive, member):
         raise Problem("场景部件清单无效。")
     scenes.validate_lights(value)
     scenes.validate_assemblies(value)
+    scenes.validate_visibility(value)
     return value
 
 
@@ -374,6 +375,7 @@ class Batch:
                 not all(isinstance(s,str) and IDENT.fullmatch(s) for s in identity)):
             raise Problem("场景来源标识无效。")
         if (source["instances"] != plain or source.get("assemblies", []) != manifest.get("assemblies", [])
+                or source.get("lancoveHidden", []) != manifest.get("lancoveHidden", [])
                 or source.get("lancoveLights", []) != manifest.get("lancoveLights", [])
                 or source.get("lancoveEnvironment") != manifest.get("lancoveEnvironment")):
             raise Problem("编辑用场景与包内引用清单不一致。")

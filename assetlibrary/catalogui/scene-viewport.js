@@ -451,7 +451,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     }
     return anchor.point?.distanceTo(camera.position);
   }
-  function setPivot(depth){
+  function setNavigationDepth(depth){
     orbit.target.copy(camera.position).addScaledVector(forward,Math.max(.01,depth));
     orbit.update();
     render();
@@ -473,7 +473,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     const move=free||distance==null||step<0?step:Math.min(step,Math.max(0,distance-.015));
     if(!Number.isFinite(move)||remaining-move>1e8)return;
     camera.position.addScaledVector(dir,move);
-    setPivot(free?Math.max(1,radius):(remaining-move)*projection);
+    setNavigationDepth(free?Math.max(1,radius):(remaining-move)*projection);
     if(free)anchor=null;
     else anchor.position.copy(camera.position);
   }
@@ -503,7 +503,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     if(e.button!==2 || !orbit.enabled || movie)return;
     rightDown=true;
     const distance=aim(e);
-    setPivot(distance==null?Math.max(1,camera.position.distanceTo(orbit.target)):distance*navRay.ray.direction.dot(forward));
+    setNavigationDepth(distance==null?Math.max(1,camera.position.distanceTo(orbit.target)):distance*navRay.ray.direction.dot(forward));
   },true);
   canvas.addEventListener("pointerup",stopFlight);
   canvas.addEventListener("pointercancel",stopFlight);
@@ -791,6 +791,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     },
     fit(){
       const box=new T.Box3();for(const obj of content.children)if(obj.visible)box.expandByObject(obj);
+      if(box.isEmpty())box.setFromObject(content);
       if(box.isEmpty()) return;
       const center=box.getCenter(new T.Vector3());
       const size=Math.max(box.getSize(new T.Vector3()).length(),0.01);
@@ -801,8 +802,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     },
     async cover(){
       await this.readySurfaces();
-      const visible=handles.visible, concealed=content.children.filter(o=>!o.visible);
-      for(const obj of concealed)obj.visible=true;
+      const visible=handles.visible;
       if(line)line.visible=false;
       const hadSelection=selection?.visible;if(selection)selection.visible=false;lamps?.clean(true);
       const image=document.createElement("canvas");
@@ -812,7 +812,6 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
         image.width=Math.min(canvas.width,900);image.height=Math.max(1,Math.round(canvas.height*image.width/canvas.width));
         image.getContext("2d").drawImage(canvas,0,0,image.width,image.height);
       }finally{
-        for(const obj of concealed)obj.visible=false;
         if(line)line.visible=true;
         if(selection)selection.visible=hadSelection;lamps?.clean(photoMode);handles.visible=visible;boundsDirty=true;render();
       }

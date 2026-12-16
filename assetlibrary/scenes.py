@@ -47,6 +47,18 @@ def validate_lights(data):
         seen.add(key)
 
 
+def validate_visibility(data):
+    if "lancoveHidden" not in data:
+        return
+    hidden = data["lancoveHidden"]
+    known = {item["id"] for key in ("instances", "assemblies") for item in data.get(key, [])
+             if isinstance(item.get("id"), str)}
+    if (not isinstance(hidden, list) or len(hidden) > len(known)
+            or any(not isinstance(uid, str) or uid not in known for uid in hidden)
+            or len(set(hidden)) != len(hidden)):
+        raise Problem("隐藏列表包含重复或不存在的部件或组合。")
+
+
 def validate_assemblies(data):
     """Assemblies index existing placements. Neither paths nor model IDs imply membership."""
     rows = data.get("assemblies", [])
@@ -164,6 +176,7 @@ def validate_scene(lib, db, rows):
         model_files.add((item["version"], ordinal))
     validate_lights(data)
     validate_assemblies(data)
+    validate_visibility(data)
     return model_files
 
 

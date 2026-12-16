@@ -102,7 +102,8 @@ def local_tasks(browser, base, tmp, evidence, report):
     expect(page.locator('#ingest [name=name]')).to_have_value("泵体归档")
     locale(page,lang)
     expect(page.locator('#ingest [name=name]')).to_have_value("泵体归档")
-    expect(page.locator("#chosen-files")).to_have_text("泵体.glb")
+    expect(page.locator("#chosen-files li span")).to_contain_text("泵体.glb · ")
+    expect(page.locator("#chosen-files button")).to_be_visible()
     # Deliver the commit to the real server, then interrupt its response once.
     def interrupt_commit(route):
         response=route.fetch()

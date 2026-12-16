@@ -37,6 +37,11 @@ def run():
         try:
             path=url+"/library-ui/scene.html?asset="+scene["id"]+"&version="+scene["version"]
             page.goto(path)
+            eye=page.locator("#parts .part-row .visibility").first
+            eye.click()
+            expect(page.locator("#save")).to_be_enabled()
+            page.click("#undo")
+            expect(page.locator("#save")).to_be_disabled()
             page.click("#lighting")
             expect(page.locator("#rigCount")).to_have_text("0")
             for kind in ["spot","area","spot","spot","spot","point","spot"]:
@@ -54,10 +59,13 @@ def run():
             page.locator("#envStrength").evaluate("""e=>{e.value=45;e.dispatchEvent(new Event('input'));}""")
             page.locator("#environment").select_option("studio",force=True)
             page.locator("#shadows").evaluate("e=>e.click()")
+            eye.click()
             page.click("#baseLook")
             save(2)
             page.reload()
             expect(page.locator("#lampCount")).to_have_text("7")
+            expect(eye).to_have_attribute("aria-pressed","false")
+            expect(page.locator("#count")).to_have_text("1 / 2")
             expect(page.locator("#envStrength")).to_have_value("45")
             expect(page.locator("#environment")).to_have_value("studio")
             expect(page.locator("#shadows")).not_to_be_checked()
@@ -78,6 +86,7 @@ def run():
             version=page.url.split("version=")[1]
             client=app.test_client()
             manifest=client.get("/api/v1/versions/"+version+"/files/0").data
+            assert len(json.loads(manifest)["lancoveHidden"])==1
             lights=json.loads(manifest)["lancoveLights"]
             assert len(lights)==7 and lights[-1]["shadow"] and lights[-1]["power"]==176
             with client.get("/api/v1/versions/"+version+"/scene-package") as response:
@@ -88,7 +97,16 @@ def run():
                 page.click("#removeLamp")
             save(3)
             expect(page.locator("#lampCount")).to_be_hidden()
+            page.click("#toggle-visibility")
+            page.click("#toggle-visibility")
+            save(4)
+            expect(page.locator("#reveal-scene")).to_be_visible()
+            page.click("#reveal-scene")
+            expect(page.locator("#count")).to_have_text("2")
+            save(5)
+            assert "lancoveHidden" not in json.loads(client.get("/api/v1/versions/"+page.url.split("version=")[1]+"/files/0").data)
             page.goto(path)
+            expect(page.locator("#count")).to_have_text("2")
             page.click("#lighting")
             expect(page.locator("#rigCount")).to_have_text("0")
             page.set_input_files("#light-file",{"name":"bad.json","mimeType":"application/json","buffer":b"{}"})
@@ -106,8 +124,9 @@ def run():
             page.goto((root/"offline/打开场景.html").as_uri())
             page.locator("#choose input").set_input_files(root/"offline/models")
             expect(page.get_by_role("status")).to_contain_text("2 / 2")
+            expect(page.get_by_role("status")).to_contain_text("初始隐藏 1 个")
             assert not errors,errors
-            print("PASS: V1 empty, V2 7 lights after reload + ZIP, V3 removed, offline loaded")
+            print("PASS: V1 empty, V2 7 lights after reload + ZIP, V3 removed, V4 all hidden, V5 show all, offline loaded")
         except Exception:
             print(page.locator("body").inner_text()[:550],errors)
             shot("failed")

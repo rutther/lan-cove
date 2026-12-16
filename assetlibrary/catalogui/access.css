@@ -149,14 +149,6 @@ main.access-page{width:100%;max-width:none;margin:0;padding:0}
 #credentials .key-actions {margin-top:24px;gap:10px}
 #credentials #edit-warning {margin-top:16px}
 #owner-result {color:var(--accent-ink);margin:14px 0}
-#storage-pane .storage-tasks {display:block;margin-top:24px}
-#storage-pane .storage-tasks h2 {font-size:17px;margin:33px 0 8px}
-#storage-pane .storage-tasks a {display:flex;align-items:center;gap:18px;padding:16px 8px 16px 0;background:none;border:0;border-radius:0;border-bottom:1px solid var(--line)}
-#storage-pane .storage-tasks a strong {display:block;font-size:14px;font-weight:600}
-#storage-pane .storage-tasks a small {display:block;font-size:13px;margin-top:4px;color:var(--muted)}
-#storage-pane .storage-tasks a>svg:first-child {color:var(--accent-ink);width:22px;height:22px}
-#storage-pane .storage-tasks a>svg:last-child {margin-inline-start:auto;width:17px;color:var(--muted)}
-#storage-pane .storage-tasks a:hover {background:var(--hover);color:var(--accent-ink)}
 #storage-pane #shared-note {display:flex;align-items:flex-start;gap:9px;font-size:13px;color:var(--muted);margin-top:-4px}
 #shared-note svg {width:16px}
 #storage-pane #identity {font-weight:650}

@@ -76,7 +76,7 @@ function visibility(items,visible,all=false){
   }
   syncVisibility();
   if(editable && !busy && (before.length!==hidden.size||before.some(id=>!hidden.has(id)))){
-    history.push({visibility:before});if(history.length>80)history.shift();buttons();
+    refreshDirty();history.push({visibility:before});if(history.length>80)history.shift();buttons();
   }
   select(chosen);
 }
@@ -142,7 +142,8 @@ let requestKey=newRequestKey();
 let pendingPayload;
 function status(text,error=false){$("#status").textContent=text;$("#status").classList.toggle("error",error);}
 function undoContext(){return {chosen,scope,hidden:[...hidden]};}
-let initialLights,lightsChanged=false;
+let initialLights,lightsChanged=false, initialHidden="[]";
+const savedHidden=()=>[...hidden].filter(id=>tree.get(id)).sort();
 function lightingSettings(){
   return {environment:$("#environment").value,strength:Number($("#envStrength").value),
     preset:document.querySelector("[name=light]:checked").value,background:$("#background").value,
@@ -184,7 +185,7 @@ $("#light-file").onchange=async e=>{
 };
 function lightSnapshot(entries){return JSON.stringify([entries,lightingSettings()]);}
 function refreshDirty(){
-  dirty=lastState!==initialState||lightsChanged;
+  dirty=lastState!==initialState||lightsChanged||JSON.stringify(savedHidden())!==initialHidden;
   pendingPayload=null;requestKey=newRequestKey();
 }
 function updateLights(entries){
@@ -223,6 +224,7 @@ function list(){
   }
   $("#systems").replaceChildren(...[...paths].sort().map(path=>new Option(path,path)));
   structure.render(chosen);
+  $("#reveal-scene").hidden=!instances.size||![...instances.keys()].every(isHidden);
 }
 function fillVectors(item){
   for(const key of Object.keys(vectors)){
@@ -443,6 +445,7 @@ async function addSystem(asset,version){
     for(const item of newItems){await view.add(item);staged.push(item);}
     root.position=view.assemblyCenter(newItems);
     staged.forEach(i=>instances.set(i.id,i));tree.reset(rows);
+    for(const id of data.lancoveHidden||[])if(remap.has(id))hidden.add(remap.get(id));
     folded.add("group:"+root.id);syncVisibility();structure.reveal(root.id);select(root.id);changed();view.fit();
     status("已加入组合 "+title+"，共 "+staged.length+" 个部件");$("#picker").close();
   }catch(e){staged.forEach(i=>view.remove(i.id));select(chosen);status("添加失败："+e.message,true);$("#picker").close();}
@@ -630,7 +633,7 @@ $("#undo").onclick=async()=>{
   const previous=history.pop();
   if(previous.visibility){
     hidden.clear();for(const id of previous.visibility)if(tree.get(id))hidden.add(id);
-    syncVisibility();
+    syncVisibility();refreshDirty();
     select(chosen);buttons();return;
   }
   const state=JSON.parse(previous.snapshot,(key,value)=>key==="image" && Number.isInteger(value)?historyImages[value]:value);lock(true);
@@ -793,6 +796,7 @@ $("#name").onchange=()=>{
   if(!name){$("#name").value=item.name;return;}
   item.name=name;select(chosen);changed();
 };
+$("#reveal-scene").onclick=()=>{visibility([],true,true);view.fit();};
 $("#fit").onclick=()=>view?.fit();
 function setMode(mode){
   if(!view)return;
@@ -830,6 +834,8 @@ async function preparePayload(){
     if(!isSurfaceName(originalManifest.surfaceFile))while(names.has(surfaceName))surfaceName="lancove-surfaces-"+newRequestKey()+".json";
     const hasSurfaces=ground.mode!=="original" || Object.keys(marks).length>0;
     const manifest={...originalManifest,format:"asset-team.scene/1",instances:[...instances.values()].map(({decals,...item})=>item)};
+    const suppressed=savedHidden();
+    if(suppressed.length)manifest.lancoveHidden=suppressed;else delete manifest.lancoveHidden;
     manifest.lancoveEnvironment=lightingSettings();
     if(view.lamps.entries.length)manifest.lancoveLights=view.lamps.entries;
     else delete manifest.lancoveLights;
@@ -994,6 +1000,8 @@ async function open(){
       (done,total)=>rasterProgress("载入部件",done,total));
     for(const item of data.instances) instances.set(item.id,item);
     tree.reset(data.assemblies);
+    for(const id of data.lancoveHidden||[])if(tree.get(id))hidden.add(id);
+    syncVisibility();
     for(const id of groups.keys())folded.add("group:"+id);
     const attachments=opened.files.filter(f=>f.name!=="scene.json" && f.name!=="cover.png" && f.name!==data.surfaceFile);
     $("#attachments").hidden=!attachments.length;$("#attachments small").textContent=attachments.length+" 个";
@@ -1033,6 +1041,7 @@ async function open(){
       }});
     if(params.get("panel")==="motion")tour.open();
   }else{$("#tour").hidden=true;$("#empty").hidden=false;}
+  initialHidden=JSON.stringify(savedHidden());
   initialState=lastState=snapshot();
   status(editable?"": "只读预览");lock(false);
 }

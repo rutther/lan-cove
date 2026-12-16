@@ -20,8 +20,22 @@ async function openScene(files){
       view.shadows(settings.mainShadow);
     }
     view.lamps.load(manifest.lancoveLights);
+    const concealed=new Set(manifest.lancoveHidden||[]);
+    const groups=new Map((manifest.assemblies||[]).map(g=>[g.id,g.members]));
+    for(const id of concealed)for(const child of groups.get(id)||[])concealed.add(child);
+    const masked=manifest.instances.filter(i=>concealed.has(i.id));
+    for(const item of masked)view.show(item.id,false);
     view.fit();
-    status.textContent="已加载 "+(manifest.instances.length-missing)+" / "+manifest.instances.length+" 个部件"+(missing?"，请检查模型文件。":"");
+    if(masked.length){
+      const toggle=document.createElement("button");toggle.textContent="全部显示";
+      let original=true;
+      toggle.onclick=()=>{
+        for(const item of masked)view.show(item.id,original);
+        original=!original;toggle.textContent=original?"全部显示":"恢复初始显示";view.fit();
+      };
+      status.after(toggle);
+    }
+    status.textContent="已加载 "+(manifest.instances.length-missing)+" / "+manifest.instances.length+" 个部件"+(masked.length?" · 初始隐藏 "+masked.length+" 个":"")+(missing?"，请检查模型文件。":"");
     if(files)for(const url of files.values())URL.revokeObjectURL(url);
   }catch(e){status.textContent="无法打开场景："+e.message;}
 }

@@ -47,10 +47,12 @@ async function refresh(info){
   info ??= await api("/info");
   const [r,u]=await Promise.all([api("/roots"),api("/storage/usage")]);
   $("identity").textContent=info.name;$("library-path").textContent=r.library_root;
+  $("op-name").textContent=info.name;$("op-path").textContent=r.library_root;
+  $("cache-size").textContent=fmt(u.cache_bytes);
   $("disk-free").textContent=fmt(r.free);$("usage").textContent=fmt(u.managed_bytes);
   $("usage-breakdown").replaceChildren();
-  for(const [label,value] of [["库内原文件",u.managed_bytes],["作品引用的文件（逻辑大小）",u.work_logical],
-    ["回收站引用的文件（逻辑大小）",u.trash_logical],["登记位置中的备份",u.backup_bytes],["缓存",u.cache_bytes],
+  for(const [label,value] of [["作品引用的文件（逻辑大小）",u.work_logical],
+    ["回收站引用的文件（逻辑大小）",u.trash_logical],["登记位置中的备份",u.backup_bytes],
     ["工作副本",u.workspace_bytes],["暂存文件",u.staged_bytes]])fact($("usage-breakdown"),label,fmt(value));
   const previous=ingest.elements.root_id.value;
   $("roots").replaceChildren();$("sources").replaceChildren();
@@ -67,7 +69,7 @@ async function refresh(info){
       b.onclick=()=>pickFolder(async path=>{await api("/roots/"+row.id+"/relink",{path});await refresh();});block.append(b);
     }
   }
-  if(!r.items.length)$("roots").textContent="尚未添加其他文件夹。";
+  if(!r.items.length){$("roots").textContent="尚未添加其他文件夹。";$("root-details").open=true;}
   if([...$("sources").options].some(o=>o.value===previous))$("sources").value=previous;
   if(!$("sources").length)$("sources").add(new Option("请先添加存放原件的文件夹",""));
   updateTips();
@@ -78,13 +80,33 @@ $("root").onsubmit=guarded(async e=>{
   $("msg").textContent="文件夹已登记。";
   if($("asset-files").files.length)location.hash="storage/import";
 });
+$("copy-path").onclick=guarded(async()=>{
+  await navigator.clipboard.writeText($("library-path").textContent);
+  const label=$("copy-path").querySelector("span");
+  label.textContent="已复制";setTimeout(()=>{label.textContent="复制路径";},1800);
+});
 const filesInput=$("asset-files");
+let autoName="";
+function replaceFiles(files){
+  const data=new DataTransfer();
+  for(const file of files)data.items.add(file);
+  filesInput.files=data.files;
+  filesInput.dispatchEvent(new Event("input",{bubbles:true}));
+  filesInput.dispatchEvent(new Event("change",{bubbles:true}));
+}
 filesInput.onchange=()=>{
-  const files=[...filesInput.files];$("chosen-files").replaceChildren(...files.map(file=>{
-    const li=document.createElement("li");li.textContent=file.name;return li;
+  const files=[...filesInput.files];$("chosen-files").replaceChildren(...files.map((file,index)=>{
+    const li=document.createElement("li"),name=document.createElement("span"),remove=document.createElement("button");
+    name.textContent=file.name+" · "+fmt(file.size);remove.type="button";remove.textContent="×";
+    remove.setAttribute("aria-label","移除文件 "+file.name);
+    remove.onclick=()=>replaceFiles(files.filter((_,i)=>i!==index));
+    li.append(name,remove);return li;
   }));
   $("file-options").hidden=!files.length;
-  if(files.length && !ingest.elements.name.value)ingest.elements.name.value=files[0].name.replace(/\.[^.]+$/u,"")||files[0].name;
+  $("notes-card").hidden=!!files.length;
+  $("ingest-drop").classList.toggle("has-files",!!files.length);
+  const field=ingest.elements.name;
+  if(!field.value||field.value===autoName)field.value=autoName=files.length?(files[0].name.replace(/\.[^.]+$/u,"")||files[0].name):"";
   updateTips();
 };
 function resetTransfer(){
@@ -137,20 +159,50 @@ async function addFiles(){
   }finally{$("ingest-fields").disabled=false;}
 }
 ingest.onsubmit=guarded(addFiles);
-$("receive-zip").onclick=guarded(async e=>{
-  const {openSceneImport}=await import("./scene-import.js");
-  openSceneImport(currentCatalog,e.target,()=>{location.href="/library/#/?kind=scene";});
-});
+const receive=$("receive-zip"), filePicker=$("package-file");
+receive.disabled=true;
+receive.onclick=()=>filePicker.click();
+const previewPackage=async files=>{
+  if(!files.length||receive.disabled)return;
+  if(files.length!==1||!/[.]zip$/i.test(files[0].name)){$("msg").textContent="请拖入一个 ZIP 文件。";return;}
+  $("msg").textContent="";
+  receive.disabled=true;
+  try{
+    const {openSceneImport}=await import("./scene-import.js");
+    currentCatalog=await (await import("./common.js")).api("/info");
+    if(section()==="receive"&&location.hash.startsWith("#storage"))
+      openSceneImport({...currentCatalog,destinationName:$("identity").textContent},receive,()=>{if(localPage)guarded(()=>refresh())();},files[0],"/library/");
+  }catch(err){$("msg").textContent=err.message;}
+  finally{receive.disabled=!currentCatalog.can_manage;}
+};
+filePicker.onchange=()=>{previewPackage([...filePicker.files]);filePicker.value="";};
+function acceptFiles(surface,accept){
+  surface.ondragover=e=>{e.preventDefault();surface.classList.add("drag");};
+  surface.ondragleave=e=>{if(!surface.contains(e.relatedTarget))surface.classList.remove("drag");};
+  surface.ondrop=e=>{
+    e.preventDefault();surface.classList.remove("drag");
+    if(e.dataTransfer.files.length)accept([...e.dataTransfer.files]);
+  };
+}
+acceptFiles($("receive-drop"),previewPackage);
+acceptFiles($("ingest-drop"),files=>{if(!$("ingest-fields").disabled)replaceFiles(files);});
 const pickFolder=bindFolders(api);
 let selectedZip=null, preparedFile=null, locked=false, activePage="", localPage=true;
 const zipPath=$("manual").querySelector("input");
+function checkDestination(){
+  $("prepare").disabled=!!actions[activePage]?.name&&(!$("target").value.trim()||
+    (activePage==="restore"&&!selectedZip&&!zipPath.value.trim()));
+}
 function forgetPlan(){
+  checkDestination();
+  delete $("progress").dataset.state;
   preparedFile=null;$("plan").textContent="";$("execute").hidden=true;
   if(!locked)$("progress").textContent="";
 }
 function setFile(file){
   forgetPlan();selectedZip=file||null;$("file-label").textContent=file?.name||"选择 ZIP 文件";
   if(file){zipPath.value="";$("manual").open=false;}
+  checkDestination();
 }
 $("zip-file").onchange=e=>setFile(e.target.files[0]);
 zipPath.oninput=()=>{selectedZip=null;$("zip-file").value="";$("file-label").textContent="选择 ZIP 文件";forgetPlan();};
@@ -183,7 +235,7 @@ function navigate(){
   if(locked && activePage && section()!==activePage){location.replace("#storage/"+activePage);return;}
   if(!localPage && !["locations","import","receive","send"].includes(section())){location.replace("#storage");return;}
   if(activePage===section())return;
-  activePage=section();showPage(activePage);$("msg").textContent="";
+  activePage=section();showPage(activePage);window.scrollTo(0,0);$("msg").textContent="";
   forgetPlan();$("target").value="";$("resume").hidden=pause.hidden=cancel.hidden=true;
   if(job?.kind===activePage)monitor().catch(e=>$("msg").textContent=e.message);
 }
@@ -244,6 +296,8 @@ async function monitor(){
     if(job.kind==="cleanup")message="已释放 "+fmt(r.freed||0);
   }else if(r.message)message+=" · "+r.message;
   else if(r.bytes_processed)message+=" "+fmt(r.bytes_processed);
+  if(job.state!=="preflight")$("plan").textContent="";
+  $("progress").dataset.state=job.state;
   $("progress").textContent=message;
   pause.hidden=!(job.state==="running"&&["backup","migrate"].includes(job.kind)&&["prepared","copying"].includes(job.stage));
   cancel.hidden=!(["paused","failed_recoverable"].includes(job.state)&&job.stage!=="switching");
@@ -267,12 +321,12 @@ await guarded(async()=>{
   const {api:catalogApi,folderOptions}=await import("./common.js");
   currentCatalog=await catalogApi("/info");
   $("asset-folder").innerHTML=folderOptions(currentCatalog,null);
+  $("receive-target").textContent=info.name;receive.disabled=!currentCatalog.can_manage;
   if(!info.local){
     localPage=false;$("identity").textContent=info.name;
-    for(const id of ["library-path","usage","disk-free"]){const dd=$(id);dd.previousElementSibling.hidden=dd.hidden=true;}
-    $("usage-details").hidden=true;mode.querySelector("[value=referenced]").disabled=true;
-    for(const node of document.querySelectorAll(".storage-tasks a"))if(!["import","send","receive"].includes(node.hash.split("/")[1]))node.hidden=true;
-    for(const h of document.querySelectorAll(".storage-tasks h2:not(:first-child)"))h.hidden=true;
+    for(const id of ["library-path","copy-path","space-stats","usage-details","library-tools"])$(id).hidden=true;
+    document.querySelector(".restore-link").hidden=true;
+    mode.querySelector("[value=referenced]").disabled=true;
     $("shared-note").hidden=false;navigate();return;
   }
   await refresh(info);

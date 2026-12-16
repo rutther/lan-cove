@@ -280,6 +280,16 @@ def run(chrome):
         expect(page.locator("#save")).to_be_disabled()
         expect(page.locator("#undo")).to_be_disabled()
         assert not errors,errors
+        # The eye is an independent, versioned edit even on a nested assembly.
+        panel.locator(".assembly .visibility").first.click()
+        expect(page.locator("#count")).to_have_text("2 / 4")
+        with page.expect_navigation():
+            page.click("#save")
+        expect(page.locator("#add")).to_be_enabled()
+        expect(page.locator("#count")).to_have_text("2 / 4")
+        page.reload()
+        expect(page.locator("#count")).to_have_text("2 / 4")
+        expect(page.locator("#save")).to_be_disabled()
         print("PASS legacy, group, lock, visibility, pose, tabs, text and image decals, narrow layout, undo, ungroup, save, reopen, nested copies, breadcrumbs, panel dock, deselect, orbit")
         browser.close()
 
