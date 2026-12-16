@@ -323,8 +323,8 @@ Section
 !ifdef MODEL_ZIP
     ; Stage before changing the installed app. Silent upgrades never opt in.
     ${If} $ModelChoice == ${BST_CHECKED}
-        SetDetailsPrint textonly
         DetailPrint "$(LCModelStage)"
+        SetDetailsPrint none
         File /oname=Blender-LC.zip "${MODEL_ZIP}"
         SetDetailsPrint both
     ${EndIf}
@@ -404,8 +404,10 @@ Section
             Push $0
             model_retry:
             DetailPrint "$(LCModelInstalling)"
+            SetDetailsPrint none
             ClearErrors
             ExecWait '"$INSTDIR\AssetTeam.exe" model install "$PLUGINSDIR\Blender-LC.zip"' $1
+            SetDetailsPrint both
             ${If} ${Errors}
             ${OrIf} $1 != 0
                 MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(LCModelFailed)" /SD IDCANCEL IDRETRY model_retry

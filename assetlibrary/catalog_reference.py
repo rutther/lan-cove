@@ -2,7 +2,7 @@
 import hashlib
 import json
 
-from . import __version__, catalog, scenes
+from . import __version__, BUILD, REVISION, catalog, scenes
 
 # Route identities are shared by the reference, search index and deep links.
 TITLES = {
@@ -110,7 +110,7 @@ ITEM = {**FIELDS,"versions":[{"id":VERSION,"num":1,"note":"","created":STAMP,"en
 PLAN = {"sceneIndices":[0],"extraModelKeys":[],"sceneDestination":{"mode":"original"},"assetDestination":{"mode":"original"}}
 OWNER_INFO = {
     "modeling":{"guide":"/library-ui/manual/modeling/SKILL.md","submit":"/api/v1/scene-import","local_runner":None},
-    "version":__version__,"revision":"R2","build_number":3,"build_commit":"a"*40,"local":True,"root":"D:/Example/Library","desktop_settings":True,"local_directories":True,
+    "version":__version__,"revision":REVISION,"build_number":BUILD,"build_commit":"a"*40,"local":True,"root":"D:/Example/Library","desktop_settings":True,"local_directories":True,
     "development_checkout":False,"instance_id":"d"*32,"library_name":"Studio library","member_name":"Studio owner",
     "access_key":False,"restricted_folders":False,"guest":False,"can_manage":True,"can_create":True,
     "can_group":True,"can_upload":True,"can_download":True,"ingest_guide":"/llms.txt",
