@@ -303,6 +303,10 @@ def shared_tasks(browser, base, console, evidence, report):
     field.fill(password)
     owner.locator("#show-password").click()
     assert field.get_attribute("type")=="text"
+    owner.locator("#repeat-password").fill(password+"x")
+    owner.locator("#credentials .primary").click()
+    expect(owner.locator("#match-error")).to_be_visible()
+    owner.locator("#repeat-password").fill(password)
     owner.locator("#show-password").click()
     owner.locator("#credentials .primary").click()
     expect(owner.locator("#owner-name")).to_have_text("qaOwner")
@@ -353,9 +357,18 @@ def shared_tasks(browser, base, console, evidence, report):
     assert not vi["can_manage"] and vi["can_download"]
     assert visitor.request.get(base+"api/access/keys").status==403
     click_nav(owner,"account")
+    expect(owner.locator("#session-count")).to_have_text("1")
     if evidence:owner.screenshot(path=evidence/"settings-account.png")
+    owner.locator("#sign-out-all").click()
+    owner.locator("#confirm-signout").click()
+    expect(owner.locator("#session-count")).to_have_text("0")
+    assert remote.request.get(base+"api/access/keys").status in (401,403)
+    assert visitor.request.get(base+"api/v1/info").status==200
+    expect(owner.locator("#owner-name")).to_have_text("qaOwner")
     owner.locator("#disable-owner").click();owner.locator("#confirm-disable").click()
-    expect(owner.locator("#owner-name")).to_have_text("—")
+    expect(owner.locator("#credential-panel")).not_to_have_class("settings-task configured")
+    expect(owner.locator("#disable-row")).to_be_hidden()
+    expect(owner.locator("#owner-name")).not_to_have_text("qaOwner")
     assert remote.request.get(base+"api/access/keys").status in (401,403)
     assert visitor.request.get(base+"api/v1/info").status==200
     report["permissions"]=["remote owner signed in","keyless visitor read only","key enforced after save","download key signed in","owner disabled; visitor key retained"]

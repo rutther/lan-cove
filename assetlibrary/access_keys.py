@@ -274,8 +274,13 @@ def register(app,lib,shared,host="127.0.0.1"):
         if request.method=="GET":
             with lib.connect() as db:
                 row=db.execute("SELECT username FROM owner_credentials WHERE id=1").fetchone()
-            return {"username":row[0] if row else ""}
+                sessions=db.execute("SELECT count(*) FROM owner_sessions WHERE expires>?",(int(time.time()),)).fetchone()[0]
+            return {"username":row[0] if row else "", "sessions":sessions}
         data=payload()
+        if data=={"sign_out_all":True}:
+            with lib.connect(write=True) as db:
+                db.execute("DELETE FROM owner_sessions")
+            return {"ok":True}
         disabled=data.get("disable") is True
         if not disabled:
             username=field(data,"username",80,required=True)

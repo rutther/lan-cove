@@ -459,6 +459,51 @@ class CatalogTest(unittest.TestCase):
         self.req("DELETE",path)
         self.assertEqual(self.req("GET","/info")["folders"],[])
 
+    def test_purge_checks_revision_ownership_and_shared_bytes(self):
+        def group(name, parent=None):
+            return self.req("POST", "/folders", 201, json={"name":name,"parent":parent})["id"]
+        root = group("工业设备")
+        leaf = group("图纸", group("输送线", root))
+        content = b"shared bytes"
+        digest = hashlib.sha256(content).hexdigest()
+        a = self.upload("/assets", {"name":"A","folder":leaf}, [("a.txt",content)])
+        b = self.upload("/assets", {"name":"B"}, [("b.txt",content)])
+        self.assertEqual(self.req("GET","/info")["empty_folders"], [])
+        def remove(row):
+            receipt = self.req("DELETE","/assets/"+row["id"],json={"rev":row["rev"]})
+            return {"id":row["id"],"rev":receipt["rev"]}
+        item = remove(a)
+        self.assertEqual(len(self.req("GET","/info")["empty_folders"]), 3)
+        self.req("POST","/trash/purge",400,json={"items":[item]})
+        self.req("POST","/trash/purge",409,json={"items":[item,{"id":b["id"],"rev":b["rev"]}],"confirm":True})
+        restored = self.req("POST","/assets/"+a["id"]+"/restore",json={"rev":item["rev"]})
+        self.assertEqual(restored["folder"],leaf)
+        self.assertFalse(self.req("GET","/info")["empty_folders"])
+        updated = remove(restored)
+        self.req("POST","/trash/purge",409,json={"items":[item],"confirm":True})
+        for _ in range(2):
+            self.req("POST","/trash/purge",json={"items":[updated],"confirm":True},headers=H|{"Idempotency-Key":"purge-1"})
+        self.req("GET","/assets/"+a["id"],404)
+        self.assertEqual(self.lib.path(digest).read_bytes(),content)
+        self.req("POST","/trash/purge",json={"items":[remove(b)],"confirm":True})
+        self.assertFalse(self.lib.path(digest).exists())
+        with self.lib.connect() as db:
+            self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
+
+    def test_purge_protects_even_recycled_scene(self):
+        model = self.upload("/assets", {"name":"模型"}, [("m.glb",b"glb")])
+        part = dict(id="m",name="模型",asset=model["id"],version=model["version"],ordinal=0,
+                    position=[0]*3,rotation=[0]*3,scale=[1]*3)
+        payload = json.dumps({"format":"asset-team.scene/1","instances":[part]}).encode()
+        scene = self.upload("/assets", {"name":"场景","kind":"scene"}, [("scene.json",payload)])
+        removed = []
+        for row in (model, scene):
+            r = self.req("DELETE","/assets/"+row["id"],json={"rev":row["rev"]})
+            removed.append({"id":row["id"],"rev":r["rev"]})
+            self.req("POST","/trash/purge",409,json={"items":removed[:1],"confirm":True})
+        self.req("POST","/trash/purge",json={"items":removed,"confirm":True})
+        self.assertEqual(self.req("GET","/info")["trash"],0)
+
     def test_reviewed_batch_trash_is_atomic_and_retryable(self):
         a, b = [self.upload("/assets", {"name":name}, [(name+".txt", b"x")]) for name in ("A", "B")]
         items = [{"id":r["id"], "rev":r["rev"]} for r in (a, b)]
@@ -472,6 +517,28 @@ class CatalogTest(unittest.TestCase):
             result = self.req("POST", "/trash", json=data, headers=H|{"Idempotency-Key":"review-1"})
             self.assertEqual(result, {"count":2, "archive":None})
         self.assertEqual(self.req("GET", "/info")["trash"], 2)
+
+    def test_purge_empty_group_preserves_dependent_archives(self):
+        parent = self.req("POST", "/folders", 201, json={"name":"A"})["id"]
+        child = self.req("POST", "/folders", 201, json={"name":"B","parent":parent})["id"]
+        asset = self.upload("/assets", {"name":"A","folder":child}, [("a.txt", b"note")])
+        def archive(folder):
+            token = self.req("POST", "/trash/preview", json={"folder":folder})["token"]
+            key = self.req("POST", "/trash", json={"folder":folder,"token":token})["archive"]
+            return {"archive":key, "confirm":True}
+        branch = archive(child)
+        root = archive(parent)
+        url = "/trash/purge"
+        self.req("POST",url,409,json=branch)
+        self.req("POST",url,409,json=root)
+        self.req("POST",url,json={"items":[{"id":asset["id"],"rev":asset["rev"]+1}], "confirm":True})
+        groups = self.req("GET", "/trash/folders")["items"]
+        self.assertEqual([(g["count"],g["can_forget"]) for g in groups],[(0,False),(0,True)])
+        self.req("POST",url,400,json={**branch,"items":[]})
+        self.req("POST",url,400,json={**branch,"confirm":False})
+        self.req("POST",url,json=branch)
+        self.req("POST",url,json=root)
+        self.assertFalse(self.req("GET", "/trash/folders")["items"])
 
     def test_group_archive_conflicts_backup_and_independent_restores(self):
         parent = self.req("POST", "/folders", 201, json={"name":"A","color":"#123abc"})["id"]

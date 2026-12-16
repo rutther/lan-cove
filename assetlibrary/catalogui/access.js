@@ -49,6 +49,7 @@ function draw(){
   $("#share-auth").textContent=!settings.shared?"当前没有远程入口":settings.required||!settings.lan_browse?"需要密钥或已授权账号":"允许局域网免密访问";
   $("#policy-help").textContent=policyEffect(settings.required);
   $("#policy-summary").textContent=policyEffect(settings.required);
+  $("#account-network").textContent=settings.lan_bound?"局域网内的设备可以连接。":settings.shared?"仅本机可连接。请在桌面端设置局域网地址。":"共享已关闭。请在桌面端开启局域网共享。";
   draftEffect();
   renderList(settings.items,info);
 }
@@ -136,6 +137,8 @@ function updateView(){
   const allowed=info?["keys","share","updates","api","display","storage"]:["display"];
   if(!$("#account-link").hidden)allowed.push("account");
   const tab=allowed.includes(requested)?requested:allowed[0];
+  if(accountReady && tab!=="account")closeOwnerEditor();
+  if(accountReady && tab==="account" && $("#credential-panel").hidden)loadOwner().catch(e=>message(e.message));
   $("#owner").hidden=!info && requested!=="display";
   $("#login-panel").hidden=!!info || requested==="display";
   if(!info)for(const a of settingsNav.querySelectorAll('a:not(.back-link),small'))a.hidden=a.hash!=="#display";
@@ -246,41 +249,77 @@ guarded($("#login"),async f=>{await call("access/login","POST",{code:f.get("code
 guarded($("#remote-login"),async f=>{
   await call("access/owner-login","POST",Object.fromEntries(f));location.replace("/library/");
 },$("#message"));
-let username="";
-function ownerDisplay(name){
+let username="", accountReady=false;
+function showPassword(show){
+  $("#owner-password").type=show?"text":"password";
+  const button=$("#show-password");
+  button.setAttribute("aria-pressed",String(show));
+  button.setAttribute("aria-label",button.title=show?"隐藏密码":"显示密码");
+  button.querySelector("use").setAttribute("href","/library-ui/vendor/scene-icons.svg#"+(show?"eye-off":"eye"));
+}
+function closeOwnerEditor(){
+  $("#credentials").hidden=true;$("#credentials").reset();showPassword(false);
+  $("#edit-owner").hidden=false;$("#edit-owner").setAttribute("aria-expanded","false");
+  $("#match-error").textContent="";$("#repeat-password").removeAttribute("aria-invalid");
+  $("#disable-confirm").hidden=$("#signout-confirm").hidden=true;
+  $("#owner-result").textContent="";
+}
+function ownerDisplay({username:name,sessions}){
   username=name;
-  $("#owner-name").textContent=name||"—";
+  $("#owner-name").translate=!name;
+  $("#owner-name").textContent=name||"主账号";
   $("#owner-state").textContent=name?"远程主账号已配置":"尚未配置远程主账号";
+  $("#credential-panel").classList.toggle("configured",!!name);
   $("#edit-owner").textContent=name?"更改账号或密码":"设置主账号";
-  $("#disable-owner").hidden=!name;
-  $("#credentials").hidden=true;$("#disable-confirm").hidden=true;
-  $("#credentials").reset();$("#credentials").elements.password.type="password";
-  $("#show-password").setAttribute("aria-pressed","false");$("#show-password").textContent="显示密码";
+  $("#disable-row").hidden=$("#session-row").hidden=!name;
+  $("#session-count").textContent=String(sessions||0);
+  $("#sign-out-all").disabled=!sessions;
+  accountReady=true;
+}
+async function loadOwner(){
+  const state=await call("access/owner");
+  if($("#credentials").hidden)ownerDisplay(state);
 }
 $("#edit-owner").onclick=()=>{
-  $("#disable-confirm").hidden=true;$("#credentials").hidden=false;$("#owner-result").textContent="";
-  $("#credentials").elements.username.value=username;
-  $("#credentials").elements[username?"password":"username"].focus();
+  closeOwnerEditor();
+  $("#edit-owner").hidden=true;$("#edit-owner").setAttribute("aria-expanded","true");
+  $("#credentials").hidden=false;$("#edit-warning").hidden=!username;
+  $("#owner-login-name").value=username;
+  $(username?"#owner-password":"#owner-login-name").focus();
 };
-$("#cancel-owner").onclick=()=>{ownerDisplay(username);$("#edit-owner").focus();};
-$("#show-password").onclick=()=>{
-  const field=$("#credentials").elements.password,show=field.type==="password";
-  field.type=show?"text":"password";$("#show-password").setAttribute("aria-pressed",String(show));$("#show-password").textContent=show?"隐藏密码":"显示密码";
+$("#cancel-owner").onclick=()=>{closeOwnerEditor();$("#edit-owner").focus();};
+$("#show-password").onclick=()=>showPassword($("#owner-password").type==="password");
+$("#credentials").oninput=()=>{
+  $("#match-error").textContent="";$("#repeat-password").removeAttribute("aria-invalid");
 };
 guarded($("#credentials"),async f=>{
+  if($("#repeat-password").value!==f.get("password")){
+    $("#match-error").textContent="两次输入的密码不一致。";
+    $("#repeat-password").setAttribute("aria-invalid","true");
+    $("#repeat-password").focus();return;
+  }
   await call("access/owner","POST",Object.fromEntries(f));
-  ownerDisplay((await call("access/owner")).username);
+  closeOwnerEditor();await loadOwner();
   $("#owner-result").textContent="已保存主账号。";$("#edit-owner").focus();
 },$("#owner-result"));
-$("#disable-owner").onclick=()=>{
-  ownerDisplay(username);$("#disable-confirm").hidden=false;$("#cancel-disable").focus();
-};
-$("#cancel-disable").onclick=()=>{ownerDisplay(username);$("#disable-owner").focus();};
-$("#confirm-disable").onclick=async()=>{
-  try{await call("access/owner","POST",{disable:true});ownerDisplay((await call("access/owner")).username);
-    $("#owner-result").textContent="远程主账号登录已关闭。";$("#edit-owner").focus();
-  }catch(e){$("#owner-result").textContent=e.message;}
-};
+function confirmOwner(op,button,action,result){
+  const panel=$("#"+op+"-confirm"), cancel=$("#cancel-"+op), submit=$("#confirm-"+op);
+  button.onclick=()=>{
+    $("#disable-confirm").hidden=$("#signout-confirm").hidden=true;
+    panel.hidden=false;cancel.focus();
+  };
+  cancel.onclick=()=>{panel.hidden=true;button.focus();};
+  submit.onclick=async()=>{
+    submit.disabled=true;
+    try{
+      await call("access/owner","POST",action);
+      closeOwnerEditor();await loadOwner();$("#owner-result").textContent=result;$("#edit-owner").focus();
+    }catch(e){$("#owner-result").textContent=e.message;}
+    finally{submit.disabled=false;}
+  };
+}
+confirmOwner("disable",$("#disable-owner"),{disable:true},"远程主账号登录已关闭。");
+confirmOwner("signout",$("#sign-out-all"),{sign_out_all:true},"所有远程主账号已退出。");
 $("#logout").onclick=async()=>{try{await call("access/logout","POST",{});location.replace("/library/");}catch(e){message(e.message);}};
 try{
   const state=await call("info");
@@ -296,12 +335,12 @@ try{
     });
     setInterval(()=>{
       if(document.hidden)return;
+      if(accountReady && !$("#credential-panel").hidden && $("#credentials").hidden)loadOwner().catch(e=>message(e.message));
       if($("#detail").open && detailKey)showDetails(detailKey,info);
       if(!menu.matches(":popover-open") && !$("#list").contains(document.activeElement))updateList();
     },15000);
     if(location.hostname==="127.0.0.1"){
-      const owner=await call("access/owner");
-      $("#account-link").hidden=false;ownerDisplay(owner.username);updateView();
+      await loadOwner();$("#account-link").hidden=false;updateView();
       $("#logout").hidden=true;
     }
   }else updateView();

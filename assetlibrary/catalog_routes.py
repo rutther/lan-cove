@@ -275,7 +275,7 @@ def register_catalog(app,lib,shared,updater=None):
         if "directory" in request.args:
             desktop = desktop_catalogs()
             allowed = {"item", "move", "trash_preview", "trash_batch", "trash", "scene_package",
-                       "download", "info", "tag_modify", "listing"}
+                       "download", "info", "tag_modify", "listing", "trash_folders", "restore_folder", "purge"}
             if desktop is None or request.endpoint.split(".")[-1] not in allowed or g.access:
                 raise Problem("此操作需要服务电脑上的目录管理权限。", 403)
             saved = desktop.registered_directory(request.args["directory"])
@@ -300,6 +300,9 @@ def register_catalog(app,lib,shared,updater=None):
             unassigned=db.execute("SELECT count(*) FROM media WHERE folder IS NULL AND deleted IS NULL").fetchone()[0]
             trash=db.execute("SELECT count(*) FROM media WHERE deleted IS NOT NULL").fetchone()[0]
             saved=[dict(r) for r in db.execute("SELECT * FROM quick_filters ORDER BY name COLLATE NOCASE")]
+            empty = set(catalog.empty_branches(db))
+            if g.actor["role"] != "lead":
+                trash = 0
             if g.access:
                 counts,unassigned,tags=access_keys.scoped_info(db,g.access)
                 trash=0
@@ -335,7 +338,7 @@ def register_catalog(app,lib,shared,updater=None):
                 "can_upload":g.actor["role"]=="lead" or bool(g.access and g.access["can_upload"]),
                 "version":__version__,"revision":REVISION,"build_number":BUILD,"build_commit":COMMIT,"development_checkout":DEVELOPMENT_CHECKOUT,"library_name":library_name,"instance_id":instance_id,
                 "desktop_settings":desktop_settings_available(),"local_directories":desktop_catalogs() is not None,
-                "folders":folders,"tags":tags,"types":{k:v[0] for k,v in catalog.MEDIA.items()},
+                "empty_folders":sorted(empty & visible_ids),"folders":folders,"tags":tags,"types":{k:v[0] for k,v in catalog.MEDIA.items()},
                 "scene_limit":scenes.MAX_INSTANCES,"scene_counts":scene_counts,"counts":counts,"trash":trash,"saved":saved,"root":str(lib.root) if local else None,"local":local,
                 "can_manage":g.actor["role"]=="lead","member_name":g.actor["name"],"guest":g.actor["role"]=="guest",
                 "unassigned":unassigned,"features":["folder_scopes","batch_move","folder_colors","batch_trash"]+
@@ -532,6 +535,16 @@ def register_catalog(app,lib,shared,updater=None):
     @api.post("/trash/folders/<key>/restore")
     def restore_folder(key):
         return write({}, [], lambda db: recycle.restore(db, key))
+
+    @api.post("/trash/purge")
+    def purge():
+        data = object_body()
+        garbage = set()
+        response = write(data, [], lambda db: recycle.purge(lib, db, data, garbage))
+        # Only reclaim bytes after a successful commit, never on rollback or replay.
+        if garbage:
+            recycle.reclaim(lib, garbage)
+        return response
 
     @api.post("/assets/move")
     def move():

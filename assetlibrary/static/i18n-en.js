@@ -1,4 +1,22 @@
 window.LanCoveI18n.register({
+  "隐藏空组": "Hide empty groups",
+  "显示空组": "Show empty groups",
+  "移除常用筛选": "Remove saved filter",
+  "回收站 · 览库": "Recycle bin \u00b7 LAN-COVE",
+  "资产已移入回收站": "Assets moved to the recycle bin",
+  "资产导航": "Asset navigation",
+  "彻底删除": "Delete permanently",
+  "恢复后资产会回到原目录。彻底删除会移除所有版本，无法撤销。": "Restore assets to their original directory. Permanent deletion removes all versions and cannot be undone.",
+  "移入日期": "Date deleted",
+  "彻底删除所选": "Delete selected permanently",
+  "将删除所有版本，无法恢复。库外原文件不受影响。": "All versions will be deleted permanently. Original files outside this library are unaffected.",
+  "已彻底删除": "Deleted permanently",
+  "一次最多彻底删除 500 项资产": "Select up to 500 assets at a time",
+  "资产已恢复": "Asset restored",
+  "彻底删除空组": "Delete empty group",
+  "将永久删除这个空组和下属空组，无法恢复。": "This empty group and all empty subgroups will be deleted permanently.",
+  "资产组已变更，或仍有关联的资产或子组。请刷新回收站。": "This group has changed or still has linked assets or subgroups. Refresh the recycle bin.",
+  "作品、任务或交接记录仍在引用所选资产。本次没有删除任何资产。": "A work, task or handoff still uses this selection. No assets were deleted.",
   "目录信息": "Directory details",
   "复制路径": "Copy path",
   "仅备份上述目录的索引和托管文件，不含外部引用的原件及其他目录。": "Includes the index and managed files here. External originals and other directories are excluded.",
@@ -1191,6 +1209,7 @@ window.LanCoveI18n.register({
 });
 
 window.LanCoveI18n.registerPatterns([
+  [/^彻底删除所选 \((\d+)\)$/, "Delete permanently ($1)"],
   [/^已选 (\d+) 件 · (\d+) 个目录 · 隐藏 (\d+) 件$/, "$1 selected · $2 directories · $3 hidden"],
   [/^关联场景 (\d+) · 无法核对 (\d+)$/, "$1 linked scenes · $2 unverified"],
   [/^(.+) · (\d+) 项资产 · (.+)。仅移除标签，保留文件。$/, "$1 · $2 assets · $3. Only the tag will be removed. Files will be kept."],

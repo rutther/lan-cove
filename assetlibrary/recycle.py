@@ -84,9 +84,22 @@ def apply(lib, db, data):
 
 
 def groups(db):
-    return [dict(id=r["id"], name=r["name"], deleted=r["deleted"],
-                 count=sum(m["deleted"] is None for m in json.loads(r["contents"])["members"]))
-            for r in db.execute("SELECT * FROM recycled_groups ORDER BY deleted DESC,rowid DESC")]
+    archives = [(r, json.loads(r["contents"])) for r in db.execute(
+        "SELECT * FROM recycled_groups ORDER BY deleted DESC,rowid DESC")]
+    if not archives:
+        return []
+    # Only a matching, untouched revision still belongs to its original group.
+    deleted = dict(db.execute("SELECT asset, rev FROM media WHERE deleted IS NOT NULL AND folder IS NULL"))
+    parents = {a["tree"][0]["parent"] for _, a in archives}
+    rows = []
+    for row, archive in archives:
+        members = [m for m in archive["members"]
+                   if deleted.get(m["asset"]) == m["rev"] + int(m["deleted"] is None)]
+        dependent = any(f["id"] in parents for f in archive["tree"])
+        rows.append(dict(id=row["id"], name=row["name"], deleted=row["deleted"],
+                         count=sum(m["deleted"] is None for m in members),
+                         can_forget=not members and not dependent))
+    return rows
 
 
 def restore(db, key):
@@ -114,3 +127,85 @@ def restore(db, key):
                    (m["folder"], m["deleted"], stamp, m["asset"], m["rev"] + int(live_before)))
     db.execute("DELETE FROM recycled_groups WHERE id=?", (key,))
     return {"id": root["id"]}
+
+
+def purge(lib, db, data, garbage):
+    """Delete an explicitly confirmed, revision-pinned selection in one directory."""
+    if data.get("confirm") is not True:
+        raise Problem("请确认彻底删除。")
+    if "archive" in data:
+        if "items" in data or not isinstance(data["archive"], str):
+            raise Problem("请单独选择一个已清空的资产组。")
+        group = next((g for g in groups(db) if g["id"] == data["archive"]), None)
+        if not group or not group["can_forget"]:
+            raise Problem("资产组已变更，或仍有关联的资产或子组。请刷新回收站。", 409)
+        db.execute("DELETE FROM recycled_groups WHERE id=?", (group["id"],))
+        return {"count": 0}
+    items = data.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 500:
+        raise Problem("请选择 1 至 500 项回收站资产。")
+    ids = set()
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or item["id"] in ids:
+            raise Problem("资产编号无效或重复。")
+        catalog.require_live(db, item["id"], item.get("rev"), trash=True)
+        ids.add(item["id"])
+    params = sorted(ids)
+    slots = ",".join("?" for _ in params)
+    versions = f"SELECT id FROM versions WHERE asset IN ({slots})"
+    # New scenes pin files by foreign key. Old, unindexed scenes must also be
+    # checked, including ones in the bin which users may restore later.
+    if db.execute(f"SELECT 1 FROM files WHERE version IN ({versions}) AND lower(name) LIKE '%.glb'", params).fetchone():
+        scenes.backfill_model_files(lib, db)
+        for row in db.execute(f"""SELECT a.name, v.id, r.model_version FROM media m
+            JOIN assets a ON a.id=m.asset JOIN versions v ON v.asset=a.id
+            LEFT JOIN scene_model_files r ON r.scene_version=v.id
+            WHERE m.kind='scene' AND a.id NOT IN ({slots})
+            AND (r.model_version IS NULL OR r.model_version IN ({versions})) LIMIT 1""", params * 2):
+            if row["model_version"]:
+                raise Problem("场景「"+row["name"]+"」仍在引用模型，请先处理该场景。", 409)
+            raise Problem("无法核对场景「"+row["name"]+"」的引用，请检查文件是否在线。", 409)
+    for field in ("digest", "preview"):
+        garbage.update(r[0] for r in db.execute(f"SELECT {field} FROM versions WHERE asset IN ({slots}) AND {field} IS NOT NULL", params))
+    garbage.update(r[0] for r in db.execute(f"SELECT digest FROM files WHERE version IN ({versions})", params))
+    try:
+        for table, field in (("scene_model_files","scene_version"), ("external_members","version_id"),
+                             ("rights_history","version_id"), ("files","version")):
+            db.execute(f"DELETE FROM {table} WHERE {field} IN ({versions})", params)
+        db.execute(f"DELETE FROM import_files WHERE job IN (SELECT id FROM imports WHERE asset_id IN ({slots}))", params)
+        db.execute(f"DELETE FROM imports WHERE asset_id IN ({slots})", params)
+        for table in ("search_docs","search_terms","labels","media","versions"):
+            db.execute(f"DELETE FROM {table} WHERE asset IN ({slots})", params)
+        db.execute(f"DELETE FROM asset_traits WHERE asset_id IN ({slots})", params)
+        db.execute(f"DELETE FROM assets WHERE id IN ({slots})", params)
+    except sqlite3.IntegrityError as exc:
+        raise Problem("作品、任务或交接记录仍在引用所选资产。本次没有删除任何资产。", 409) from exc
+    return {"count":len(ids)}
+
+
+def reclaim(lib, candidates):
+    """Only unlink unshared content in this library's own object store.
+
+    Never follow directory links or remove external originals, backup files,
+    or objects on storage volumes which may serve other libraries.
+    """
+    import re
+    try:
+        with lib.connect(write=True) as db:
+            used = {r[0] for r in db.execute("""SELECT digest FROM versions UNION SELECT preview FROM versions
+                         UNION SELECT digest FROM files UNION SELECT sha256 FROM external_members""")}
+            root = lib.root.resolve() / "objects"
+            if root.resolve() != root:
+                return
+            for digest in candidates - used:
+                if not re.fullmatch("[a-f0-9]{64}", digest):
+                    continue
+                obj = root / digest[:2] / digest
+                try:
+                    if obj.resolve() == obj:
+                        obj.unlink(missing_ok=True)
+                except OSError:
+                    continue  # A running preview may hold an open handle.
+    except (Problem, sqlite3.Error, OSError):
+        # A new migration barrier or an ejected disk must never retry a deletion.
+        return

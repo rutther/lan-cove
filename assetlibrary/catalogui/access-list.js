@@ -27,6 +27,8 @@ export function renderList(keys,info){
     rows.push('<tr data-id="'+h(k.id)+'"><td><button translate="no" class="key-name" data-command="view">'+h(k.name)+'</button></td><td'+(!k.all_folders?' translate="no"':"")+'>'+h(scope(k,info))+'</td><td><span class="key-state" data-state="'+t.status+'">'+t.status+'</span></td><td>'+meter(k,t)+'</td><td>'+formatTime(k.last_used)+'</td><td><button class="dots" aria-label="管理 '+h(k.name)+'" aria-controls="key-menu" aria-expanded="false">•••</button></td></tr>');
   }
   $("#count").textContent=keys.length;
+  $("#no-issued").hidden=keys.length!==0;
+  $(".key-tools").hidden=$(".key-table").hidden=keys.length===0;
   $("#list").innerHTML=rows.join("")||'<tr><td colspan="6" class="no-keys">'+(keys.length?'没有匹配的密钥。请调整名称或状态。':'尚未发放密钥。点击「新建密钥」设置访问目录和有效期。')+'</td></tr>';
 }
 export function showDetails(k,info){

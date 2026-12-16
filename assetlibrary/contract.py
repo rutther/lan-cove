@@ -27,7 +27,7 @@ def contract():
     folder=obj({"id":string,"name":string,"parent":nullable,"color":color})
     asset["allOf"][1]["properties"]["ingest_notes"]=array(string)
     visible_folder=obj({**folder["properties"],"path":array(string),"color_order":integer,"automatic_color":color})
-    info=obj({"version":string,"revision":string,"build_number":{"type":"integer"},"build_commit":string,"ingest_guide":string,"ingest_summary":string,"root":nullable,"local":{"type":"boolean"},"folders":array(visible_folder),
+    info=obj({"version":string,"revision":string,"build_number":{"type":"integer"},"build_commit":string,"ingest_guide":string,"ingest_summary":string,"root":nullable,"local":{"type":"boolean"},"empty_folders":array(string),"folders":array(visible_folder),
               "tags":array(obj({"id":string,"name":string,"count":integer})),"saved":array(obj({"id":string,"name":string,"query":string})),"types":{"type":"object"},"counts":{"type":"object"},"trash":integer,
               "unassigned":integer,"scene_limit":integer,"scene_counts":{"type":"object","additionalProperties":integer},"features":array(string)})
     for name in ("local","development_checkout","desktop_settings","local_directories","access_key","restricted_folders","can_download","can_create","can_group","can_upload","can_manage","guest"):
@@ -86,10 +86,15 @@ def contract():
     schemas["TrashPlan"] = obj({**schemas["SceneUsage"]["properties"], "token":string,
         "groups":integer, "count":integer, "scenes":integer, "grants":integer, "subgroups":array(string), "names":array(string)})
     schemas["TrashReceipt"] = obj({"count":integer, "archive":nullable})
-    schemas["RecycledGroups"] = obj({"items":array(obj({"id":string,"name":string,"deleted":string,"count":integer}))})
+    schemas["RecycledGroups"] = obj({"items":array(obj({"id":string,"name":string,"deleted":string,"count":integer,"can_forget":{"type":"boolean"}}))})
     endpoint("/trash/preview","post","核对删除范围及场景引用","TrashPlan", body=json_body(target))
     endpoint("/trash","post","按已核对的范围移入回收站","TrashReceipt", body=json_body({
         **target,"properties":{**target["properties"],"token":string},"required":["token"]}))
+    schemas["PurgeReceipt"] = obj({"count":integer},["count"])
+    purge = obj({"items":{**trash_items,"maxItems":500},"archive":string,
+                 "confirm":{"const":True,"type":"boolean"}}, ["confirm"])
+    purge["oneOf"] = [{"required":["items"]}, {"required":["archive"]}]
+    endpoint("/trash/purge","post","彻底删除回收站资产及所有版本，或单独清除空组","PurgeReceipt",body=json_body(purge))
     endpoint("/trash/folders","get","查看已删除的资产组","RecycledGroups")
     endpoint("/trash/folders/{id}/restore","post","恢复资产组和随组删除的资产")
     schemas["MoveResult"]=obj({"folder":nullable,"moved":integer,"unchanged":integer},["folder","moved","unchanged"])
@@ -115,7 +120,7 @@ def contract():
                           "filename":nullable,"version":nullable,"number":{"type":["integer","null"]},
                           "preview":nullable,"bytes":{"type":["integer","null"]},"modified":string,"tags":array(string),"filenames":array(string)},["id","name"])
     directory = obj({"key":nullable, "name":string, "root":string, "current":{"type":"boolean"},
-                     "asset_count":integer, "scene_count":integer, "has_dependencies":{"type":"boolean"}, "folders":array(visible_folder),
+                     "asset_count":integer, "scene_count":integer, "trash":integer, "empty_folders":array(string), "has_dependencies":{"type":"boolean"}, "folders":array(visible_folder),
                      "items":array(directory_item)},["key","name","current"])
     schemas["Directories"] = obj({"directories":array(directory)},["directories"])
     schemas["LocalAddress"] = obj({"url":string,"dependencies":obj({"items":array({"type":"object"}),"next":{"type":["array","null"],"items":string}}),"asset":obj({"id":string,"name":string,"versions":array(version)})},["url"])

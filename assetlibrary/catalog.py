@@ -158,6 +158,16 @@ def migrate(db):
         reindex(db,row["asset_id"])
 
 
+def empty_branches(db):
+    """A group with live descendants is never empty, regardless of UI filters."""
+    return [r[0] for r in db.execute("""
+        WITH RECURSIVE occupied(id) AS (
+          SELECT DISTINCT folder FROM media WHERE deleted IS NULL AND folder IS NOT NULL
+          UNION SELECT f.parent FROM folders f JOIN occupied o ON o.id=f.id WHERE f.parent IS NOT NULL
+        ) SELECT id FROM folders EXCEPT SELECT id FROM occupied
+    """)]
+
+
 def folder_id(db, value):
     if value:
         if not isinstance(value,str):

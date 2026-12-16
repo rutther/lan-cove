@@ -1,13 +1,24 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><body><div class="storage-body">
-<a class="task-back" href="#storage" id="storage-back" hidden>‹ 返回资料库与存储</a>
+<a class="task-back" href="#storage" id="storage-back" hidden><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#back"/></svg>返回资料库与存储</a>
 <p id="msg" role="status"></p>
 <section data-page="locations"><h1>资料库与存储</h1>
+<p class="view-lead">管理当前资料库中的文件，或将场景与资产交给同事。</p>
 <dl class="setting-facts"><dt>当前资料库</dt><dd id="identity" translate="no"></dd><dt>资料库目录</dt><dd id="library-path" translate="no"></dd><dt>库内原文件</dt><dd id="usage"></dd><dt>磁盘可用空间</dt><dd id="disk-free"></dd></dl>
 <details id="usage-details"><summary>查看各类文件占用</summary><dl id="usage-breakdown" class="setting-facts"></dl></details>
+<div id="shared-note" hidden><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#info"/></svg><span>当前已开启共享。管理存放位置、备份或搬迁资料库，请在服务电脑上切换到单机模式。</span></div>
 <nav class="storage-tasks" aria-label="存储工具">
-<h2>资产与交接</h2><a href="#storage/import">添加模型或文件</a><a href="#storage/send">打包交给同事</a><a href="#storage/receive">导入场景包</a>
-<h2>整个资料库</h2><a href="#storage/backup">备份当前库</a><a href="#storage/restore">从 ZIP 打开资料库</a><a href="#storage/migrate">把当前库搬到其他位置</a>
-<h2>存放位置与维护</h2><a href="#storage/roots">管理文件夹位置</a><a href="#storage/verify">检查文件是否完整</a><a href="#storage/cleanup">清理临时缓存</a></nav></section>
+<h2>资产与交接</h2><a href="#storage/import"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#import"/></svg><span><strong>添加模型或文件</strong><small>上传文件，或将模型作为新资产入库。</small></span><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
+<a href="#storage/send"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#send"/></svg><span><strong>打包交给同事</strong><small>选择资产或场景，连同依赖文件一起打包。</small></span><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
+<a href="#storage/receive"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#receive"/></svg><span><strong>导入场景包</strong><small>从览库 ZIP 中选择需要导入的场景和资产。</small></span><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
+
+<h2>整个资料库</h2><a href="#storage/backup"><strong>备份当前库</strong><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
+<a href="#storage/restore"><strong>从 ZIP 打开资料库</strong><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
+<a href="#storage/migrate"><strong>把当前库搬到其他位置</strong><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
+
+<h2>存放位置与维护</h2><a href="#storage/roots"><strong>管理文件夹位置</strong><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
+<a href="#storage/verify"><strong>检查文件是否完整</strong><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
+<a href="#storage/cleanup"><strong>清理临时缓存</strong><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
+</nav></section>
 <section data-page="roots" hidden><h1>管理文件夹位置</h1><div class="storage-card"><h2>文件夹用途与位置</h2><div id="roots"></div><details id="root-details"><summary>添加文件夹</summary>
 <form id="root"><label>这个文件夹用来做什么<select name="purpose"><option value="external">读取这里已有的资产</option><option value="managed">保存以后复制进库的原文件</option><option value="cache">存放临时缓存</option><option value="backup">存放备份文件</option><option value="workspace">存放工作副本</option></select></label><label>显示名称<input name="name" required placeholder="例如：现场照片"></label><label>本机文件夹</label><div class="path-entry"><input id="root-path" aria-label="本机文件夹" name="path" required><button type="button" data-folder="root-path">选择文件夹…</button></div><p class="hint" id="root-tip"></p><button class="primary">添加文件夹</button></form></details></div></section>
 

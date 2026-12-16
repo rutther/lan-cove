@@ -197,6 +197,12 @@ class AccessKeyTest(unittest.TestCase):
         self.assertEqual(self.other.post("/api/access/owner-login",json=cred,**remote).status_code,200)
         self.assertEqual(self.other.get("/api/access/keys",**remote).status_code,200)
         self.assertEqual(self.other.post("/api/access/owner",json=cred,**remote).status_code,403)
+        end_sessions={"sign_out_all":True}
+        self.assertEqual(self.other.post("/api/access/owner",json=end_sessions,**remote).status_code,403)
+        self.assertEqual(owner.get("/api/access/owner",**local).json["sessions"],1)
+        self.assertEqual(owner.post("/api/access/owner",json=end_sessions,**local).status_code,200)
+        self.assertEqual(owner.get("/api/access/owner",**local).json["sessions"],0)
+        self.assertEqual(self.other.post("/api/access/owner-login",json=cred,**remote).status_code,200)
         owner.post("/api/access/owner",json={"disable":True},**local)
         self.assertNotEqual(self.other.get("/api/access/keys",**remote).status_code,200)
         item=self.upload(self.admin,self.child)

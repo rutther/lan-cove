@@ -115,7 +115,10 @@ def describe(saved, *, items=None, guest=False):
             total, count = db.execute("""SELECT count(*), count(CASE WHEN kind='scene' THEN 1 END)
                                          FROM media WHERE deleted IS NULL""").fetchone()
             result = {"asset_count": total, "scene_count": count}
+            if not guest:
+                result["trash"] = db.execute("SELECT count(*) FROM media WHERE deleted IS NOT NULL").fetchone()[0]
             if items:
+                result["empty_folders"] = catalog.empty_branches(db)
                 has_colors = db.execute("SELECT 1 FROM sqlite_schema WHERE name='folder_colors'").fetchone()
                 color = "c.color" if has_colors else "NULL AS color"
                 join = " LEFT JOIN folder_colors c ON c.folder=f.id" if has_colors else ""

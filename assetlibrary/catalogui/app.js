@@ -1,3 +1,4 @@
+import {renderBin} from "./recycle-bin.js";
 import {tagChip,tagStrip,tagPicker} from "./tags.js";
 import {$,api,atDirectory,escape as h,enc,fmt,date,notify,folderPath,folderTrail,folderOptions,copy,versionLabel,newRequestKey} from "./common.js";
 import {directoryBatch,destinationForm,assetForm,groupForm,versionForm,decision,locationForm,manageTags,saveFilter,moveForm,trashForm,trashedGroupsForm} from "./forms.js";
@@ -118,6 +119,29 @@ function sceneCollection(params){
 function scopeHref(params, folder) {
   return listHash(editedParams(sceneCollection(params)?new URLSearchParams():params,{folder,trash:null}));
 }
+let showEmpty=false, newFolder=null;
+function visibleTree(catalog){
+  const empty=new Set(catalog.empty_folders||[]);
+  if(showEmpty||!empty.size)return catalog;
+  // A newly created group remains reachable while the user files its first asset.
+  if(newFolder && (catalog===info || catalog.current) && empty.has(newFolder)){
+    for(const g of folderTrail(catalog,newFolder))empty.delete(g.id);
+  }
+  return {...catalog,folders:(catalog.folders||[]).filter(f=>!empty.has(f.id))};
+}
+function emptySwitch(sources){
+  if(!info.can_group||!sources.some(d=>d.empty_folders?.length))return "";
+  return '<button class="empty-switch" data-act="toggle-empty" aria-pressed="'+showEmpty+'">'+(showEmpty?"隐藏空组":"显示空组")+'</button>';
+}
+function updateBin(selected){
+  const link=$("#recycle-bin");
+  link.hidden=!info.can_manage;
+  if(link.hidden)return;
+  if(selected)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+  const rows=directorySummaries.length>1?directorySummaries:[info];
+  const count=rows.reduce((total,d)=>total+(d.trash||0),0);
+  link.querySelector("small").textContent=count+(rows.some(d=>d.asset_count===null||d.trash==null)?"+":"");
+}
 const sceneOpen = new Map();
 let previousSceneFolder;
 function sceneNavigation(selected, inScenes) {
@@ -204,7 +228,7 @@ function directoryBranches(directories, collection, source, folder, query, kinds
     const scenes=kind==="scenes";
     const trees=directories.filter(d=>d.key && (!scenes || d.scene_count)).map(dir=>{
       const prefix=kind+"-"+dir.key+"-";
-      const all=dir.folders||[];
+      const all=visibleTree(dir).folders||[];
       const used=new Set();
       if(scenes){
         for(const item of dir.items||[])if(item.kind==="scene" && !used.has(item.folder_id)){
@@ -223,7 +247,7 @@ function directoryBranches(directories, collection, source, folder, query, kinds
         groupTree({folders},selected&&folder?prefix+folder:null,id=>directoryHref(kind,dir.key,id.slice(prefix.length),query))+'</div></section>';
     }).join("");
     const create=sharedView()?"":scenes?btn("＋ 新建场景","local-create-scene","quiet rail-create"):btn("＋ 新建资产组","local-create-group","quiet rail-create");
-    return '<section class="nav-section"><div class="nav-heading"><h2>'+(scenes?"场景组":"资产组")+'</h2>'+create+'</div>'+trees+'</section>';
+    return '<section class="nav-section"><div class="nav-heading"><h2>'+(scenes?"场景组":"资产组")+'</h2>'+create+'</div>'+(scenes?'':emptySwitch(directories))+trees+'</section>';
   }).join("");
 }
 
@@ -277,6 +301,12 @@ async function directoryList(collection,params,token){
   const query=(params.get("q")||"").trim(), needle=query.toLocaleLowerCase();
   input.value=query;
   const sourceRecord=directories.find(d=>d.key===source);
+  if(folder && folder!=="unassigned" && sourceRecord?.asset_count!=null &&
+      !visibleTree(sourceRecord).folders?.some(g=>g.id===folder)){
+    const parent=folderTrail(sourceRecord,folder).reverse().find(g=>!sourceRecord.empty_folders?.includes(g.id));
+    history.replaceState(null,"",location.hash.split("?")[0]+"?"+editedParams(params,{folder:parent?.id}));
+    return render();
+  }
   const loose=scenes && folder==="unassigned";
   const title=loose?"未分组场景":sourceRecord?.folders?.find(g=>g.id===folder)?.name || (sourceRecord&&sourceRecord.name) || (scenes?"全部场景":"全部资产");
   if(!picking && history.state?.checked && history.state.instance===info.instance_id){
@@ -288,6 +318,7 @@ async function directoryList(collection,params,token){
     history.replaceState(null,"");
   }
   const scroll=Number(sessionStorage.getItem("rail-scroll"));
+  updateBin(false);
   $("#nav").innerHTML=localNav(!source?collection:null)+directoryBranches(directories,collection,source,folder,query);
   $("#nav").scrollTop=scroll;
   $("#library-identity").hidden=true;
@@ -297,7 +328,7 @@ async function directoryList(collection,params,token){
   const sources=directories.filter(d=>!source||source===d.key);
   for(const dir of sources){
     if(dir.asset_count==null)continue;
-    const catalog={folders:dir.folders||[]};
+    const catalog={folders:visibleTree(dir).folders||[]};
     groups.push({id:dir.key,name:dir.name,parent:null});
     for(const g of catalog.folders)groups.push({...g,id:dir.key+"/"+g.id,parent:g.parent?dir.key+"/"+g.parent:dir.key});
     for(const item of dir.items||[]){
@@ -424,6 +455,7 @@ function newAsset(){
 
 function sidebar(p, query=p) {
   const group=p.get("folder"),trash=p.get("trash")==="1";
+  updateBin(trash);
   const nav=$("#nav"),focus=nav.contains(document.activeElement)?document.activeElement.id:"";
   const href=id=>scopeHref(query,id);
   const scenes=sceneCollection(p);
@@ -436,8 +468,7 @@ function sidebar(p, query=p) {
     scopeRow("scope-all","全部",Object.values(info.counts).reduce((a,b)=>a+b,0),href(null),!trash&&!group&&!scenes,"")+
     (info.features?.includes("folder_scopes")?scopeRow("scope-unassigned","未分组",info.unassigned||0,href("unassigned"),!trash&&!scenes&&group==="unassigned","unassigned"):"")+
     (info.folders.length>1?'<input type="search" id="group-find" aria-label="查找资产组" placeholder="按组名或路径查找"><div id="group-hits" hidden></div>':'')+
-    groupTree(info,trash||scenes?null:group,href)+'</section>'+sceneRail+(info.saved?.length?'<div class="nav-heading">常用筛选</div>'+info.saved.map(s=>'<div class="saved"><a class="nav-item" href="#/?'+h(s.query)+'">'+h(s.name)+'</a><button type="button" class="quiet" data-unpin="'+h(s.id)+'" aria-label="移除常用筛选 '+h(s.name)+'">×</button></div>').join(""):"")+'<div class="rule"></div>'+
-    '<a class="nav-item" href="#/?trash=1"'+active(trash)+'><span aria-hidden="true">↶</span><span>回收站</span><small>'+info.trash+'</small></a>';
+    emptySwitch([info])+groupTree(visibleTree(info),trash||scenes?null:group,href)+'</section>'+sceneRail+(info.saved?.length?'<div class="nav-heading">常用筛选</div>'+info.saved.map(s=>'<div class="saved"><a class="nav-item" href="#/?'+h(s.query)+'">'+h(s.name)+'</a><button type="button" class="quiet" data-unpin="'+h(s.id)+'" aria-label="移除常用筛选 '+h(s.name)+'">×</button></div>').join(""):"");
   const finder=nav.querySelector("#group-find");
   if(finder){
     const hits=nav.querySelector("#group-hits"), tree=nav.querySelector(".group-tree");
@@ -543,6 +574,13 @@ async function list(p,token) {
   if(lastList!==listHash(p))endSelection();
   lastList=listHash(p);current=null;version=null;selected=null;sidebar(p);
   input.value=p.get("q")||"";
+  const requested=p.get("folder");
+  if(requested && requested!=="unassigned" && p.get("trash")!=="1" &&
+     info.empty_folders?.includes(requested) && !visibleTree(info).folders.some(f=>f.id===requested)){
+    const parent=folderTrail(info,requested).reverse().find(g=>!info.empty_folders.includes(g.id));
+    history.replaceState(null,"",listHash(editedParams(p,{folder:parent?.id})));
+    return render();
+  }
   const scenes=sceneCollection(p), modality=views[scenes?"scenes":"assets"];
   const graphMode=modality==="tree";
   const query=new URLSearchParams(p);
@@ -658,7 +696,7 @@ async function list(p,token) {
   if(focus)document.getElementById(focus)?.focus({preventScroll:true});
   if(tree){
     const rootLabel=group||unassigned||trash||scenes?title:"资料库";
-    overview=mountOverview($(".asset-graph-shell"),info,result.items,folder,rootLabel,!narrowed&&!trash&&!direct&&result.total<=result.limit,{
+    overview=mountOverview($(".asset-graph-shell"),visibleTree(info),result.items,folder,rootLabel,!narrowed&&!trash&&!direct&&result.total<=result.limit,{
       active:()=>picking,
       has:id=>picked.has(id),
       change(ids,checked){
@@ -873,7 +911,8 @@ async function render(refresh=false) {
         return;
       }
     }
-    if(refresh||!info){
+    const bin=route().params.get("trash")==="1"&&!route().id;
+    if(refresh||!info||bin){
       const data=await api("/info");
       if(token!==generation)return;
       // A previously opened project preview uses the old server until its window closes.
@@ -890,6 +929,8 @@ async function render(refresh=false) {
       if(activeDirectory&&data.local_directories)data.library_name=activeDirectory.name;
       localIndexTime=0;
       info=data;
+      if(!newFolder && history.state?.instance===data.instance_id)newFolder=history.state.newFolder;
+      if(!data.empty_folders?.includes(newFolder))newFolder=null;
       const version=$("#product-version");
       version.textContent=versionLabel(data);
       version.title=data.build_commit||version.textContent;
@@ -945,6 +986,26 @@ async function render(refresh=false) {
         }
       }
     }
+    updateBin(bin);
+    if(bin && !info.can_manage){
+      history.replaceState(null,"","#/");
+      return render();
+    }
+    if(bin){
+      current=null;version=null;selected=null;lastList=location.hash;
+      endSelection();undoRows=[];
+      document.title="回收站 · 览库";
+      input.value=route().params.get("q")||"";
+      if(directorySummaries.length>1){
+        await loadDirectoryIndex("assets",token);
+        if(token!==generation)return;
+        $("#nav").innerHTML=localNav(null)+directoryBranches(directorySummaries,null,null,null,"");
+        $("#library-identity").hidden=true;
+        updateBin(true);
+      }else sidebar(route().params);
+      await renderBin(main,info,directorySummaries,input.value,()=>generation===token,refreshTrash);
+      return;
+    }
     const from=location.hash.match(/^#\/from\/([^/]+)\/([^/?]+)$/);
     if(from){
       const key=decodeURIComponent(from[1]);
@@ -986,6 +1047,7 @@ async function render(refresh=false) {
       indicator.removeAttribute("aria-haspopup");
       indicator.disabled=true;
       $("#key-management").hidden=true;
+      $("#recycle-bin").hidden=true;
       main.innerHTML='<h1>访问资料库</h1><p>输入负责人发给你的 8 位访问密钥。</p><a class="primary" href="/library-ui/access.html">输入访问密钥</a>';
       return;
     }
@@ -995,14 +1057,19 @@ async function render(refresh=false) {
 async function afterAsset(a) {
   localIndexTime=0;
   info=await api("/info");
+  newFolder=null;
   await openAsset(assetLink(a.id));
 }
 async function afterFolder(f) {
+  newFolder=f.id;
   localIndexTime=0;
   info=await api("/info");
   clearTimeout(debounce);debounce=null;
   const dest=listHash(new URLSearchParams({folder:f.id}));
-  if(dest===location.hash)await render();else location.hash=dest;
+  const state={instance:info.instance_id,newFolder:f.id};
+  if(dest===location.hash)history.replaceState(state,"",dest);
+  else history.pushState(state,"",dest);
+  await render();
 }
 const trashIcon='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/></svg>';
 async function refreshTrash(hash) {
@@ -1112,7 +1179,7 @@ document.addEventListener("click",async e=>{
     e.preventDefault();history.back();return;
   }
   if(link && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.button===0){
-    if(link.closest(".scene-section,.group-ancestors") && !link.hasAttribute("data-scope")){
+    if(link.closest("#recycle-bin,.scene-section,.group-ancestors") && !link.hasAttribute("data-scope")){
       clearTimeout(debounce);debounce=null;
     }
     if(link.hasAttribute("data-scope") && !link.closest(".local-source")){
@@ -1154,6 +1221,9 @@ document.addEventListener("click",async e=>{
     if(act==="reload"){await render(true);return;}
     if(!info)return;
     switch(act){
+      case "toggle-empty":
+        showEmpty=!showEmpty;newFolder=null;
+        await render();break;
       case "manage-keys":case "enter-key":location.assign("/library-ui/access.html");break;
       case "scene-import":{
         if(info.can_manage && sceneCollection(r.params))await import("/library-ui/scene-import.js").then(({openSceneImport})=>openSceneImport(info,b,()=>render(true)));
@@ -1274,7 +1344,7 @@ document.addEventListener("click",async e=>{
         const affected=usage.items.map(s=>s.name+" V"+s.version+"（"+s.count+" 处）");
         const message=["将「"+a.name+"」移入回收站？",affected.length?"以下场景使用了它，访客可能看不到这些部件。"+affected.join("、"):"",usage.unreadable?"有 "+usage.unreadable+" 个场景版本未能核对。":""].filter(Boolean).join(" ");
         decision("删除资产",message,"移入回收站",async()=>{
-          await api("/assets/"+a.id,"DELETE",{rev:a.rev});info=await api("/info");location.hash=lastList;notify("资产已移入回收站");});break;}
+          await api("/assets/"+a.id,"DELETE",{rev:a.rev});localIndexTime=0;info=await api("/info");location.hash=lastList;notify("资产已移入回收站");});break;}
       case "untrash":await afterAsset(await api("/assets/"+current.id+"/restore","POST",{rev:current.rev}));notify("资产已恢复");break;
       case "restore-version":{
         const a=current,v=version;
@@ -1369,11 +1439,9 @@ async function refreshDirectoryAvailability(){
     }
     const {directories}=await api(directoryEndpoint(info));
     if(token!==generation)return;
-    const signature=rows=>JSON.stringify(rows.map(d=>[d.key,d.binding,d.name,d.asset_count,d.scene_count]));
+    const signature=rows=>JSON.stringify(rows.map(d=>[d.key,d.binding,d.name,d.asset_count,d.scene_count,d.trash]));
     if(signature(directories)!==signature(directorySummaries)){
-      directorySummaries=namedDirectories(directories);
-      localIndexTime=0;
-      await render();
+      await render(true);
     }
   }catch(error){
     if(sharedView()&&[401,403].includes(error.status))await render(true);

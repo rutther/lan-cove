@@ -18,6 +18,7 @@ TITLES = {
     ("DELETE", "/tags/{id}"): "Remove a tag and its associations",
     ("GET", "/assets"): "Search assets",
     ("POST", "/trash/preview"): "Review the selection and affected scenes",
+    ("POST", "/trash/purge"): "Permanently delete recycled assets and all versions, or an empty group",
     ("POST", "/trash"): "Move the reviewed selection to the recycle bin",
     ("GET", "/trash/folders"): "List recycled asset groups",
     ("POST", "/trash/folders/{id}/restore"): "Restore a group and its recycled assets",
@@ -115,7 +116,7 @@ OWNER_INFO = {
     "access_key":False,"restricted_folders":False,"guest":False,"can_manage":True,"can_create":True,
     "can_group":True,"can_upload":True,"can_download":True,"ingest_guide":"/llms.txt",
     "ingest_summary":"系列归入资产组，每个可独立复用的条目建一件素材，运行依赖随版本保存。",
-    "folders":[{**GROUP,"color_order":1,"automatic_color":catalog.automatic_folder_color(1),"path":["Studio"]}],
+    "empty_folders":[], "folders":[{**GROUP,"color_order":1,"automatic_color":catalog.automatic_folder_color(1),"path":["Studio"]}],
     "tags":[{"id":"e"*32,"name":"studio","count":1}],"saved":[],"types":{k:v[0] for k,v in catalog.MEDIA.items()},
     "scene_limit":scenes.MAX_INSTANCES,"scene_counts":{},"counts":{"text":1},"trash":0,"unassigned":0,
     "features":["folder_scopes","batch_move","folder_colors","batch_trash","dependency_tree"],
@@ -131,6 +132,7 @@ REQUESTS = {
     ("POST","/filters"):{"name":"Studio texts","query":"kind=text&tag=studio"},
     ("PATCH","/tags/{id}"):{"name":"studio-notes"}, ("POST","/assets"):META,
     ("POST","/trash/preview"):{"folder":FOLDER},
+    ("POST","/trash/purge"):{"items":[{"id":ASSET,"rev":3}],"confirm":True},
     ("POST","/trash"):{"folder":FOLDER,"token":"e"*64},
     ("POST","/assets/move"):{"folder":FOLDER,"items":[{"id":ASSET,"rev":2}]},
     ("PATCH","/assets/{id}"):{"rev":2,"name":"Edited notes"},
@@ -152,6 +154,7 @@ PAYLOADS = {
     "/assets/{id}/versions":("提交当前 rev 和此版完整文件集。共享服务使用 multipart/form-data 上传文件；单机也可用 JSON paths。每版最多 128 个文件、共 256 MiB。",
                "Supply the current rev and complete file set. Use multipart files on a shared server, or JSON paths in local mode. Each version accepts up to 128 files and 256 MiB total."),
     "/folders/{id}":("previous 取自上次读取的组信息；改颜色时也带上原颜色。","Copy previous from the last group read, including the old color when changing it."),
+    "/trash/purge":("传入 items 或可清除的空组 archive，二选一。须确认 confirm 为 true。","Send items or one archive with can_forget=true. Requires confirm=true."),
     "/trash/preview":("传入 folder 或 items，二选一。返回受影响的场景和确认令牌。","Supply either folder or items for a preview and confirmation token."),
     "/trash":("原样提交预览参数和 token。范围变化后须重新核对。","Resubmit the preview parameters with token. Review again if the scope changes."),
     "/assets/move":("每项附上当前 rev。任一资产冲突会撤销整批移动。","Send each asset's current rev. A conflict cancels the entire move."),
@@ -166,6 +169,7 @@ RESPONSES = {
     "Page":{"items":[{**FIELDS,"bytes":len(CONTENT)}],"total":1,"offset":0,"limit":48},
     "SceneUsage":{"items":[{"id":"f"*32,"name":"Studio scene","version":1,"count":2}],"unreadable":0},
     "TrashPlan":{"groups":1,"count":1,"subgroups":[],"names":["Notes"],"grants":0,"items":[],"unreadable":0,"scenes":0,"token":"e"*64},
+    "PurgeReceipt":{"count":1},
     "TrashReceipt":{"count":1,"archive":FOLDER},
     "RecycledGroups":{"items":[{"id":FOLDER,"name":"Studio","deleted":"2026-12-14T08:00:00Z","count":1}]},
     "MoveResult":{"folder":FOLDER,"moved":1,"unchanged":0},"Copy":{"path":"D:/Example/Library/exports/notes.txt","digest":DIGEST},
@@ -282,7 +286,7 @@ def describe_details(identity,op):
     if "{" in path: codes.add(404)
     if request_body and "application/json" in request_body["content"] and path!="/desktop/language": codes.add(415)
     if path in ("/assets","/assets/{id}/versions","/scene-import","/scene-import/matches") and method=="POST": codes.add(413)
-    if method!="GET" and (path.startswith("/assets/{id}") or path in ("/assets/move","/trash","/trash/preview")): codes.add(428)
+    if method!="GET" and (path.startswith("/assets/{id}") or path in ("/assets/move","/trash","/trash/preview","/trash/purge")): codes.add(428)
     if path in ("/versions/{version}/files/{ordinal}","/view/{version}/{ordinal}/{relative}"): codes.add(416)
     if path=="/versions/{version}/files/{ordinal}": codes.add(422)
     if path=="/versions/{version}/cover": codes.add(415)

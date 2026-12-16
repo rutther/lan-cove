@@ -273,7 +273,7 @@ await guarded(async()=>{
     $("usage-details").hidden=true;mode.querySelector("[value=referenced]").disabled=true;
     for(const node of document.querySelectorAll(".storage-tasks a"))if(!["import","send","receive"].includes(node.hash.split("/")[1]))node.hidden=true;
     for(const h of document.querySelectorAll(".storage-tasks h2:not(:first-child)"))h.hidden=true;
-    navigate();$("msg").textContent="共享运行中。文件夹位置和整库维护需在服务电脑以单机模式打开。";return;
+    $("shared-note").hidden=false;navigate();return;
   }
   await refresh(info);
   const id=sessionStorage.getItem("storage-job");
