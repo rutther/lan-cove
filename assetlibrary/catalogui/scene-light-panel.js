@@ -1,6 +1,6 @@
-import {fixtureNames} from './scene-lights.js';
+import {fixtureNames,maxFixtures} from './scene-lights.js';
 
-export function connectLightPanel(getView, onOpen, takePhoto) {
+export function connectLightPanel(getView, onOpen, takePhoto, settings) {
   const $ = id => document.getElementById(id);
   const rig=()=>getView().lamps;
   const toggle=$('lighting'), editor=$('lampEditor');
@@ -87,7 +87,7 @@ export function connectLightPanel(getView, onOpen, takePhoto) {
         row.append(select,on);rows.set(lamp.id,row);$('lampList').append(row);
       }
       row.dataset.type=lamp.type;row.classList.toggle('current',rig().active?.id===lamp.id);
-      row.classList.toggle('off',!lamp.enabled || (rig().solo!==null && rig().solo!==lamp.id));
+      row.classList.toggle('off',rig().solo===null ? !lamp.enabled : rig().solo!==lamp.id);
       const [select,on]=row.children;
       select.setAttribute('aria-pressed',rig().active?.id===lamp.id);select.querySelector('strong').textContent=lamp.name;
       select.querySelector('small').textContent=fixtureNames[lamp.type]+(rig().solo===lamp.id?' · 单灯预览':'');
@@ -97,9 +97,14 @@ export function connectLightPanel(getView, onOpen, takePhoto) {
   function refresh(){
     updateList();const l=rig().active,n=rig().entries.length;
     $('rigCount').textContent=String(n);$('lampCount').textContent=n;$('lampCount').hidden=!n;$('emptyRig').hidden=!!n;editor.hidden=!l;
+    $('transfer-light').textContent=n?'导出布光文件':'载入布光文件';
+    $('light-error').hidden=true;
+    const full=n>=maxFixtures;
+    $('addMenu').disabled=full;
+    $('addMenu').title=full?'每个场景最多 32 盏灯':'';
     $('soloControls').hidden=!l;
     for(const [id,action] of [['duplicateLamp','复制'],['removeLamp','移除']]){
-      const b=$(id);b.disabled=!l;b.title=l?action+'「'+l.name+'」':action+'选中灯具';b.setAttribute('aria-label',b.title);
+      const b=$(id);b.disabled=!l||(full&&id==='duplicateLamp');b.title=full&&id==='duplicateLamp'?'每个场景最多 32 盏灯':l?action+'「'+l.name+'」':action+'选中灯具';b.setAttribute('aria-label',b.title);
     }
     $('lampHelp').hidden=!n;$('lampHelp').textContent=l?.type==='point'?'拖动视口中的点光源，移动补光位置。':'拖动视口中的灯具移动灯位，拖动照射点瞄准设备。';
     updateHistory();updatePreview();if(!l)return;
@@ -132,7 +137,7 @@ export function connectLightPanel(getView, onOpen, takePhoto) {
   $('spotShadow').onchange=e=>{afterEdit();rig().edit({shadow:e.target.checked});refresh();};
   $('duplicateLamp').onclick=()=>{afterEdit();rig().duplicate();refresh();};
   $('removeLamp').onclick=()=>{rig().remove();refresh();if(!rig().active)$('addMenu').focus();};
-  function history(back){rig().history(back);placing=false;layout();refresh();}
+  function history(back){rig().history(back,settings);placing=false;layout();refresh();}
   $('undoLamp').onclick=()=>history(true);$('redoLamp').onclick=()=>history(false);
   $('baseLook').onclick=()=>{rig().compare(true);updatePreview();};
   $('litLook').onclick=()=>{rig().compare(false);updatePreview();};
@@ -158,6 +163,7 @@ export function connectLightPanel(getView, onOpen, takePhoto) {
       e.preventDefault();history(!e.shiftKey);
     }
   });
+  refresh();
   return {show,refresh,syncView,rebind(){layout();refresh();},get open(){return open;},
     placed(ok){if(ok)finishPlacement();else hint.querySelector('span').textContent='请点击设备或附近的地面';}};
 }

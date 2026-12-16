@@ -6,7 +6,7 @@ import {sceneStructure} from "./scene-structure.js";
 import {assemblyTree} from "./scene-assemblies.js";
 import {createSceneView} from "./scene-viewport.js";
 
-import {previewLights,lampPosition} from "./scene-lights.js";
+import {previewLights,lampPosition,readLightFile} from "./scene-lights.js";
 import {lightHandles} from "./scene-light-handles.js";
 import {connectLightPanel} from "./scene-light-panel.js";
 import {panelProgress} from "./scene-progress.js";
@@ -142,7 +142,58 @@ let requestKey=newRequestKey();
 let pendingPayload;
 function status(text,error=false){$("#status").textContent=text;$("#status").classList.toggle("error",error);}
 function undoContext(){return {chosen,scope,hidden:[...hidden]};}
-function changed(before=undoContext()){const next=snapshot();if(lastState && next!==lastState){history.push({snapshot:lastState,...before});if(history.length>80)history.shift();}lastState=next;dirty=lastState!==initialState;pendingPayload=null;requestKey=newRequestKey();buttons();}
+let initialLights,lightsChanged=false;
+function lightingSettings(){
+  return {environment:$("#environment").value,strength:Number($("#envStrength").value),
+    preset:document.querySelector("[name=light]:checked").value,background:$("#background").value,
+    mainShadow:$("#shadows").checked};
+}
+function applyEnvironment(settings){
+  $("#environment").value=settings.environment;
+  $("#envStrength").value=settings.strength;
+  $("#background").value=settings.background;
+  for(const radio of document.querySelectorAll("[name=light]"))radio.checked=radio.value===settings.preset;
+  changeEnvironment();
+  view.background(settings.background);
+  view.lighting(settings.preset);
+  $("#shadows").checked=settings.mainShadow;
+  view.shadows(settings.mainShadow);
+}
+const environmentSettings={get:lightingSettings,set:applyEnvironment};
+$("#transfer-light").onclick=()=>{
+  if(!view.lamps.entries.length){$("#light-file").click();return;}
+  const data={format:"lancove.lighting/1",lancoveLights:view.lamps.entries,lancoveEnvironment:lightingSettings()};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+  const link=document.createElement("a");
+  link.href=url;link.download=($("#title").value.trim()||"场景")+".lighting.json";link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+$("#light-file").onchange=async e=>{
+  const file=e.target.files[0];e.target.value="";
+  if(!file||busy)return;
+  try{
+    if(file.size>128*1024)throw Error();
+    const data=readLightFile(await file.text());
+    if(busy)return;
+    view.lamps.importRig(data.lancoveLights,data.lancoveEnvironment,environmentSettings);
+    lightPanel.refresh();
+  }catch{
+    $("#light-error").textContent="无法载入。请选择览库导出的布光 JSON 文件。";
+    $("#light-error").hidden=false;
+  }
+};
+function lightSnapshot(entries){return JSON.stringify([entries,lightingSettings()]);}
+function refreshDirty(){
+  dirty=lastState!==initialState||lightsChanged;
+  pendingPayload=null;requestKey=newRequestKey();
+}
+function updateLights(entries){
+  if(!editable||!initialLights)return;
+  lightsChanged=lightSnapshot(entries)!==initialLights;
+  $("#light-state").textContent=lightsChanged?"布光未保存":"灯光随场景版本保存";
+  refreshDirty();buttons();
+}
+function changed(before=undoContext()){const next=snapshot();if(lastState && next!==lastState){history.push({snapshot:lastState,...before});if(history.length>80)history.shift();}lastState=next;refreshDirty();buttons();}
 function buttons(){
   $("#organize").hidden=!editable;$("#organize").disabled=busy||!instances.size;
   $("#undo").disabled=busy||!editable||!history.length;
@@ -559,6 +610,9 @@ $("#environment").onchange=$("#envStrength").oninput=changeEnvironment;
 $("#background").oninput=e=>view?.background(e.target.value);
 $("#shadows").onchange=e=>view?.shadows(e.target.checked);
 for(const preset of document.querySelectorAll("[name=light]"))preset.onchange=()=>view?.lighting(preset.value);
+for(const control of document.querySelectorAll("#environment,#envStrength,#background,#shadows,[name=light]")){
+  control.addEventListener("input",()=>{if(view)updateLights(view.lamps.entries);});
+}
 let transformMode="translate";
 function measureMode(on){
   if(!view)return;
@@ -567,7 +621,7 @@ function measureMode(on){
   caption.classList.toggle("measuring",measuring);
   for(const b of document.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(!measuring && b.dataset.mode===transformMode));
   $("#scale-mode").hidden=measuring || transformMode!=="scale";
-  caption.textContent=measuring?"依次点击两个模型表面":"拖动空白处环绕 · 滚轮缩放";
+  caption.textContent=measuring?"依次点击两个模型表面":"指向设备滚轮缩放 · 按住右键 + W/S 前进后退";
   view.measure(measuring?text=>caption.textContent=text:null);select(chosen);
 }
 $("#measure").onclick=()=>measureMode(!measuring);
@@ -594,7 +648,7 @@ $("#undo").onclick=async()=>{
     omittedFiles.clear();state.omit.forEach(i=>omittedFiles.add(i));
     document.querySelectorAll("#attachment-list input").forEach(box=>box.checked=!omittedFiles.has(Number(box.dataset.ordinal)));
     ground=state.ground||{mode:"original",width:4};await view.setFloor(ground);groundControls();
-    $("#title").value=state.title;$("#scene-name").translate=!state.title;$("#scene-name").textContent=state.title||"新建场景";lastState=previous.snapshot;dirty=lastState!==initialState;pendingPayload=null;requestKey=newRequestKey();
+    $("#title").value=state.title;$("#scene-name").translate=!state.title;$("#scene-name").textContent=state.title||"新建场景";lastState=previous.snapshot;refreshDirty();
     select(previous.chosen);
     $("#missing").hidden=!unavailable.size;status("已撤销上一步");
   }finally{lock(false);}
@@ -776,6 +830,9 @@ async function preparePayload(){
     if(!isSurfaceName(originalManifest.surfaceFile))while(names.has(surfaceName))surfaceName="lancove-surfaces-"+newRequestKey()+".json";
     const hasSurfaces=ground.mode!=="original" || Object.keys(marks).length>0;
     const manifest={...originalManifest,format:"asset-team.scene/1",instances:[...instances.values()].map(({decals,...item})=>item)};
+    manifest.lancoveEnvironment=lightingSettings();
+    if(view.lamps.entries.length)manifest.lancoveLights=view.lamps.entries;
+    else delete manifest.lancoveLights;
     if(groups.size)manifest.assemblies=[...groups.values()];else delete manifest.assemblies;
     if(hasSurfaces)manifest.surfaceFile=surfaceName;else delete manifest.surfaceFile;
     if(!hasSurfaces && originalManifest.surfaceFile===surfaceName){
@@ -783,7 +840,11 @@ async function preparePayload(){
       if(prior){meta.omit_files=[...new Set([...meta.omit_files,prior.ordinal])];payload.set("meta",JSON.stringify(meta));}
     }
     payload.append("files",new Blob([JSON.stringify(manifest,null,2)],{type:"application/json"}),"scene.json");
-    const cover=unavailable.size && opened ? null : await view.cover();
+    let cover=null;
+    if(!unavailable.size || !opened){
+      const restore=view.lamps.savedLook();
+      try{cover=await view.cover();}finally{restore();}
+    }
     if(cover)payload.append("files",cover,"cover.png");
     if(hasSurfaces)payload.append("files",new Blob([JSON.stringify({ground,marks})],{type:"application/json"}),surfaceName);
     return payload;
@@ -808,6 +869,7 @@ async function createLayer(preference,deferFirstFrame=false){
   const pipeline=await openRaster(preference==="default"?defaultBackend():preference);
   const layer=document.createElement("div");layer.className="scene-layer";layer.style.visibility="hidden";$("#canvas").append(layer);
   try{return {pipeline,layer,next:createSceneView(layer,id=>selectHit(id),transformChanged,sourceFile,{...pipeline,workbench,deferFirstFrame,
+    onLights:entries=>{if(layer===currentLayer)updateLights(entries);},
     lightingProgress:(...args)=>{if(layer===currentLayer)lampProgress(...args);}
   })};}
   catch(error){layer.remove();pipeline.renderer.dispose();throw error;}
@@ -943,14 +1005,21 @@ async function open(){
     }
     $("#missing").hidden=!unavailable.size;
     $("#missing").textContent=unavailable.size+" 个部件未加载。其他部件仍可查看，保存时会保留原引用。";
-    $("#shadows").checked=instances.size<150;view.shadows($("#shadows").checked);
+    if(data.lancoveEnvironment)applyEnvironment(data.lancoveEnvironment);
+    else{
+      $("#shadows").checked=instances.size<150;
+      view.shadows($("#shadows").checked);
+    }
+    view.lamps.load(data.lancoveLights);
     view.fit();select(null);
     if(innerWidth<=720&&$("#panel").getAttribute("aria-expanded")==="true")$("#panel").click();
   }
+  initialLights=lightSnapshot(view.lamps.entries);
+  if(!editable)$("#light-state").textContent="只读 · 调整仅供预览";
   lightPanel=connectLightPanel(()=>view,()=>{
     if(innerWidth<1180 && $("#panel").getAttribute("aria-expanded")==="true")$("#panel").click();
     if(measuring)measureMode(false);cancelDecal();
-  },()=>{photoMode(true);$("#take-photo").click();});
+  },()=>{photoMode(true);$("#take-photo").click();},environmentSettings);
   if(params.get("panel")==="lighting")lightPanel.show(true);
   if(opened){
     $("#lighting").disabled=true;

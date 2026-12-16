@@ -1,4 +1,6 @@
 window.LanCoveI18n.register({
+  "场景布光": "Scene lighting",
+  "灯光随场景版本保存。滚轮对准设备缩放，按住右键配合 W/S 前进后退。": "Scene versions now save lighting. Scroll toward equipment or hold the right mouse button and press W/S to travel.",
   "访问与安全": "Access & security",
   "主账号管理": "Owner account",
   "为访客单独设置可访问的目录、操作权限和有效期。": "Choose which folders each guest can access, what they can do and when access expires.",

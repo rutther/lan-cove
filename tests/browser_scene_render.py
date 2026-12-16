@@ -41,6 +41,22 @@ CHECK = """async ({model,backend})=>{
       await new Promise(requestAnimationFrame);
       view.movieFrame(state,{drawImage(){}});
     };
+    // The old pivot lies 1 mm ahead, but the visible device is 8 m away.
+    const face=new T.Mesh(new T.PlaneGeometry(4,4),new T.MeshLambertMaterial());
+    face.position.set(15,2,10);content.add(face);content.updateMatrixWorld(true);
+    view.restoreCamera({position:[15,2,18],target:[15,2,17.999]});
+    const canvas=view.tourMapSource().renderer.domElement,rect=canvas.getBoundingClientRect();
+    const wheel=(deltaY,buttons=0)=>canvas.dispatchEvent(new WheelEvent("wheel",{
+      deltaY,buttons,bubbles:true,cancelable:true,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2}));
+    wheel(-100);
+    check(view.cameraState().position[2]<17,"stuck at empty pivot "+JSON.stringify(view.cameraState()));
+    for(let i=0;i<60;i++)wheel(-100);
+    const gap=view.cameraState().position[2]-10;
+    check(gap>.014 && gap<.016,"surface clearance "+gap);
+    wheel(100);check(view.cameraState().position[2]>10+gap,"cannot back out");
+    wheel(-100,2);check(view.cameraState().position[2]<10,"cannot pass enclosure");
+    content.remove(face);face.geometry.dispose();face.material.dispose();
+    view.restoreCamera(state);
     await view.startMovie(768,432);
     let refreshed=0;
     const original=key.shadow.updateMatrices;
@@ -123,7 +139,7 @@ def run(args):
         browser = pw.chromium.launch(executable_path=args.chrome, args=["--enable-gpu"])
         errors = []
         page = browser.new_page()
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("pageerror", lambda e: (print(str(e)),errors.append(str(e))))
         page.on("console", lambda m: errors.append((m.location,m.text[:300])) if m.type == "error" else None)
         page.route(url+"/check",lambda route: route.fulfill(content_type="text/html",body=
             '<!doctype html><link rel="icon" href="data:,"><main style="width:768px;height:432px"></main>'))

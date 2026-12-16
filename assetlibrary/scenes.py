@@ -10,6 +10,43 @@ MAX_INSTANCES = 512
 MAX_ASSEMBLY_DEPTH = 16
 
 
+def validate_lights(data):
+    # The rig is optional so historic versions keep their existing appearance.
+    if "lancoveEnvironment" in data:
+        env = data["lancoveEnvironment"]
+        if (not isinstance(env, dict) or env.get("environment") not in ("original", "studio", "outside")
+                or env.get("preset") not in ("studio", "side", "flat")
+                or type(env.get("strength")) is not int or not 0 <= env["strength"] <= 150
+                or env["strength"] % 5 or not isinstance(env.get("mainShadow"), bool)
+                or not isinstance(env.get("background"), str)
+                or not re.fullmatch("#[a-fA-F0-9]{6}", env["background"])):
+            raise Problem("场景环境光参数无效。")
+    lamps = data.get("lancoveLights", [])
+    if not isinstance(lamps, list) or len(lamps) > 32:
+        raise Problem("每个场景最多 32 盏灯")
+    def valid(value, low, high):
+        return type(value) in (int, float) and low <= value <= high
+    seen = set()
+    for lamp in lamps:
+        if not isinstance(lamp, dict):
+            raise Problem("场景灯具数据无效。")
+        target = lamp.get("target")
+        name = lamp.get("name")
+        key = lamp.get("id")
+        if (type(key) is not int or not 1 <= key <= 2**31-1 or key in seen
+                or lamp.get("type") not in ("point", "area", "spot")
+                or not isinstance(name, str) or not name.strip() or len(name) > 48
+                or not isinstance(lamp.get("enabled"), bool) or not isinstance(lamp.get("shadow"), bool)
+                or not isinstance(target, list) or len(target) != 3
+                or not all(valid(x, -1e9, 1e9) for x in target)
+                or not all(valid(lamp.get(field), lo, hi) for field, lo, hi in (
+                    ("angle", -180, 180), ("height", -1e9, 1e9), ("distance", 0, 1e9),
+                    ("power", 0, 250), ("kelvin", 2700, 10000), ("width", .25, 10),
+                    ("beam", 5, 120), ("range", 1, 60)))):
+            raise Problem("场景灯具数据无效。")
+        seen.add(key)
+
+
 def validate_assemblies(data):
     """Assemblies index existing placements. Neither paths nor model IDs imply membership."""
     rows = data.get("assemblies", [])
@@ -125,6 +162,7 @@ def validate_scene(lib, db, rows):
         if not row or not row["name"].lower().endswith(".glb"):
             raise Problem("此部件引用的 GLB 文件或版本不存在。")
         model_files.add((item["version"], ordinal))
+    validate_lights(data)
     validate_assemblies(data)
     return model_files
 

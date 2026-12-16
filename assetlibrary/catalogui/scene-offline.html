@@ -12,6 +12,14 @@ async function openScene(files){
     let missing=0;
     await view.populate(manifest.instances,()=>missing++);
     if(manifest.ground)await view.setFloor(manifest.ground);
+    const settings=manifest.lancoveEnvironment;
+    if(settings){
+      view.environment(settings.environment,settings.strength);
+      view.background(settings.background);
+      view.lighting(settings.preset);
+      view.shadows(settings.mainShadow);
+    }
+    view.lamps.load(manifest.lancoveLights);
     view.fit();
     status.textContent="已加载 "+(manifest.instances.length-missing)+" / "+manifest.instances.length+" 个部件"+(missing?"，请检查模型文件。":"");
     if(files)for(const url of files.values())URL.revokeObjectURL(url);

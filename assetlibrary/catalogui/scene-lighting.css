@@ -39,6 +39,8 @@
 #addMenu:hover,#starter:hover {filter:brightness(.94);background:var(--action)}
 #addTypes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;gap:2px;margin-bottom:8px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
 #addTypes button {font-size:12px;padding:6px 0;background:var(--paper)}
+#lightSheet #transfer-light{display:block;margin-top:10px;font-size:12px;background:transparent;border:0;padding:4px 0;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+#light-error{display:block;color:var(--danger);margin-top:6px}
 #emptyRig p,#lampHelp {color:var(--muted);font-size:12px;line-height:1.6;margin:0 0 9px}
 #starter {padding:7px 10px}
 #lampList {display:grid;gap:2px}

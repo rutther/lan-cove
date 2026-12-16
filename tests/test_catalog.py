@@ -205,7 +205,15 @@ class CatalogTest(unittest.TestCase):
         models = [self.upload("/assets",dict(name="泵",folder=leaf),[("pump.glb",b"same bytes")]) for leaf in leaves]
         items = [dict(id=str(i),name="泵",asset=m["id"],version=m["version"],ordinal=0,
                       position=[0,0,0],rotation=[0,0,0],scale=[1,1,1]) for i,m in enumerate(models)]
-        data = json.dumps(dict(format="asset-team.scene/1",instances=items)).encode()
+        lamp = dict(id=1, name="主光", type="spot", enabled=True, target=[1,2,3], shadow=True,
+                    power=75, kelvin=3200, height=4, distance=2.7, angle=-25, width=1, beam=45, range=10)
+        env = dict(environment="studio",strength=45,preset="side",background="#55aafe",mainShadow=False)
+        scene_data = dict(format="asset-team.scene/1", instances=items, lancoveLights=[lamp], lancoveEnvironment=env)
+        for invalid in ({"lancoveLights":[lamp,lamp]}, {"lancoveLights":[dict(lamp, target=[1,2])]},
+                        {"lancoveEnvironment":dict(env, strength=999)}):
+            bad=json.dumps(scene_data | invalid).encode()
+            self.upload("/assets",dict(kind="scene",name="错误布光"),[("scene.json",bad)],400)
+        data = json.dumps(scene_data).encode()
         outer = io.BytesIO()
         with zipfile.ZipFile(outer,"w") as batch:
             for i,leaf in enumerate(leaves):
@@ -241,7 +249,10 @@ class CatalogTest(unittest.TestCase):
         for scene in imported["scenes"]:
             version = self.req("GET","/assets/"+scene["id"])["version"]
             with self.c.get(BASE+"/versions/"+version+"/files/0") as response:
-                self.assertEqual([item["asset"] for item in json.loads(response.data)["instances"]],model_ids)
+                stored = json.loads(response.data)
+                self.assertEqual(stored["lancoveLights"],[lamp])
+                self.assertEqual(stored["lancoveEnvironment"],env)
+                self.assertEqual([item["asset"] for item in stored["instances"]],model_ids)
         again = receive(outer.getvalue(),[0,1])
         self.assertEqual(again["assets"],[])
         self.assertEqual(again["scenes"],[])

@@ -257,6 +257,7 @@ def scene_doc(archive, member):
     instances = value.get("instances")
     if not isinstance(instances,list) or not 1 <= len(instances) <= scenes.MAX_INSTANCES or not all(isinstance(i,dict) for i in instances):
         raise Problem("场景部件清单无效。")
+    scenes.validate_lights(value)
     scenes.validate_assemblies(value)
     return value
 
@@ -372,7 +373,9 @@ class Batch:
         if identity is not None and (not isinstance(identity,list) or len(identity)!=2 or
                 not all(isinstance(s,str) and IDENT.fullmatch(s) for s in identity)):
             raise Problem("场景来源标识无效。")
-        if source["instances"] != plain or source.get("assemblies", []) != manifest.get("assemblies", []):
+        if (source["instances"] != plain or source.get("assemblies", []) != manifest.get("assemblies", [])
+                or source.get("lancoveLights", []) != manifest.get("lancoveLights", [])
+                or source.get("lancoveEnvironment") != manifest.get("lancoveEnvironment")):
             raise Problem("编辑用场景与包内引用清单不一致。")
         attachments = [(key[7:],m) for key,m in members.items() if key.startswith("source/") and key!="source/scene.json"]
         if len(attachments)>127 or sum(m.file_size for _,m in attachments)+members["source/scene.json"].file_size>VERSION_LIMIT:

@@ -20,7 +20,30 @@ function offsets(T, pos, target) {
   return {distance:Math.hypot(diff.x,diff.z),height:diff.y,angle:T.MathUtils.radToDeg(Math.atan2(diff.x,diff.z))};
 }
 
-export function previewLights(T, scene, redraw, setLocalShadows) {
+export const maxFixtures=32;
+// Files may be shared outside the library. Only consume bounded fixture values.
+export function readLightFile(text){
+  const data=JSON.parse(text);
+  const env=data?.lancoveEnvironment, lamps=data?.lancoveLights;
+  const bounded=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
+  if(data?.format!=="lancove.lighting/1" || !Array.isArray(lamps) || !lamps.length || lamps.length>maxFixtures ||
+     !env || !["original","studio","outside"].includes(env.environment) || !["studio","side","flat"].includes(env.preset) ||
+     !bounded(env.strength,0,150) || env.strength%5 || typeof env.mainShadow!=="boolean" ||
+     typeof env.background!=="string" || !/^#[0-9a-f]{6}$/i.test(env.background))throw Error();
+  const ids=new Set();
+  for(const l of lamps){
+    if(!l || !Number.isInteger(l.id) || l.id<1 || l.id>2147483647 || ids.has(l.id) ||
+      !["area","spot","point"].includes(l.type) || typeof l.name!=="string" || !l.name.trim() || l.name.length>48 ||
+      typeof l.enabled!=="boolean" || typeof l.shadow!=="boolean" ||
+      !Array.isArray(l.target) || l.target.length!==3 || !l.target.every(n=>bounded(n,-1e9,1e9)) ||
+      !bounded(l.height,-1e9,1e9) || !bounded(l.distance,0,1e9) || !bounded(l.angle,-180,180) ||
+      !bounded(l.power,0,250) || !bounded(l.kelvin,2700,10000) || !bounded(l.width,.25,10) ||
+      !bounded(l.beam,5,120) || !bounded(l.range,1,60))throw Error();
+    ids.add(l.id);
+  }
+  return data;
+}
+export function previewLights(T, scene, redraw, setLocalShadows, onChange) {
   const rig = new T.Group(), sources = new Map();
   const available = {area:[], spot:[], point:[]};
   let prepared = false;
@@ -51,6 +74,7 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
     if(previous === snapshot()) return;
     undo.push(previous); if(undo.length>60) undo.shift();
     redo.length=0;
+    onChange?.(entries);
   }
   function buildSource(type) {
     if(type==='area') {
@@ -112,7 +136,7 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
       if(!s){ s=available[l.type].pop()??newSlot(l.type); sources.set(l.id,s); }
       const pos=lampPosition(T, l);
       const target=new T.Vector3(...l.target);
-      const active=!original && l.enabled && (solo===null || solo===l.id);
+      const active=!original && (solo===null ? l.enabled : solo===l.id);
       if(s.isSpotLight){
         const cast=Boolean(l.shadow && active && l.power>0);
         if(s.castShadow!==cast){shadowsDirty=true;shaderRevision++;}
@@ -149,11 +173,45 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
     get guides(){return guides;}, get markersVisible(){return editing && guides && !original;},
     get canUndo(){return undo.length>0;}, get canRedo(){return redo.length>0;},
     snapshot, checkpoint,
+    load(fixtures){
+      if(!fixtures?.length)return;
+      if(!Array.isArray(fixtures)||fixtures.length>maxFixtures)throw Error("场景灯具数据无效。");
+      entries=structuredClone(fixtures);
+      serial=Math.max(...entries.map(l=>l.id));
+      selected=entries[0].id;
+      sync();
+    },
+    // Comparison and solo are temporary. The cover must match the saved rig.
+    savedLook(){
+      const previous={original,solo};
+      if(!original && solo===null)return ()=>{};
+      original=false;solo=null;sync();
+      return ()=>{original=previous.original;solo=previous.solo;sync();};
+    },
     session(){return {state:snapshot(),serial,original,guides,undo:[...undo],redo:[...redo]};},
     resume(saved){serial=saved.serial;original=saved.original;guides=saved.guides;undo.push(...saved.undo);redo.push(...saved.redo);restore(saved.state);},
     photoLights(){return [...sources.values()].filter(light=>light.intensity>0).map(light=>light.clone());},
     dispose(){observer.disconnect();rig.traverse(o=>o.shadow?.dispose());},
-    history(back){const from=back?undo:redo,to=back?redo:undo;if(from.length){to.push(snapshot()); restore(from.pop());}},
+    importRig(fixtures,environment,settings){
+      if(entries.length)throw Error();
+      const before={rig:snapshot(),environment:settings.get()};
+      settings.set(environment);
+      this.load(fixtures);
+      original=false;solo=null;sync();
+      undo.push(before);if(undo.length>60)undo.shift();redo.length=0;
+      onChange?.(entries);
+    },
+    history(back,settings){
+      const from=back?undo:redo,to=back?redo:undo;
+      if(!from.length)return;
+      const prior=from.pop();
+      if(typeof prior==="string"){to.push(snapshot());restore(prior);}
+      else{
+        to.push({rig:snapshot(),environment:settings.get()});
+        settings.set(prior.environment);restore(prior.rig);
+      }
+      onChange?.(entries);
+    },
     add(type,target,camera,overrides={}){const old=snapshot();create(type,target,camera,overrides);sync(true);checkpoint(old);},
     setup(target,camera){
       const old=snapshot();
@@ -171,8 +229,8 @@ export function previewLights(T, scene, redraw, setLocalShadows) {
     moveSource(pos){this.edit(offsets(T, pos,current().target),false);},
     pointAt(pos,record=true){const p=lampPosition(T, current()), target=pos.toArray();this.edit({...offsets(T, p,target),target},record);},
     toggle(id){const l=entries.find(x=>x.id===id);if(!l)return;const old=snapshot();l.enabled=!l.enabled;if(!l.enabled&&solo===id)solo=null;sync(true);checkpoint(old);},
-    isolate(){const l=current();if(!l)return;const old=snapshot();solo=solo===l.id?null:l.id;if(solo!==null)l.enabled=true;original=false;sync(true);checkpoint(old);},
-    duplicate(){const l=current();if(!l)return;const old=snapshot();const id=++serial;entries.push({...structuredClone(l),id,name:l.name+' 副本'});selected=id;solo=null;sync(true);checkpoint(old);},
+    isolate(){const l=current();if(!l)return;const old=snapshot();solo=solo===l.id?null:l.id;original=false;sync(true);checkpoint(old);},
+    duplicate(){const l=current();if(!l)return;const old=snapshot();const id=++serial;entries.push({...structuredClone(l),id,name:l.name.slice(0,44)+' 副本'});selected=id;solo=null;sync(true);checkpoint(old);},
     remove(){if(!current())return;const old=snapshot(),at=entries.findIndex(l=>l.id===selected);entries.splice(at,1);
       if(solo===selected)solo=null;selected=(entries[at]??entries[at-1])?.id??null;sync();checkpoint(old);},
     compare(value){original=value;sync();},

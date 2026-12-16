@@ -21,6 +21,7 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
   const fullRatio=()=>Math.min(previewWidth/Math.max(1,host.clientWidth),previewWidth*9/16/Math.max(1,host.clientHeight));
   renderer.setPixelRatio(fullRatio());
   host.append(renderer.domElement);
+  renderer.domElement.addEventListener("wheel",wheel,{capture:true,passive:false});
   const orbit = new T.OrbitControls(camera, renderer.domElement);
   const transform = new T.TransformControls(camera, renderer.domElement);
   const handles = transform.getHelper();
@@ -303,17 +304,17 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     content.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=enabled;});
     boundsDirty=true;
   }
-  const lamps=bench?.previewLights(T,scene,render,(on,dirty)=>{
+  const lamps=(bench?.previewLights??pipeline.previewLights)?.(T,scene,render,(on,dirty)=>{
     if(localShadows!==on){localShadows=on;applyShadows();}
     if(dirty)renderer.shadowMap.needsUpdate=true;
-  });
+  },pipeline.onLights);
   function lightSurface(pickRay,hit){
     updateBounds();
     const near=hit?.point??pickRay.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-ground.position.y),new T.Vector3());
     return near && near.distanceTo(center)<Math.max(10,extent.length()*2)?near:null;
   }
   function intersect(pickRay){return pickRay.intersectObjects(content.children.filter(o=>o.visible),true)[0];}
-  if(lamps)lampHandles=bench.lightHandles(T,host,camera,lamps,r=>lightSurface(r,intersect(r)),bench.refresh);
+  if(lamps && bench)lampHandles=bench.lightHandles(T,host,camera,lamps,r=>lightSurface(r,intersect(r)),bench.refresh);
   const selection=bench?new T.BoxHelper(undefined,0x3879ff):null;
   if(selection){selection.visible=false;scene.add(selection);}
   // Keep the scene flat for picking, camera tours, photos and offline viewers.
@@ -432,6 +433,84 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
     ray.setFromCamera(new T.Vector2(2*(e.clientX-box.left)/box.width-1,1-2*(e.clientY-box.top)/box.height),camera);
     return ray.intersectObjects(content.children.filter(o=>o.visible),true)[0];
   }
+  // OrbitControls shrinks every step against a fixed pivot. In a walk-through
+  // the pivot can be in empty space, well in front of the actual machine.
+  const navRay=new T.Raycaster(), forward=new T.Vector3();
+  let anchor=null, rightDown=false, flight=0, flightKey="", lastFlight=0;
+  function aim(e){
+    camera.updateMatrixWorld();
+    camera.getWorldDirection(forward);
+    const rect=canvas.getBoundingClientRect();
+    navRay.setFromCamera(new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
+    const dir=navRay.ray.direction;
+    // Reuse the hit along a stationary cursor ray during a wheel burst.
+    if(!anchor || e.timeStamp-anchor.time>240 || !anchor.position.equals(camera.position) ||
+        anchor.direction.distanceToSquared(dir)>1e-14){
+      const hit=intersect(navRay);
+      anchor={time:e.timeStamp,position:camera.position.clone(),direction:dir.clone(),point:hit?.point};
+    }
+    return anchor.point?.distanceTo(camera.position);
+  }
+  function setPivot(depth){
+    orbit.target.copy(camera.position).addScaledVector(forward,Math.max(.01,depth));
+    orbit.update();
+    render();
+  }
+  function wheel(e){
+    if(!e.deltaY)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!orbit.enabled||!orbit.enableZoom||movie||canvas.closest("[inert]"))return;
+    const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);
+    const ticks=T.MathUtils.clamp(-pixels*(e.ctrlKey?4:1)/100,-3,3);
+    const distance=aim(e), dir=navRay.ray.direction;
+    const projection=dir.dot(forward);
+    const radius=camera.position.distanceTo(orbit.target);
+    const free=rightDown || (e.buttons&2);
+    const remaining=distance??Math.max(radius,1)/projection;
+    // A constant travel step with the right button held lets us pass an
+    // enclosure or floor. Normal zoom stops 15 mm short of the picked face.
+    const step=free?ticks*.45:remaining*(1-Math.exp(-.16*ticks));
+    const move=free||distance==null||step<0?step:Math.min(step,Math.max(0,distance-.015));
+    if(!Number.isFinite(move)||remaining-move>1e8)return;
+    camera.position.addScaledVector(dir,move);
+    setPivot(free?Math.max(1,radius):(remaining-move)*projection);
+    if(free)anchor=null;
+    else anchor.position.copy(camera.position);
+  }
+  function stopFlight(){
+    rightDown=false;flightKey="";cancelAnimationFrame(flight);flight=0;
+  }
+  function fly(now){
+    flight=0;
+    if(!rightDown||!flightKey||!orbit.enabled||movie||canvas.closest("[inert]"))return;
+    const dt=Math.min(.05,Math.max(0,(now-lastFlight)/1000));lastFlight=now;
+    camera.getWorldDirection(forward);
+    const step=(flightKey==="KeyW"?1:-1)*3*dt;
+    camera.position.addScaledVector(forward,step);
+    orbit.target.addScaledVector(forward,step);
+    orbit.update();render();
+    flight=requestAnimationFrame(fly);
+  }
+  function travel(e){
+    if(!rightDown || !["KeyW","KeyS"].includes(e.code) || e.ctrlKey || e.altKey || e.metaKey ||
+        e.target.closest?.("input,textarea,[contenteditable=true]"))return;
+    e.preventDefault();flightKey=e.code;
+    if(!flight){lastFlight=performance.now();flight=requestAnimationFrame(fly);}
+  }
+  function stopKey(e){if(e.code===flightKey)flightKey="";}
+  canvas.addEventListener("pointerdown",e=>{
+    anchor=null;
+    if(e.button!==2 || !orbit.enabled || movie)return;
+    rightDown=true;
+    const distance=aim(e);
+    setPivot(distance==null?Math.max(1,camera.position.distanceTo(orbit.target)):distance*navRay.ray.direction.dot(forward));
+  },true);
+  canvas.addEventListener("pointerup",stopFlight);
+  canvas.addEventListener("pointercancel",stopFlight);
+  canvas.addEventListener("lostpointercapture",stopFlight);
+  window.addEventListener("blur",stopFlight);
+  window.addEventListener("keydown",travel);
+  window.addEventListener("keyup",stopKey);
   canvas.addEventListener("dblclick", e=>{
     if(!document.body.classList.contains("route-mode")){
       if(photoMode||measure||lightingOpen||decalPick)return;
@@ -609,6 +688,10 @@ export function createSceneView(host, onSelect, onTransform, fileUrl = item => "
       return new Promise((resolve,reject)=>image.toBlob(blob=>blob?resolve(blob):reject(Error("未能生成图片")),"image/png"));
     },
     async dispose(){
+      stopFlight();
+      window.removeEventListener("blur",stopFlight);
+      window.removeEventListener("keydown",travel);
+      window.removeEventListener("keyup",stopKey);
       disposed=true;cancelAnimationFrame(warmFrame);resize.disconnect();cancelAnimationFrame(pendingFrame);observed=null;
       if(reportingLights)pipeline.lightingProgress?.(null);
       if(lightingCompile)await lightingCompile;

@@ -33,9 +33,12 @@
         </div>
       </div>
       <div id="addTypes" hidden><button data-lamp="area">柔光面灯</button><button data-lamp="spot">聚光灯</button><button data-lamp="point">点光源</button></div>
-      <div id="lampList" aria-label="临时灯具"></div>
+      <div id="lampList" aria-label="场景灯具"></div>
       <div id="soloControls" hidden><span>预览范围</span><div class="preview-scope" role="group" aria-label="预览范围"><button id="allLamps" aria-pressed="true">全部灯</button><button id="soloLamp" aria-pressed="false">单灯</button></div></div>
       <div id="emptyRig"><p>给当前设备布置第一盏灯。</p><button id="starter">使用主光＋轮廓光</button></div>
+      <button type="button" id="transfer-light">载入布光文件</button>
+      <input hidden type="file" accept=".json" id="light-file">
+      <small id="light-error" role="alert" hidden></small>
     </div>
     <section id="lampEditor" class="bench-section" aria-label="当前灯具" hidden>
       <div class="section-head"><h3>灯具属性</h3><span id="fixtureType"></span></div>
@@ -47,7 +50,7 @@
       <div id="positionActions" hidden><div><button id="aimLamp" title="在模型上点击新的照射点"><svg class="icon" aria-hidden="true"><use href="#ic-aim"/></svg>指定照射点</button><button id="frameLamp" title="将视角对准灯具与照射区域"><svg class="icon" aria-hidden="true"><use href="#ic-frame"/></svg>定位灯具</button></div><p id="lampHelp"></p></div>
     </section>
   </div>
-  <footer class="bench-footer"><span>仅本次预览 · 刷新后清空</span><div><button id="undoLamp" disabled>撤销</button><button id="redoLamp" disabled>重做</button></div></footer>
+  <footer class="bench-footer"><span id="light-state" role="status">灯光随场景版本保存</span><div><button id="undoLamp" disabled>撤销</button><button id="redoLamp" disabled>重做</button></div></footer>
 </section>
 <section class="viewport" aria-label="三维视口"><div id="canvas"></div><div id="viewport-progress"></div>
 <div class="viewport-bar"><div class="tools" role="toolbar" aria-label="场景工具"><button data-mode="translate" aria-pressed="true"><svg class="tool-icon" aria-hidden="true"><use href="/library-ui/vendor/scene-icons.svg#move"/></svg><span>移动</span></button>
@@ -78,14 +81,14 @@
 <label><input type="radio" name="light" value="side"><b></b>侧光</label></fieldset>
 <label class="setting">背景颜色<input type="color" id="background" value="#edf1f4"></label>
 <div class="ground-controls"><label class="setting">场景大地<select id="ground-mode"><option value="original">原貌</option><option value="solid">中性灰地面</option><option value="image" disabled>自定义图片</option></select></label><label class="file-action">选择地面图片<input type="file" id="ground-image" accept="image/png,image/jpeg,image/webp"></label><label class="setting" id="ground-scale-row" hidden>每幅宽度（米）<input type="number" id="ground-scale" min="0.1" max="1000" step="0.1" value="4"></label></div><label class="setting">地面网格<input type="checkbox" class="switch" id="grid" checked></label>
-<label class="setting">模型投影<input type="checkbox" class="switch" id="shadows"></label>
+<label class="setting" title="控制环境主光的投影，聚光灯在布光台单独设置">主光投影<input type="checkbox" class="switch" id="shadows"></label>
 <output id="gpu"></output></section></div></div>
 <div id="placeHint" hidden><span role="status">点选模型或地面，设置照射位置</span><button id="cancelPlace">取消</button></div>
 <div id="lightPreview" hidden>
   <div class="preview-pair" aria-label="同机位光照对比"><button id="baseLook" aria-pressed="false">原始光照</button><button id="litLook" aria-pressed="true">布光效果</button></div>
   <button id="showHandles" aria-pressed="true">灯位标记</button><button id="savePhoto">导出照片</button>
 </div>
-<div id="empty">添加模型即可开始摆放</div><div class="caption">拖动空白处环绕 · 滚轮缩放</div></section>
+<div id="empty">添加模型即可开始摆放</div><div class="caption">指向设备滚轮缩放 · 按住右键 + W/S 前进后退</div></section>
 <div id="panel-dock"></div>
 <aside id="inspector"><section id="new-title"><label for="title">场景名称</label><input id="title" maxlength="140" placeholder="例如：瓶流检测工位"></section>
 <section id="structure" aria-labelledby="structure-title">
@@ -189,4 +192,4 @@
   <label><span id="group-label">组合名称</span><input required id="group-path" maxlength="140" placeholder="例如：灌装旋盖主机"></label>
   <div class="row members-total"><label><input type="checkbox" id="group-all"> 全选</label><small id="group-count"></small></div>
   <div id="group-members"></div><div class="dialog-foot"><button type="button" id="group-cancel">取消</button><button class="primary" id="apply-group" disabled>创建组合</button></div>
-</form></dialog><dialog id="leave"><h2>有尚未保存的修改</h2><p>离开后，这次编排的修改将丢失。</p><div class="row"><button id="stay">继续编辑</button><button id="discard">放弃修改并返回</button></div></dialog></body></html>
+</form></dialog><dialog id="leave"><h2>有尚未保存的修改</h2><p>离开后，未保存的编排和灯光修改将丢失。</p><div class="row"><button id="stay">继续编辑</button><button id="discard">放弃修改并返回</button></div></dialog></body></html>
