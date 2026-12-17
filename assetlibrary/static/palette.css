@@ -17,8 +17,9 @@
 }
 :root[data-scheme=dark], .appearance-mini[data-preview=dark] {
   color-scheme:dark;
-  --canvas:#080808; --rail:#101010; --paper:#151515; --surface:#202020;
-  --ink:#f5f5f5; --muted:#b5b5b5; --marker:#8b8b8b; --line:#303030; --control-border:#676767;
+  --canvas:#000; --rail:#000; --paper:#000; --surface:#000;
+  --blue:#0080ff;
+  --ink:#fff; --muted:#bbb; --marker:#999; --line:#303030; --control-border:#474747;
   --active:#292929; --hover:#222; --danger:#ff9d91;
 }
 :root, .appearance-mini {--action:var(--orange)}
@@ -28,10 +29,11 @@
 :root[data-accent=rose], :root[data-accent=rose] .appearance-mini {--action:var(--rose)}
 :root[data-accent=white], :root[data-accent=white] .appearance-mini {--action:var(--white)}
 :root {--action-text:var(--action)}
+:root[data-scheme=dark][data-accent=blue] {--on-action:#000;--dark:var(--action)}
 :root[data-accent=white] {--on-action:#101010}
 :root:not([data-scheme=dark])[data-accent=white],
 :root:is([data-scheme=sage],[data-scheme=butter]):is([data-accent=rose],[data-accent=teal]),
-:root[data-scheme=dark]:is([data-accent=blue],[data-accent=orange],[data-accent=purple],[data-accent=teal],[data-accent=rose]) {
+:root[data-scheme=dark]:is([data-accent=orange],[data-accent=purple],[data-accent=teal],[data-accent=rose]) {
   --action-text:var(--ink);
 }
 /* Keep the selected fill exact and give white controls an edge on pale surfaces. */

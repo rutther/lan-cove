@@ -410,6 +410,17 @@ def run(args):
                 page.reload()
                 expect(heading("草图")).to_be_visible()
                 assert page.locator(".tree-row.selected").evaluate("el=>getComputedStyle(el).getPropertyValue('--group-color').trim()")=="#356ca4"
+                # Verify the rendered swatch, not just the value on its parent.
+                swatch = page.locator(".tree-row.selected > .tree-link")
+                page.emulate_media(color_scheme="dark")
+                page.locator(".appearance summary").click()
+                for accent in ("purple", "white", "blue"):
+                    page.locator(f'.appearance input[name=accent][value={accent}]').check()
+                    expect(page.locator("#library-sidebar")).to_have_css("background-color", "rgb(0, 0, 0)")
+                    assert swatch.evaluate("a=>getComputedStyle(a,'::before').backgroundColor") == "rgb(53, 108, 164)"
+                page.locator(".appearance summary").click()
+                expect(page.locator(".asset-section .rail-create")).to_have_css("color", "rgb(0, 128, 255)")
+                page.emulate_media(color_scheme="light")
                 page.keyboard.press("n")
                 modal.locator("input[name=files]").set_input_files({"name":"分镜.txt","mimeType":"text/plain","buffer":"初稿内容".encode()})
                 modal.locator("[name=name]").fill("版式测试")
@@ -422,6 +433,7 @@ def run(args):
                 expect(chips).to_have_count(2)
                 colors=chips.evaluate_all("els=>els.map(el=>el.style.getPropertyValue('--tag-color'))")
                 assert all(colors) and len(set(colors))==2
+                assert len(set(chips.evaluate_all("els=>els.map(el=>getComputedStyle(el,'::before').backgroundColor)"))) == 2
                 page.locator("#library-sidebar [data-act=tags]").click()
                 modal.locator("#tag-search").fill("参考")
                 tag_row=modal.locator(".tag-row:visible").filter(has_text="参考")

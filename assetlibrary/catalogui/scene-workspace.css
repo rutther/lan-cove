@@ -8,10 +8,9 @@
   --ui-shadow:0 2px 5px #0000000e,0 6px 18px #10141912;
 }
 :root[data-scheme=dark] {
-  --paper:#191a1c; --surface:#242528; --hover:#292a2d; --line:#323337;
-  --muted:#afb0b6; --ink:#f1f2f5; --ui-edge:#3a3b41;
-  --ui-accent:color-mix(in srgb,var(--action) 46%,white);
-  --ui-soft:color-mix(in srgb,var(--action) 21%,var(--surface));
+  --ui-edge:#3a3a3a;
+  --ui-accent:var(--wb-tone,var(--action-text));
+  --ui-soft:var(--active);
   --ui-shadow:0 1px 3px #0003,0 5px 14px #1012161c;
 }
 :root[data-accent=white]{--ui-accent:var(--ink);--ui-soft:var(--active)}

@@ -270,10 +270,9 @@ body.studio {
   scrollbar-color:var(--edge) transparent;
 }
 [data-scheme="dark"] body.studio {
-  --canvas:#101215;--paper:#191c21;--rail:#16191d;--surface:#21252c;
-  --line:#30353d;--hover:#252a31;--active:#303741;--ink:#f1f3f7;--muted:#abb3c0;
-  --tint:color-mix(in srgb,var(--action) 19%,var(--paper));
-  --accent-ink:color-mix(in srgb,var(--action) 40%,white);
+  --tint:var(--active);
+  --soft-control:var(--surface);
+  --accent-ink:var(--wb-tone,var(--action-text));
 }
 body.studio ::selection {background:color-mix(in srgb,var(--action) 32%,transparent);color:var(--ink)}
 .studio :is(input,textarea) {caret-color:var(--accent-ink)}
