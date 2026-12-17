@@ -451,3 +451,27 @@ window.LanCoveI18n.registerPatterns([
   [/^剩余 不足 1 分钟$/u,"Less than a minute remaining"],
   [/^例如 D:\\览库\\(.+)$/u,"e.g. D:\\LAN-COVE\\$1"]
 ]);
+
+window.LanCoveI18n.register({
+  "访问管理":"Access", "存储与交付":"Storage & delivery", "软件更新":"Updates", "API 文档":"API docs",
+  "个密钥":"keys","用户管理":"Users","网络访问":"Network","仅本机":"Local only","局域网":"LAN","已设置":"Configured",
+  "主账号未设置":"Not set","新建访客密钥":"New guest key","管理预设":"Defaults","密钥名称":"Key name",
+  "例如，外协建模团队":"e.g. Modeling contractor","授权目录":"Scope","搜索目录":"Search folders",
+  "请选择目录":"Choose folders","选中分组会包含子目录":"Includes subfolders","1 天":"1 day","7 天":"7 days",
+  "30 天":"30 days","90 天":"90 days","自定义":"Custom","周":"Week","月":"Month","年":"Year",
+  "操作权限":"Permissions","仅浏览":"Browse","下载交付":"Download","协作编辑":"Collaborate",
+  "调整附加权限":"Customize permissions","自定义权限":"Custom permissions","草稿":"Draft","未命名访客":"Unnamed guest",
+  "预计有效期":"Valid until","浏览分组和封面":"Browse groups and covers","网络设置":"Network settings",
+  "仅本机，访客暂时无法连接":"Local only. Guests cannot connect yet.","可通过局域网连接":"Available on LAN",
+  "局域网免密浏览已开启":"Keyless browsing is on","请输入密钥名称":"Enter a key name","已就绪，可以签发":"Ready to issue",
+  "访客不能删除资产或管理其他密钥。":"Guests cannot delete assets or manage other keys.",
+  "请检查有效期":"Check the duration","请确认下载范围":"Confirm download scope","生成密钥":"Issue key",
+  "有效期为 1 小时至 365 天":"Choose 1 hour to 365 days","默认访客权限":"Default guest permissions",
+  "应用到当前草稿和本浏览器中此库的新密钥。已签发的密钥保持不变。":"Applies to this draft and future keys in this browser for this library. Issued keys stay unchanged.",
+  "保存预设":"Save defaults","已签发密钥":"Issued keys","每个资料库支持一个主账号。只分享部分目录，请用":"One owner per library. For limited access use ",
+  "管理员身份":"Administrator","管理权限":"Permissions","全部资产、分组和访客密钥":"All assets, groups and guest keys",
+  "远程登录":"Remote sign-in","允许局域网登录":"LAN sign-in enabled","未配置":"Not configured",
+  "预览引擎":"Preview engine","根据本机表现选择":"Select by performance","优先使用 WebGPU":"Prefer WebGPU",
+  "使用兼容模式":"Use compatibility mode","资料库工具":"Library tools","原文件与缓存":"Originals and cache",
+  "查看共享设置":"Sharing settings","新建资产时附带文件，需要同时允许上传。":"To include files with new assets, also allow uploads."
+});

@@ -82,6 +82,10 @@ async function refresh(info){
   const [r,u]=await Promise.all([api("/roots"),api("/storage/usage")]);
   $("identity").textContent=info.name;$("library-path").textContent=r.library_root;
   $("op-name").textContent=info.name;$("op-path").textContent=r.library_root;
+  const total=u.managed_bytes+u.cache_bytes;
+  $("stored-total").textContent=fmt(total);
+  document.querySelector("#size-meter i").style.width=(total?100*u.managed_bytes/total:0)+"%";
+  $("size-meter").classList.toggle("empty",!total);
   $("cache-size").textContent=fmt(u.cache_bytes);
   $("disk-free").textContent=fmt(r.free);$("usage").textContent=fmt(u.managed_bytes);
   $("usage-breakdown").replaceChildren();

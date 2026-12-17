@@ -64,6 +64,22 @@ export function mountManual(root, prefix = "") {
     if (!fragment.childElementCount) fragment.append(el("p",t("没有匹配的接口或指南。","No matching endpoints or guides.")));
     toc.replaceChildren(fragment);
   }
+  function shellExamples(first,second) {
+    const area=el("div",undefined,"shell-examples");
+    const bar=el("div");
+    const samples=[first,second];
+    const tabs=samples.map(({label})=>el("button",label));
+    const figures=samples.map(({label,code})=>example(label,code));
+    function select(active){
+      tabs.forEach((button,index)=>{
+        button.setAttribute("aria-pressed",String(index===active));
+        figures[index].hidden=index!==active;
+      });
+    }
+    tabs.forEach((tab,index)=>{tab.type="button";tab.onclick=()=>select(index);});
+    bar.append(...tabs);area.append(bar,...figures);select(0);
+    return area;
+  }
   function example(label, text) {
     const box = el("figure");
     const title = el("figcaption", label);
@@ -155,7 +171,11 @@ export function mountManual(root, prefix = "") {
     content.replaceChildren();
     if (item) {
       content.append(el("h1",item.heading || item.title));
-      for (const block of item.blocks) {
+      for (let i=0;i<item.blocks.length;i++) {
+        const block=item.blocks[i],next=item.blocks[i+1];
+        if(prefix && id==="start" && block.label==="PowerShell" && next?.label==="curl"){
+          content.append(shellExamples(block,next));i++;continue;
+        }
         if (typeof block === "string") content.append(el("p",block));
         else if (block.code) content.append(example(block.label,block.code));
         else { const p = el("p"); p.append(link(block.href || hash(block.to),block.text)); content.append(p); }

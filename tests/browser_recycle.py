@@ -102,15 +102,15 @@ def main():
             with second.connect() as db:
                 assert not recycle.groups(db)
             page.goto(url+"library-ui/access.html#keys")
-            expect(page.locator("#no-issued")).to_be_visible()
+            expect(page.locator("#key-total")).to_have_text("0")
             capture("keys")
-            click("#new-key")
+            click("#scope-open")
             capture("key-form")
             page.keyboard.press("Escape")
             click("#account-link")
             expect(page.locator("#owner-state")).not_to_be_empty()
             capture("account")
-            click("#edit-owner")
+            expect(page.locator("#credentials")).to_be_visible()
             capture("password")
             click("#cancel-owner")
             click("#settings-nav [href='#storage']")
@@ -124,7 +124,7 @@ def main():
                         page.goto(url+"library-ui/access.html#"+view)
                         page.locator("[data-view="+view+"]").wait_for()
                         if view=="account":
-                            click("#edit-owner")
+                            expect(page.locator("#credentials")).to_be_visible()
                         if view=="storage":
                             page.locator("#identity").wait_for()
                         capture(f"{view}-{theme}-{w}")

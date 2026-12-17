@@ -1,0 +1,269 @@
+/* Library settings share the desktop shell, theme and keyboard navigation. */
+.wb .access-page {
+  --pad:clamp(23px,2.25vw,40px);
+  --wash:color-mix(in srgb,var(--ink) 4%,var(--paper));
+  --fill:color-mix(in srgb,var(--ink) 7%,var(--paper));
+  --ring:1px solid var(--line);
+}
+:root[data-accent=blue] .wb .access-page {--accent:#0065f9;--action:#0065f9;--on-action:white}
+:root[data-scheme=dark][data-accent=blue] .wb .access-page {--accent:#008aff}
+.wb .access-page button.primary:not(:disabled) {background:var(--action);color:var(--on-action);border-color:transparent}
+.wb .access-page button.primary:not(:disabled):hover {filter:brightness(.93)}
+.wb .access-page .line-icon {vertical-align:middle;flex:none}
+.wb .access-page #owner {grid-template-columns:clamp(202px,15.6vw,310px) minmax(0,1fr);background:var(--paper)}
+.wb #owner .settings-content {padding:clamp(24px,3vw,60px) clamp(26px,4.1vw,100px) 60px}
+.wb #owner .settings-content>[data-view]:not([data-view=api]),#access-tabs {width:100%;max-width:clamp(1180px,70vw,1570px);margin-inline:auto}
+@media(min-width:741px){
+  .wb .access-page #settings-nav {padding:30px clamp(14px,1.2vw,24px);gap:6px;background:var(--wash);position:sticky}
+  .wb #owner #settings-nav .settings-title {padding:0 12px 6px;font-size:17px}
+  .wb #owner #settings-nav a {padding:13px 12px;gap:13px;font-size:15px;line-height:1.5}
+  .wb #owner #settings-nav .back-link {font-size:13px;border-bottom:var(--ring);border-radius:0;margin-bottom:13px;padding-bottom:22px}
+  .wb #owner #settings-nav a[aria-current] {background:var(--paper);box-shadow:0 0 0 1px var(--line),0 2px 6px #00000008}
+}
+.rail-meta {margin-top:auto;padding:18px 10px 0;display:grid;gap:6px;overflow-wrap:anywhere;font-size:14px;border-top:var(--ring)}
+.rail-meta span+span {color:var(--muted);font-size:12px}
+#access-tabs {display:flex;background:var(--fill);gap:6px;border-radius:14px;padding:6px;margin-bottom:22px}
+#access-tabs a {color:var(--ink);flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:54px;padding:10px clamp(12px,1.6vw,26px);border-radius:10px;text-decoration:none;font-weight:550;font-size:15px}
+#access-tabs small {font-size:13px;font-weight:400;color:var(--muted);margin-left:auto}
+#access-tabs a:hover {background:var(--wash)}
+#access-tabs [aria-current] {box-shadow:0 1px 5px #0002;background:var(--paper);color:var(--accent)}
+.wb #owner :is(.desk,.settings-task) {display:grid;grid-template-columns:minmax(0,1.46fr) minmax(320px,1fr);background:var(--paper);border:var(--ring);border-radius:17px;box-shadow:0 4px 14px #00000005;overflow:clip;font-size:14px}
+.wb #owner :is(.editor,.receipt) {min-width:0;box-sizing:border-box;padding:var(--pad)}
+.wb #owner .receipt {border-left:var(--ring);display:flex;flex-direction:column;background:var(--wash)}
+.wb #owner .settings-content :is(.desk-head,h1,.benchmark h2,.access-heading h2) {font-size:16px;letter-spacing:normal;line-height:24px;display:flex;align-items:center;gap:10px;margin:0;font-weight:600}
+.wb #owner .settings-content .desk-head {font-weight:450;font-size:14px;min-height:32px}
+.wb #owner .desk-head svg,.wb #owner h1 svg {color:var(--muted)}
+.wb #owner #create .editor .desk-head {padding-bottom:22px;margin-bottom:var(--pad);border-bottom:var(--ring)}
+.wb #owner #create :is(button,summary) {display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:43px;font:inherit;line-height:1.45;padding:8px 12px;border-radius:8px;cursor:pointer}
+.wb #owner #create button:disabled {cursor:default}
+.wb #owner #create button.minor {margin-left:auto;min-height:30px;font-size:13px;color:var(--accent);padding:5px;background:none;border:0}
+.wb #owner #create button.minor svg {color:inherit;width:16px}
+.wb #owner #create .field {display:grid;grid-template-columns:clamp(82px,6.5vw,108px) minmax(0,1fr);column-gap:14px;margin-bottom:clamp(19px,1.65vw,29px)}
+.wb #owner #create .field>:is(label,span) {font-size:14px;line-height:21px;font-weight:450;margin:0;padding:11px 0 0}
+.wb #owner #create .field>div {min-width:0}
+.wb #owner #create :where(#guest-name,#scope-open,.options button,.duration input) {width:100%;min-width:0;min-height:44px;font-size:14px;font-weight:400;box-sizing:border-box;background:var(--paper);color:var(--ink);border:var(--ring);border-radius:8px;margin:0}
+.wb #owner #create #scope-open {justify-content:flex-start;gap:11px;text-align:left}
+#scope-open svg {color:var(--muted)}
+#scope-open svg:last-child {margin-left:auto}
+#scope-value {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wb #owner #create .options {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.wb #owner #create .options button {padding:8px 4px;position:relative}
+.wb #owner #create :is(#scope-open,.options button,summary,.minor):hover {background:var(--wash);border-color:var(--marker)}
+.wb #owner #create .options button[aria-pressed=true] {border:1px solid var(--accent);color:var(--accent);font-weight:550;box-shadow:inset 0 0 0 .5px var(--accent)}
+#owner #create .options button[aria-pressed=true]::after {content:"";position:absolute;bottom:3px;width:13px;height:2px;background:currentColor;border-radius:2px}
+#owner #create .duration {margin-top:10px}
+#owner #create #expiry {display:block;margin-top:8px;font-size:12px;color:var(--muted)}
+#owner #create #rights {margin-top:10px;border-radius:8px;background:var(--wash)}
+#owner #create #rights summary {list-style:none;justify-content:flex-start;font-size:13px}
+#rights summary small {margin-left:auto;font-size:12px;color:var(--muted)}
+#rights[open] summary svg:last-child {transform:rotate(180deg)}
+.access-page .permissions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));padding:10px;gap:8px}
+.wb .access-page :is(.permissions,#branches,.scope-footer) label,.wb .access-page :is(.whole,#confirm-download) {display:flex;align-items:center;gap:9px;padding:12px 10px;border:var(--ring);border-radius:7px;margin:0;background:var(--paper);font-size:13px;line-height:1.5;font-weight:450;cursor:pointer}
+.wb .access-page .permissions label:has(:checked) {border-color:var(--accent)}
+.wb .access-page #confirm-download {margin-top:10px;border-color:var(--accent)}
+.wb .access-page #directory {padding:10px;margin:0;border:var(--ring);background:var(--paper);color:var(--ink);box-sizing:border-box;border-radius:12px;box-shadow:0 12px 38px #0002;inset:auto;overflow:auto;font:inherit}
+#directory:popover-open {display:flex;flex-direction:column;gap:7px}
+#directory #find-folder {width:100%;margin:0;flex:none}
+#folder-scroll {min-height:44px;overflow:auto;overscroll-behavior:contain}
+#folder-scroll.empty:after {content:"没有匹配的目录";display:block;padding:12px;font-size:13px}
+:lang(en) #folder-scroll.empty:after {content:"No matching folders"}
+.wb .access-page #directory #branches {max-height:none;overflow:visible;padding:0;margin:0;border:none}
+.wb .access-page #directory #branches label {border:none;padding:9px 10px;overflow-wrap:anywhere}
+#directory #branches label.inherited {color:var(--muted);cursor:default}
+.wb .access-page :is(#branches,.permissions) label:hover {background:var(--fill)}
+.wb .access-page #directory .whole {margin-top:6px}
+.scope-footer,.foot-note,.reach {display:flex;align-items:center;gap:9px;color:var(--muted);line-height:1.6;font-size:13px}
+.scope-footer {justify-content:space-between}
+#owner #create .foot-note {padding-top:18px;border-top:var(--ring)}
+#owner #create .foot-note svg {width:15px}
+#preset {width:min(490px,94vw);box-sizing:border-box}
+#preset .permissions {padding:8px 0 20px;grid-template-columns:1fr 1fr}
+#preset p {font-size:14px;color:var(--muted)}
+.pass {border-radius:13px;overflow:hidden;box-shadow:0 2px 11px #0000000d,0 0 0 1px var(--line);background:var(--paper);margin:23px 0 26px;overflow-wrap:anywhere}
+.ticket-head {background:#1d1d1d;color:white;padding:21px;position:relative;border-bottom:1px dashed #777}
+.ticket-head :is(div,strong) {display:flex;align-items:center;gap:9px;font-size:13px}
+.ticket-head strong {font-size:18px;margin-top:18px;font-weight:550}
+.ticket-head small {margin-left:auto;border:1px solid #777;padding:2px 9px;border-radius:14px;flex:none}
+.ticket-head::before,.ticket-head::after {content:"";position:absolute;bottom:-8px;left:-8px;background:var(--wash);width:16px;height:16px;border-radius:50%}
+.ticket-head::after {left:auto;right:-8px}
+.wb #owner .pass dl {display:grid;padding:21px;margin:0;gap:4px;text-align:left}
+.wb #owner .pass dt {display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.wb #owner .pass dd {font-size:14px;font-weight:450;padding:0;margin:0 0 10px 26px;line-height:1.6}
+.wb #owner .pass dd:last-child {margin-bottom:0}
+#pass-rights span+span::before {content:"、"}
+:lang(en) #pass-rights span+span::before {content:", "}
+#owner .submit-area {margin-top:auto;display:grid;gap:13px}
+.reach a {margin-left:auto;color:var(--accent);text-decoration:none;white-space:nowrap}
+#ready {color:var(--muted);font-size:13px}
+#ready.ready {color:var(--accent)}
+#issue-error:empty {display:none}
+.wb #owner #create button.primary {width:100%;min-height:46px;font-weight:600}
+#owner #key-ledger {margin-top:28px}
+#owner #key-ledger:has(#no-issued:not([hidden])) {display:none}
+#owner #key-ledger #count {font-size:14px;color:var(--muted)}
+#owner #key-ledger .access-heading {margin-bottom:18px}
+
+.wb #owner #credential-panel .account-summary {flex-wrap:wrap;margin:0}
+.wb #owner .settings-task .editor>h1 {min-height:32px;margin-bottom:15px}
+.wb #owner #credential-panel .account-line {display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start}
+.wb #owner #credential-panel .account-line button {grid-column:2;justify-self:start}
+#owner #credential-panel #credentials {max-width:none}
+#owner .account-user {min-width:0;overflow-wrap:anywhere}
+.wb #owner [data-view=share] .connection {display:flex;flex-direction:column-reverse;gap:26px;align-items:start;margin:20px 0;padding:20px 0}
+#owner [data-view=share] .connection-map {justify-content:flex-start}
+.wb #owner [data-view=share] .roles a {grid-template-columns:22px minmax(0,1fr) 16px}
+#owner .roles a span+span {display:none}
+.wb #owner #display-pane #raster-preference fieldset {display:grid;grid-template-columns:1fr;gap:10px}
+.wb #owner #display-pane #raster-preference label {display:flex;align-items:center;gap:14px;margin:0;padding:16px}
+#owner #raster-preference input {order:3;margin-left:auto}
+#owner #raster-preference small {display:block;margin-top:4px;color:var(--muted);font-size:13px;font-weight:400}
+.wb #owner #display-pane .receipt.benchmark {display:flex;gap:18px;margin:0;padding:var(--pad);border-top:none;align-items:stretch}
+#owner #display-pane .benchmark #test-raster {align-self:flex-start;order:4;margin-top:auto}
+.wb #owner .settings-content .embedded-update {margin:0;padding:0;max-width:none}
+body.wb #owner .settings-content .embedded-update .update-summary {border:var(--ring);border-radius:14px;background:var(--wash);padding:var(--pad);margin:22px 0}
+.wb #owner #storage-pane .storage-body {max-width:none}
+.wb #owner #storage-pane .storage-body>[data-page]:not([data-page=locations]) {max-width:930px;margin-inline:auto}
+#owner #storage-pane [data-page=locations] {display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:clamp(20px,2vw,36px);align-items:start}
+#owner #storage-pane .storage-overview {min-width:0}
+.wb #owner #storage-pane .storage-overview .vault-overview {display:block;padding:22px;background:var(--wash);border:var(--ring);border-radius:14px;margin:0}
+.wb #owner #storage-pane .vault-heading {display:flex;flex-wrap:wrap;gap:10px}
+.wb #owner #storage-pane .vault-heading>div {flex:1;min-width:70px;overflow-wrap:anywhere}
+.wb #owner #storage-pane .vault-heading svg.tool-art {width:38px;height:38px}
+.wb #owner #storage-pane #copy-path {margin-left:auto;padding:8px}
+.wb #owner #storage-pane #copy-path span {display:none}
+.wb #owner #storage-pane #space-stats {display:grid;grid-template-columns:1fr;gap:19px}
+.wb #owner #storage-pane #space-stats>div {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;border:0;padding:0}
+.wb #owner #storage-pane #space-stats strong {font-size:15px;margin:0}
+.wb #owner #storage-pane #size-meter strong {font-size:23px}
+#owner .bytes {width:100%;height:9px;background:var(--marker);border-radius:6px;overflow:hidden;margin:10px 0}
+#owner .empty .bytes {background:var(--line)}
+#owner .bytes i {display:block;height:100%;background:var(--accent)}
+.wb #owner #storage-pane .storage-tasks {padding:0;margin:0;min-width:0}
+.wb #owner #storage-pane .task-lookup {position:static;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.wb #owner #storage-pane #library-tools {display:grid;grid-template-columns:1fr;margin-top:22px;gap:22px}
+.wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.wb #owner #storage-pane .storage-tasks h2 {grid-column:1/-1;font-size:14px;margin:0}
+.wb #owner #storage-pane #transfer-title {margin-bottom:12px}
+.wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools) a {display:grid;border:var(--ring);grid-template-columns:1fr auto;grid-template-rows:auto 1fr;align-items:start;gap:12px;padding:16px;background:var(--paper);border-radius:12px}
+.wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools) a:hover {border-color:var(--accent);background:var(--wash)}
+.wb #owner #storage-pane .storage-tasks a span {grid-area:2/1/3/3}
+.wb #owner #storage-pane .storage-tasks a svg:first-child {width:25px;height:25px;color:var(--accent);margin:0}
+.wb #owner #storage-pane .storage-tasks a svg:last-child {grid-area:1/2;width:16px;color:var(--muted)}
+.wb #owner .docs .api-group summary {border:var(--ring);border-radius:7px;padding:9px;margin:4px 0;font-size:13px;cursor:pointer}
+.wb #owner .docs .api-group summary:hover {background:var(--wash)}
+.wb #owner .docs .api-group a[aria-current] {border-left:3px solid var(--accent)}
+.wb #owner .docs #docs-content>* {max-width:1020px;margin-inline:auto}
+.wb #owner .docs #docs-content>a {display:block;width:auto}
+.wb #owner .docs #docs-content>p:has(>a:only-child) {margin-block:10px}
+.wb #owner .docs #docs-content h1 {font-size:19px}
+@media(min-width:1600px){
+  #owner .settings-content {--pad:clamp(36px,2.5vw,44px)}
+  .wb #owner #create .field {margin-bottom:30px}
+  .wb #owner #create :is(.field>label,.field>span,#scope-open,#guest-name,.options button),.wb #owner .pass dd {font-size:15px}
+  .wb #owner #create :is(#scope-open,#guest-name,.options button) {min-height:48px}
+  .wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools) a {padding:23px;gap:19px}
+  .wb #owner .settings-content :is(.desk-head h1,.editor h1,.benchmark h2) {font-size:17px}
+}
+@media(max-width:1250px){
+  .wb #owner .settings-content {padding:24px 22px 52px;--pad:21px}
+  #access-tabs a {gap:8px;padding-inline:13px}
+  .wb #owner #create .field {grid-template-columns:76px minmax(0,1fr);gap:8px}
+  .wb #owner #create .options {gap:5px}
+  .wb #owner #create .options button {font-size:13px;gap:5px}
+  #owner #storage-pane [data-page=locations] {grid-template-columns:minmax(240px,1fr) minmax(0,2.2fr);gap:16px}
+  .wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools) a {padding:12px}
+}
+@media(max-width:1120px){
+  #owner #storage-pane [data-page=locations] {grid-template-columns:1fr}
+  .wb #owner #storage-pane #space-stats {grid-template-columns:repeat(3,1fr)}
+  .wb #owner #storage-pane #size-meter {grid-column:1/-1}
+  .wb #owner #create .field {grid-template-columns:1fr}
+  .wb #owner #create .field>:is(label,span) {padding:0}
+  .wb #owner #create .options button svg {display:none}
+  #access-tabs a {display:grid;grid-template-columns:auto 1fr;gap:4px 8px;font-size:14px}
+  #access-tabs small {grid-column:2;margin:0;font-size:12px}
+  .wb #owner :is(.desk,.settings-task) {grid-template-columns:minmax(0,1.3fr) minmax(282px,1fr)}
+}
+@media(max-width:945px){
+  .wb #owner :is(.desk,.settings-task) {grid-template-columns:minmax(0,1fr)}
+  .wb #owner .receipt {border-left:0;border-top:var(--ring)}
+  #owner .pass {margin:14px 0 20px}
+  #owner .pass dl {padding:16px}
+  .wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools) {gap:8px}
+}
+@media(max-width:740px){
+  .rail-meta {display:none}
+  .wb #owner .settings-content {padding:14px 14px 92px;--pad:18px}
+  #access-tabs {gap:3px;padding:4px;border-radius:10px;margin-bottom:14px}
+  #access-tabs a {display:flex;flex-direction:column;justify-content:center;gap:4px;font-size:13px;padding:7px 2px;text-align:center;border-radius:7px}
+  #access-tabs small {font-size:11px}
+  #owner #create .desk-head {flex-wrap:wrap;gap:4px}
+  .wb #owner #create .desk-head h1 {font-size:15px}
+  .wb #owner #create .field {margin-bottom:18px}
+  .wb #owner #create button.minor {font-size:12px;padding-inline:0}
+}
+@media(max-width:600px){
+  .wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools),.wb #owner #storage-pane #space-stats {grid-template-columns:1fr}
+  .wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools) a {display:flex;align-items:center}
+  #owner #storage-pane .storage-tasks a svg:last-child {margin-left:auto}
+  .wb #owner #create .options {grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .wb #owner #create .options:is(:has([data-days]),.units) {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .wb #owner #create .options button {font-size:12px;padding:6px 2px}
+  .wb #owner #create .options button:after {display:none}
+  .wb #owner #create .desk-head .minor svg,.wb #owner #create .desk-head h1>svg {display:none}
+}
+
+/* Keep the secondary controls compact inside the editor. */
+.wb #owner #create #guest-name {padding:10px 12px}
+.wb #owner #create .duration {display:grid;grid-template-columns:minmax(65px,1fr) minmax(0,3fr)}
+.wb #owner #create .duration input {padding:8px;flex:none}
+.wb #owner #create .options.units {grid-auto-flow:column;gap:0;border:var(--ring);border-radius:8px;overflow:hidden}
+.wb #owner #create .units button {border:none;box-shadow:none;border-radius:0;font-size:13px;min-height:40px}
+.wb #owner #create .units button[aria-pressed=true] {background:var(--fill)}
+.wb #owner #create .units button:focus-visible {outline-offset:-3px}
+.wb #owner #create .wb-help {margin:0}
+.wb #owner #create .wb-help summary {padding:4px;min-height:30px}
+.wb #owner #create .wb-help div {top:36px;bottom:auto;max-width:min(240px,73vw)}
+.wb #owner #create #rights summary {color:var(--ink)}
+.wb #owner .settings-content .account-summary:has(+ #credentials:not([hidden])) {display:none}
+.wb #owner #credential-panel #credentials input {max-width:none;width:100%}
+.wb #owner #credential-panel .password-field {max-width:none}
+.wb #owner #create #directory .whole {margin:0 0 5px;background:var(--wash)}
+.pass .ticket-head {overflow:clip}
+#owner .settings-content>[data-view=api] {margin-inline:auto}
+.wb #owner #docs-content .shell-examples {background:#1d1d1d;color:#fff;border-radius:11px;overflow:hidden;position:relative;margin-block:20px}
+.wb #owner #docs-content .shell-examples>div {display:flex;gap:6px;padding:10px 12px;border-bottom:1px solid #444}
+.wb #owner #docs-content .shell-examples button {border:0;border-radius:6px;background:transparent;color:#ddd;font:inherit;font-size:13px;padding:6px 10px}
+.wb #owner #docs-content .shell-examples button:is(:hover,[aria-pressed=true]) {background:#393939;color:#fff}
+.wb #owner #docs-content .shell-examples figure {border:none;margin:0;background:transparent}
+.wb #owner #docs-content .shell-examples figcaption {position:absolute;top:10px;right:12px;padding:0;background:transparent;font-size:0;color:transparent;border:none}
+.wb #owner #docs-content .shell-examples :is(pre,code) {color:white;background:none}
+.wb #owner #docs-content .shell-examples pre {padding:19px;margin:0}
+.wb #owner #storage-pane .storage-tasks .filtered-out {display:none!important}
+.wb #owner #storage-pane .storage-tasks #library-tools section {background:transparent}
+@media(max-width:480px){
+  .wb #owner #create .wb-help div {transform:none;left:-102px}
+  .wb #owner #create .units button {font-size:12px;padding-inline:1px}
+  .wb #owner #create .options:has([data-days]) {grid-template-columns:repeat(4,1fr) 1.3fr}
+  .wb #owner #create .duration {grid-template-columns:minmax(0,1fr)}
+  #preset .permissions {grid-template-columns:1fr}
+}
+@media(min-width:2200px){
+  .wb #owner .settings-content {padding-top:clamp(74px,7vh,130px)}
+  .wb #owner .settings-content .field {font-size:16px}
+}
+
+/* CSS pixels reflect OS/browser scaling already. Only expand wide desktop workspaces. */
+@media(min-width:2200px){
+  .wb .access-page #owner {--scale:1.18;grid-template-columns:clamp(300px,14vw,460px) minmax(0,1fr)}
+  .wb #owner #settings-nav>* {zoom:var(--scale)}
+  .wb #owner .settings-content:not(:has(>[data-view=api]:not([hidden]))) {zoom:var(--scale);padding-top:64px}
+  .wb #owner .docs-layout {grid-template-columns:calc(238px * var(--scale)) minmax(0,1fr)}
+  .wb #owner .docs-layout :is(.contents,#docs-content)>* {zoom:var(--scale)}
+}
+@media(min-width:3000px){
+  .wb .access-page #owner {--scale:1.55}
+}
+@media(min-width:3600px){
+  .wb .access-page #owner {--scale:1.75}
+}

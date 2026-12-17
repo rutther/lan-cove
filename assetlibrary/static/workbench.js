@@ -58,12 +58,13 @@
       document.body.classList.toggle('in-storage',stored);
     }
     assets.hidden=scene.hidden=catalog&&!narrow.matches;
+    if(settings)disk.hidden=!narrow.matches;
     const route=location.hash.startsWith('#/a/')?history.state?.assetList||location.hash:location.hash;
     const [path,query]=route.split('?');
     const params=new URLSearchParams(query);
     const inScenes=path==='#/local-scenes'||params.get('kind')==='scene';
     const collection=catalog&&narrow.matches&&params.get('trash')!=='1'?(inScenes?scene:assets):null;
-    const active=settings?(location.hash.startsWith('#storage')?disk:manage):works?projects:collection;
+    const active=settings?(!disk.hidden&&location.hash.startsWith('#storage')?disk:manage):works?projects:collection;
     for(const link of nav.children){
       if(link===active)link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
@@ -142,7 +143,7 @@
     }
     if(!manage.hidden && !works){
       for(const [hash,zh,english] of [['account','主账号管理','Owner account'],['share','共享访问','Sharing'],['display','三维显示','3D display'],['api','览库 API','API'],['updates','软件版本更新','Software updates'],['storage/receive','导入场景包','Import scene package'],['storage/import','添加模型或文件','Add models or files']]){
-        if(settings&&$('#settings-nav a[href="#'+hash.split('/')[0]+'"]')?.hidden)continue;
+        if(settings&&(hash==='account'?$('#account-link').hidden:$('#settings-nav a[href="#'+hash.split('/')[0]+'"]')?.hidden))continue;
         add(hash.startsWith('storage')?'storage':'setup',t(zh,english),()=>location.assign(access+'#'+hash));
       }
     }
@@ -182,7 +183,7 @@
       document.addEventListener('click',e=>{if(!help.contains(e.target))help.open=false});
       help.onkeydown=e=>{if(e.key==='Escape'){help.open=false;toggle.focus()}};
     };
-    explain('.access-heading h1','密钥只授予指定范围的访问权限。需要远程管理整个资料库时，请使用主账号。','Keys grant limited access. Use the owner account for full remote management.');
+    explain('#create h1','密钥只授予指定范围的访问权限。需要远程管理整个资料库时，请使用主账号。','Keys grant limited access. Use the owner account for full remote management.');
     explain('#raster-preference legend','拿不准时选自动测速。下方可检测这台设备的实际表现。','Start with automatic selection. Test performance on this device below.');
   }
 })();

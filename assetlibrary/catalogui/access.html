@@ -3,31 +3,87 @@
 <title>资料库设置 · 览库</title><link rel="icon" href="/static/lancove-favicon.svg"><link rel="stylesheet" href="/static/lancove.css">
 <link rel="stylesheet" href="/static/i18n.css"><script src="/static/i18n.js"></script><script src="/static/i18n-en.js"></script><script defer src="/static/i18n-settings.js"></script><script src="/static/appearance.js"></script><script defer src="/static/lancove-logo.js"></script>
 <link rel="stylesheet" href="/library-ui/base.css"><link rel="stylesheet" href="/library-ui/catalog.css"><link rel="stylesheet" href="/library-ui/studio.css"><link rel="stylesheet" href="/library-ui/access.css"><link rel="stylesheet" href="/library-ui/storage.css"><link rel="stylesheet" href="/library-ui/scene-import.css"><link rel="stylesheet" href="/library-ui/updates.css"><link rel="stylesheet" href="/library-ui/manual/api.css"><script type="module" src="/library-ui/access.js"></script>
-<link rel="stylesheet" href="/static/select.css"><script defer src="/static/select.js"></script><link rel="stylesheet" href="/static/workbench.css"><link rel="stylesheet" href="/library-ui/settings-workspace.css"><script defer src="/static/workbench.js"></script></head><body class="studio"><header class="studio-header"><a class="studio-brand lc-brand" href="/library/"><lancove-logo></lancove-logo><span>览库</span></a><a id="product-version" class="product-version" href="#updates" hidden></a></header>
+<link rel="stylesheet" href="/static/select.css"><script defer src="/static/select.js"></script><link rel="stylesheet" href="/static/workbench.css"><link rel="stylesheet" href="/library-ui/settings-workspace.css"><script defer src="/static/workbench.js"></script><link rel="stylesheet" href="/library-ui/settings04.css"></head><body class="studio"><header class="studio-header"><a class="studio-brand lc-brand" href="/library/"><lancove-logo></lancove-logo><span>览库</span></a><a id="product-version" class="product-version" href="#updates" hidden></a></header>
 <main class="access-page"><p id="message" role="status" aria-live="polite"></p>
 <section id="login-panel" hidden><a href="/library/"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#back"/></svg>返回资产库</a><h1>访问资料库</h1><form id="login"><label>输入访问密钥<input name="code" minlength="8" maxlength="8" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label><p>共 8 位，包含字母、数字和一个特殊字符。登录后此浏览器会记住，直到密钥到期或停用。</p><button class="primary">进入资料库</button></form>
 <details><summary>主账号登录</summary><form id="remote-login"><label>账号<input name="username" autocomplete="username" required></label><label>密码<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">登录主账号</button></form></details></section>
 <button type="button" class="secondary" hidden id="logout">退出当前登录</button><div id="owner" hidden>
 <button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings-nav">设置目录<svg class="ui-icon" width="14" height="14" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></button><nav id="settings-nav" class="settings-nav" aria-label="资料库设置">
 <div class="settings-title">资料库设置</div><a class="back-link" href="/library/"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#back"/></svg>返回资产库</a>
-<small>访问与安全</small>
-<a href="#keys"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#key"/></svg>访问密钥</a>
-<a href="#share"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#network"/></svg>共享访问</a>
-<a href="#account" id="account-link" hidden><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#account"/></svg>主账号管理</a>
-<small>工作环境</small>
-<a href="#storage"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#storage"/></svg>资料库与存储</a>
-<a href="#display"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#display"/></svg>三维显示</a>
-<small>软件与文档</small>
-<a href="#updates"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#updates"/></svg>软件版本更新</a>
-<a href="#api"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#api"/></svg>览库 API</a>
+<a href="#keys"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg> 访问管理</a>
+<a href="#storage"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg> 存储与交付</a>
+<a href="#display"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg> 三维预览</a>
+<a href="#updates"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg> 软件更新</a>
+<a href="#api"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg> API 文档</a>
+<div class="rail-meta"><span id="rail-library" translate="no"></span><span id="rail-version" translate="no"></span></div>
 </nav>
 <div class="settings-content">
-<section data-view="keys"><div class="access-heading"><h1>访问密钥 <small id="count"></small></h1><button type="button" class="primary" id="new-key"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#plus"/></svg>新建密钥</button></div>
-<p class="view-lead">管理访客能访问的目录、操作权限和有效期。</p>
-<div id="no-issued" class="no-issued" hidden><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#key"/></svg><h2>还没有访客密钥</h2><p>为每位访客创建独立密钥，之后可单独停用。</p></div>
+<nav id="access-tabs" aria-label="访问管理" hidden>
+  <a href="#keys"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg> <span>访客密钥</span><small><span id="key-total"></span> <span>个密钥</span></small></a>
+  <a href="#account" id="account-link" hidden><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></svg> <span>用户管理</span><small id="admin-state"></small></a>
+  <a href="#share"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg> <span>网络访问</span><small id="net-state"></small></a>
+</nav>
+<section data-view="keys">
+<form id="create" class="desk" autocomplete="off" novalidate>
+  <div class="editor">
+    <div class="desk-head"><h1><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg> 新建访客密钥</h1>
+      <button type="button" class="minor" id="preset-open"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg> 管理预设</button>
+    </div>
+    <div class="field"><label for="guest-name">密钥名称</label><input name="name" id="guest-name" maxlength="80" placeholder="例如，外协建模团队" required></div>
+    <div class="field"><span id="scope-label">授权目录</span>
+      <div><button type="button" id="scope-open" aria-labelledby="scope-label scope-value" aria-haspopup="dialog" aria-expanded="false" aria-controls="directory"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg> <span id="scope-value"></span><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg></button>
+      <input name="scope" type="hidden" value="">
+      <div id="directory" role="dialog" aria-label="授权目录" popover="auto">
+        <input type="search" id="find-folder" aria-label="搜索目录" placeholder="搜索目录">
+        <div id="folder-scroll"><label class="whole"><input type="checkbox" id="whole">全部目录</label>
+          <div id="branches"></div></div>
+        <div class="scope-footer"><small>选中分组会包含子目录</small><button type="button" class="secondary" id="scope-done">完成</button></div>
+      </div></div>
+    </div>
+    <div class="field"><span id="period-label">有效期</span>
+      <div><div class="options" role="group" aria-labelledby="period-label">
+      <button type="button" data-days="1">1 天</button><button type="button" data-days="7">7 天</button><button type="button" data-days="30">30 天</button><button type="button" data-days="90">90 天</button><button type="button" data-days="">自定义</button></div>
+      <div class="duration" hidden><input aria-label="有效期数值" name="duration" type="number" min="1" required value="30">
+        <input type="hidden" name="unit" value="day"><div class="options units" role="group" aria-label="有效期单位">
+        <button type="button" data-unit="hour">小时</button><button type="button" data-unit="day">天</button><button type="button" data-unit="week">周</button><button type="button" data-unit="month">月</button><button type="button" data-unit="year">年</button></div></div>
+      <small id="expiry"></small></div>
+    </div>
+    <div class="field"><span id="rights-label">操作权限</span>
+      <div><div class="options" role="group" aria-labelledby="rights-label">
+        <button type="button" data-mode="0"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg> 仅浏览</button>
+        <button type="button" data-mode="1"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> 下载交付</button>
+        <button type="button" data-mode="15"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></svg> 协作编辑</button>
+      </div>
+      <details id="rights"><summary><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg> 调整附加权限 <small id="right-count"></small><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="permissions" id="extra"></div>
+      </details>
+      <p id="upload-tip" hidden>新建资产时附带文件，需要同时允许上传。</p>
+      <label id="confirm-download" hidden><input type="checkbox"> 确认允许下载全部目录的原文件</label>
+      </div>
+    </div>
+    <small class="foot-note"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></svg> 访客不能删除资产或管理其他密钥。</small>
+  </div>
+  <aside class="receipt">
+    <div class="desk-head"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg> 实时预览</div>
+    <div class="pass">
+      <div class="ticket-head"><div><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></svg> <span class="library-label" translate="no"></span><small>草稿</small></div>
+      <strong><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg> <span id="pass-name"></span></strong></div>
+      <dl><dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg> 授权目录</dt><dd id="pass-scope"></dd><dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg> 预计有效期</dt><dd id="pass-time"></dd>
+      <dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg> <span id="pass-mode"></span></dt><dd id="pass-rights"></dd></dl>
+    </div>
+    <div class="submit-area">
+      <div class="reach"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg> <span id="reach-note"></span><a href="#share">网络设置</a></div>
+      <div id="ready" aria-live="polite"></div><div role="alert" id="issue-error"></div>
+      <button class="primary" disabled><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg> 生成密钥</button>
+    </div>
+  </aside>
+</form>
+<div id="key-ledger" hidden>
+<div class="access-heading"><h2>已签发密钥 <small id="count"></small></h2><button type="button" class="secondary" id="new-key"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg> 新建密钥</button></div>
+<div id="no-issued" hidden>还没有访客密钥</div>
 <div class="key-tools"><label class="key-search"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#search"/></svg><input type="search" id="search-keys" aria-label="搜索密钥名称" placeholder="搜索密钥名称"></label><select id="filter-keys" aria-label="筛选密钥状态"><option>全部状态</option><option>待使用</option><option>已使用</option><option>即将到期</option><option>已过期</option><option>已停用</option></select></div>
-<div class="key-table"><table><thead><tr><th>名称</th><th>可访问目录</th><th>状态</th><th>剩余有效期</th><th>最近使用</th><th aria-label="操作"></th></tr></thead><tbody id="list"></tbody></table></div><div class="policy-summary"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#network"/></svg><p id="policy-summary"></p><a href="#share">共享访问设置<svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#arrow"/></svg></a></div></section>
-<section data-view="share" class="settings-task" hidden><h1>共享访问</h1>
+<div class="key-table"><table><thead><tr><th>名称</th><th>可访问目录</th><th>状态</th><th>剩余有效期</th><th>最近使用</th><th aria-label="操作"></th></tr></thead><tbody id="list"></tbody></table></div></div></section>
+<section data-view="share" class="settings-task" hidden><div class="editor"><h1><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg> 网络访问</h1>
 <div class="connection" id="connection">
   <div><h2 id="share-network"></h2><p id="share-instruction"></p>
     <button type="button" class="quiet" id="recheck">重新检测</button><span role="status" id="checked-status"></span></div>
@@ -38,7 +94,7 @@
   </div>
 </div>
 <div id="live-policy"><h2 id="share-auth"></h2><p id="policy-help"></p></div>
-<div class="roles">
+</div><aside class="receipt"><div class="roles">
   <h2>访问方式</h2>
   <a href="#keys"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#key"/></svg><span><strong>访客密钥</strong><small>按目录授权，可限制下载和有效期。</small></span><span>管理密钥</span><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
   <a id="role-owner" href="#account" hidden><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#account"/></svg><span><strong>主账号</strong><small>管理全部资产、分组和访客密钥。</small></span><span>管理账号</span><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
@@ -46,19 +102,18 @@
 <details id="policy-options"><summary>预设访客权限</summary>
 <form id="policy-form" class="setting-card"><label class="policy-choice"><input type="checkbox" id="require"> 要求访客使用密钥登录</label>
 <div id="directory-sharing" hidden><label class="policy-choice"><input type="checkbox" id="share-directories"> 共享所有文件目录</label></div>
-<p id="draft-effect"></p><button class="primary" disabled>保存访客策略</button><p role="status" id="policy-result"></p></form></details></section>
+<p id="draft-effect"></p><button class="primary" disabled>保存访客策略</button><p role="status" id="policy-result"></p></form></details></aside></section>
 <section data-view="storage" hidden id="storage-pane"></section>
-<section data-view="display" class="settings-task" hidden id="display-pane"><h1>三维显示</h1><p class="view-lead">保存在当前浏览器，下次打开场景时生效。</p>
-<form id="raster-preference"><fieldset><legend>实时预览引擎</legend><label><input type="radio" name="backend" value="auto"><span>自动测速</span></label>
-<label><input type="radio" name="backend" value="gpu"><span>WebGPU</span></label><label><input type="radio" name="backend" value="gl"><span>WebGL 2</span></label></fieldset></form>
+<section data-view="display" class="settings-task" hidden id="display-pane"><div class="editor"><h1><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg> 预览引擎</h1><p class="view-lead">保存在当前浏览器，下次打开场景时生效。</p>
+<form id="raster-preference"><fieldset><legend hidden>实时预览引擎</legend><label><input type="radio" name="backend" value="auto"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg><span>自动测速<small>根据本机表现选择</small></span></label>
+<label><input type="radio" name="backend" value="gpu"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg><span>WebGPU<small>优先使用 WebGPU</small></span></label><label><input type="radio" name="backend" value="gl"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg><span>WebGL 2<small>使用兼容模式</small></span></label></fieldset></form>
 <p>在场景的显示设置中可以临时切换引擎。</p><output id="pref-status" role="status"></output>
-<div class="setting-card benchmark"><h2>设备测速</h2><p>比较同一场景的每帧耗时，数值越低越快。自动模式保留测速结果七天。</p>
+</div><div class="receipt benchmark"><h2><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg> 设备测速</h2><p>比较同一场景的每帧耗时，数值越低越快。自动模式保留测速结果七天。</p>
 <button type="button" class="secondary" id="test-raster">检测并测速</button><p id="raster-result" role="status"></p><dl id="raster-results" class="setting-facts"></dl></div></section>
 <section data-view="updates" aria-label="软件版本更新" hidden></section>
 <section data-view="api" aria-label="览库 API" hidden></section>
 <section data-view="account" class="settings-task" id="credential-panel" hidden>
-<h1>主账号管理</h1>
-<p class="view-lead">主账号拥有全部管理权限。只分享部分目录，请用<a href="#keys">访问密钥</a>。</p>
+<div class="editor"><h1><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21a8 8 0 0 1 10.434-7.62"/><circle cx="10" cy="8" r="5"/><circle cx="18" cy="18" r="3"/><path d="m19.5 14.3-.4.9"/><path d="m16.9 20.8-.4.9"/><path d="m21.7 19.5-.9-.4"/><path d="m15.2 16.9-.9-.4"/><path d="m21.7 16.5-.9.4"/><path d="m15.2 19.1-.9.4"/><path d="m19.5 21.7-.4-.9"/><path d="m16.9 15.2-.4-.9"/></svg> 主账号管理</h1><p class="view-lead">每个资料库支持一个主账号。只分享部分目录，请用<a href="#keys">访客密钥</a>。</p>
 <div class="account-summary">
   <div class="account-mark"><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#account"/></svg></div>
   <div class="account-user"><h2 id="owner-name"></h2><div id="owner-state"></div></div>
@@ -86,6 +141,9 @@
   <div class="key-actions"><button class="primary">保存账号密码</button><button type="button" class="quiet" id="cancel-owner">取消</button></div>
 </form>
 <p id="owner-result" role="status"></p>
+</div><aside class="receipt"><div class="desk-head"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg> 管理员身份</div>
+<div class="pass"><div class="ticket-head"><div><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></svg> <span class="library-label" translate="no"></span></div><strong><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg> <span id="admin-name"></span></strong></div>
+<dl><dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg> 管理权限</dt><dd>全部资产、分组和访客密钥</dd><dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg> 远程登录</dt><dd id="login-state"></dd></dl></div>
 <div class="account-facts">
   <div class="network-note"><p id="account-network"></p><a href="#share">共享设置<svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#arrow"/></svg></a></div>
   <div class="account-line" id="session-row" hidden><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#lock"/></svg><div><strong>有效登录</strong><p><span id="session-count"></span> <span>个会话，每次登录有效期为 24 小时</span></p></div>
@@ -94,16 +152,16 @@
   <button type="button" class="quiet danger" id="disable-owner">关闭远程登录</button></div>
   <div id="disable-confirm" hidden><p>确认移除主账号并退出所有远程登录？</p><button type="button" class="secondary danger" id="confirm-disable">确认关闭远程登录</button> <button type="button" class="quiet" id="cancel-disable">取消</button></div>
   <div id="signout-confirm" hidden><p>其他设备需要重新登录。账号和密码保持不变。</p><button type="button" class="secondary" id="confirm-signout">确认退出</button> <button type="button" class="quiet" id="cancel-signout">取消</button></div>
-</div>
+</div></aside>
 </section></div></div>
 <div id="key-menu" popover="auto" aria-label="密钥操作"><button data-command="view">查看详情</button><button data-command="copy">复制密钥</button><button data-command="rename">修改名称</button><button data-command="revoke">停用密钥</button></div>
 <dialog id="detail" aria-labelledby="detail-title"><h2 id="detail-title"></h2><dl id="key-facts"></dl><button type="button" class="secondary" id="show-code">查看密钥</button><button type="button" class="secondary" data-close>关闭</button></dialog>
-<dialog id="issue" aria-labelledby="issue-title"><form id="create"><div class="drawer-top"><h2 id="issue-title">新建密钥</h2><button type="button" class="quiet" aria-label="关闭" data-close><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></div><label>名称<input name="name" autofocus maxlength="80" placeholder="例如：外协建模" required></label>
-<label>有效期</label><div class="duration"><input aria-label="有效期数值" name="duration" type="number" min="1" required value="1"><select name="unit" aria-label="有效期单位"><option value="hour">小时</option><option value="day">天</option><option value="month" selected>月（30 天）</option><option value="year">年（365 天）</option></select></div><p>有效期从生成时开始，最短 1 小时，最长 1 年。</p>
-<label>可访问的目录<select name="scope" required><option value="" selected disabled>请选择目录范围</option><option value="all">全部目录</option><option value="some">指定分支（含子目录）</option></select></label><div id="branches" hidden></div>
-<fieldset><legend>目录内的权限</legend><label><input name="download" type="checkbox"> 下载原文件</label><label><input name="upload" type="checkbox"> 上传文件和新版本</label><label><input name="create" type="checkbox"> 新建资产</label><label><input name="group" type="checkbox"> 新建资产组</label></fieldset><p>默认只能浏览所选目录的分组和封面。删除仅限主账号。</p><p id="upload-tip" hidden>新建资产时附带文件，需要同时允许上传。</p>
-<label id="confirm-download" hidden><input type="checkbox"> 确认允许下载全部目录的原文件</label>
-<p role="alert" id="issue-error"></p><div class="access-actions"><button type="button" class="secondary" data-close>取消</button><button class="primary" disabled>生成</button></div></form></dialog>
+<dialog id="preset" aria-labelledby="preset-heading">
+<form id="defaults"><h2 id="preset-heading">默认访客权限</h2>
+<p>应用到当前草稿和本浏览器中此库的新密钥。已签发的密钥保持不变。</p>
+<div class="permissions" id="default-options"></div>
+<div id="preset-error" role="alert"></div>
+<div class="access-actions"><button type="button" class="secondary" data-close>取消</button><button class="primary">保存预设</button></div></form></dialog>
 <dialog id="issued"><h2 id="code-title">密钥已生成</h2><p>可在有效期内从列表的三点菜单再次复制。</p><input id="secret" aria-label="新密钥" readonly><div class="access-actions"><button type="button" class="secondary" data-close>完成</button><button id="copy-key" class="primary">复制密钥</button></div></dialog>
 <dialog id="edit"><form id="edit-form"><h2 id="edit-title"></h2><label id="rename-label">名称<input name="name" maxlength="80"></label><p id="edit-note"></p><p id="edit-error" role="alert"></p><div class="access-actions"><button type="button" class="secondary" data-close>取消</button><button id="edit-ok" class="primary">保存</button></div></form></dialog>
 </main></body></html>

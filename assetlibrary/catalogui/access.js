@@ -1,3 +1,5 @@
+import {guestPass} from "./guest-pass.js";
+let pass;
 import {renderList,showDetails} from "./access-list.js";
 import {$,escape as h,versionLabel} from "./common.js";
 import {settingsPage} from "./settings-pages.js";
@@ -20,7 +22,7 @@ function guarded(form,action,error){
     if(button.disabled)return;
     button.disabled=true;form.setAttribute("aria-busy","true");error.textContent="";
     try{await action(new FormData(form));}catch(e){error.textContent=e.message;}
-    finally{form.removeAttribute("aria-busy");button.disabled=false;if(form.id==="policy-form")draftEffect();if(form.id==="create")updateIssue();}
+    finally{form.removeAttribute("aria-busy");button.disabled=false;if(form.id==="policy-form")draftEffect();if(form.id==="create")pass.update();}
   };
 }
 $("#recheck").onclick=async()=>{
@@ -53,6 +55,10 @@ function draw(){
     $("#share-directories").checked=settings.share_directories;
   }
   const remote=settings.shared && settings.lan_bound;
+  $("#key-total").textContent=String(settings.items.length);
+  $("#key-ledger").hidden=!settings.items.length;
+  $("#net-state").textContent=remote?"局域网":"仅本机";
+  $("#reach-note").textContent=remote?(settings.lan_browse&&!settings.required?"局域网免密浏览已开启":"可通过局域网连接"):"仅本机，访客暂时无法连接";
   $("#connection").classList.toggle("connected",remote);
   $("#share-network").textContent=remote?"局域网共享已开启":"仅本机可访问";
   $("#share-instruction").textContent=remote?"同一局域网内的设备可以连接到此资料库。":
@@ -67,7 +73,6 @@ function draw(){
   }
   options.querySelector("summary").textContent=settings.shared?"访客策略":"预设访客权限";
   $("#policy-help").textContent=policyEffect(settings.required);
-  $("#policy-summary").textContent=remote?policyEffect(settings.required):"可先创建密钥，开启局域网共享后访客才能连接。";
   $("#account-network").textContent=settings.lan_bound?"局域网内的设备可以连接。":settings.shared?"仅本机可连接。请在桌面端设置局域网地址。":"可先设置账号，开启局域网共享后才能远程登录。";
   draftEffect();
   renderList(settings.items,info);
@@ -85,58 +90,15 @@ guarded($("#policy-form"),async()=>{
   $("#policy-result").textContent="访客策略已保存。";
 },$("#policy-result"));
 for(const b of document.querySelectorAll("[data-close]"))b.onclick=()=>b.closest("dialog").close();
-function branchPicker(parent=null){
-  const groups=info.folders.filter(f=>f.parent===parent);
-  if(!groups.length)return "";
-  return "<ul>"+groups.map(f=>{
-    const children=branchPicker(f.id);
-    const label='<label><input name="folder" type="checkbox" value="'+h(f.id)+'"> '+h(f.name)+'</label>';
-    return '<li>'+ (children?'<details open><summary>'+label+'</summary>'+children+'</details>':label)+'</li>';
-  }).join("")+"</ul>";
-}
-$("#branches").onchange=e=>{
-  if(!e.target.matches("input"))return;
-  for(const child of $("#branches").querySelectorAll("li input")){
-    let parent=child.closest("li").parentElement.closest("li");
-    let inherited=false;
-    while(parent){
-      if(parent.querySelector("input").checked){inherited=true;break;}
-      parent=parent.parentElement.closest("li");
-    }
-    child.disabled=inherited;
-    child.closest("label").classList.toggle("inherited",inherited);
-  }
-};
-$("#new-key").onclick=()=>{
-  $("#create").reset();$("#branches").hidden=true;$("#issue-error").textContent="";
-  $("#branches").innerHTML=branchPicker()||"暂无资产组";
-  syncScope();$("#issue").showModal();
-};
-function syncScope(){
-  const fields=$("#create").elements;
-  $("#branches").hidden=fields.scope.value!=="some";
-  const confirm=$("#confirm-download"), check=confirm.querySelector("input");
-  check.checked=false;
-  check.required=fields.scope.value==="all" && fields.download.checked;
-  confirm.hidden=!check.required;
-  updateIssue();
-}
-function updateIssue(){
-  const form=$("#create"), fields=form.elements;
-  $("#upload-tip").hidden=!fields.namedItem("create").checked||fields.upload.checked;
-  const scoped=fields.scope.value==="all" || !!$("#branches input:checked:enabled");
-  form.querySelector(".primary").disabled=!!form.querySelector(":invalid") || !fields.namedItem("name").value.trim() || !scoped || form.hasAttribute("aria-busy");
-}
-$("#create").addEventListener("input",updateIssue);
-$("#create").addEventListener("change",updateIssue);
-$("#create").elements.scope.onchange=$("#create").elements.download.onchange=syncScope;
 guarded($("#create"),async f=>{
+  if(!pass.validate())return;
   const all=f.get("scope")==="all";
   if(!all&&!f.getAll("folder").length)throw Error("请至少选择一个分组。");
+  if(f.get("unit")==="week"){f.set("unit","day");f.set("duration",String(Number(f.get("duration"))*7));}
   const key=await call("access/keys","POST",{name:f.get("name"),duration:Number(f.get("duration")),unit:f.get("unit"),
     can_download:f.has("download"),can_upload:f.has("upload"),can_create:f.has("create"),can_group:f.has("group"),all_folders:all,folders:all?[]:f.getAll("folder")});
   $("#search-keys").value="";$("#filter-keys").value="全部状态";
-  $("#code-title").textContent="密钥已生成";$("#issue").close();$("#secret").value=key.code;$("#copy-key").textContent="复制密钥";$("#issued").showModal();
+  $("#code-title").textContent="密钥已生成";pass.reset();$("#secret").value=key.code;$("#copy-key").textContent="复制密钥";$("#issued").showModal();
   await refresh();
 },$("#issue-error"));
 $("#issued").onclose=()=>{$("#secret").value="";};
@@ -173,23 +135,31 @@ new ResizeObserver(([entry])=>{
 new ResizeObserver(revealCurrentSetting).observe(settingsNav);
 function updateView(){
   if(location.hash==="#help")history.replaceState(null,"","#updates");
-  const requested=location.hash.slice(1).split("/")[0];
+  const hash=location.hash.slice(1).split("/")[0];
+  const requested=({access:"keys",users:"account",network:"share"})[hash]||hash;
   const allowed=info?["keys","share","updates","api","display","storage"]:["display"];
   if(!$("#account-link").hidden)allowed.push("account");
   const tab=allowed.includes(requested)?requested:allowed[0];
-  document.querySelector(".settings-title").textContent=tab==="storage"?"存储":"资料库设置";
-  settingsToggle.firstChild.nodeValue=tab==="storage"?"切换工具":"设置目录";
+  const access=["account","keys","share"].includes(tab);
+  $("#access-tabs").hidden=!info||!access;
+  for(const a of document.querySelectorAll("#access-tabs a")){
+    if(a.hash==="#"+tab)a.setAttribute("aria-current","page");
+    else a.removeAttribute("aria-current");
+  }
+  settingsToggle.firstChild.nodeValue="设置目录";
   if(accountReady && tab!=="account")closeOwnerEditor();
-  if(accountReady && tab==="account" && $("#credential-panel").hidden)loadOwner().catch(e=>message(e.message));
+  const entering=tab==="account" && $("#credential-panel").hidden;
   $("#owner").hidden=!info && requested!=="display";
   $("#login-panel").hidden=!!info || requested==="display";
   if(!info)for(const a of settingsNav.querySelectorAll('a:not(.back-link),small'))a.hidden=a.hash!=="#display";
   for(const panel of document.querySelectorAll("[data-view]"))panel.hidden=panel.dataset.view!==tab;
   for(const link of document.querySelectorAll(".settings-nav a")) {
-    if(link.hash==="#"+tab){
+    if(link.hash==="#"+(access?"keys":tab)){
       link.setAttribute("aria-current","page");document.title=link.textContent+" · 览库";
     }else link.removeAttribute("aria-current");
   }
+  if(entering&&accountReady)loadOwner(true).catch(e=>message(e.message));
+  if(tab==="keys")pass?.update();
   revealCurrentSetting();
   if(tab==="display")import("./scene-display.js");
   if(tab==="storage")mountStorage().catch(e=>message(e.message));
@@ -300,6 +270,8 @@ function showPassword(show,repeat=false){
   button.querySelector("use").setAttribute("href","/library-ui/vendor/scene-icons.svg#"+(show?"eye-off":"eye"));
 }
 function closeOwnerEditor(){
+  $("#admin-name").translate=!username;
+  $("#admin-name").textContent=username||"尚未设置主账号";
   $("#credentials").hidden=true;$("#credentials").reset();showPassword(false);showPassword(false,true);
   $("#edit-owner").hidden=false;$("#edit-owner").setAttribute("aria-expanded","false");
   $("#match-error").textContent="";$("#repeat-password").removeAttribute("aria-invalid");
@@ -308,6 +280,10 @@ function closeOwnerEditor(){
 }
 function ownerDisplay({username:name,sessions}){
   username=name;
+  $("#admin-state").textContent=name?"已设置":"主账号未设置";
+  $("#admin-name").translate=!name;
+  $("#admin-name").textContent=name||"尚未设置主账号";
+  $("#login-state").textContent=!name?"未配置":settings.shared&&settings.lan_bound?"允许局域网登录":"仅本机可访问";
   $("#owner-name").translate=!name;
   $("#owner-name").textContent=name||"尚未设置主账号";
   $("#owner-state").textContent=name?"远程主账号已配置":"此账号可管理全部资产、分组和密钥。";
@@ -318,21 +294,28 @@ function ownerDisplay({username:name,sessions}){
   $("#sign-out-all").disabled=!sessions;
   accountReady=true;
 }
-async function loadOwner(){
+async function loadOwner(autoEdit=false){
   const state=await call("access/owner");
-  if($("#credentials").hidden)ownerDisplay(state);
+  if($("#credentials").hidden){
+    ownerDisplay(state);
+    if(autoEdit&&!state.username&&!$("#credential-panel").hidden)openOwnerEditor(false);
+  }
 }
-$("#edit-owner").onclick=()=>{
+$("#edit-owner").onclick=()=>openOwnerEditor(true);
+function openOwnerEditor(focus){
   closeOwnerEditor();
   $("#edit-owner").hidden=true;$("#edit-owner").setAttribute("aria-expanded","true");
   $("#credentials").hidden=false;$("#edit-warning").hidden=!username;
   $("#owner-login-name").value=username;
-  $(username?"#owner-password":"#owner-login-name").focus();
+  if(focus)$(username?"#owner-password":"#owner-login-name").focus();
 };
 $("#cancel-owner").onclick=()=>{closeOwnerEditor();$("#edit-owner").focus();};
 $("#show-repeat").onclick=()=>showPassword($("#repeat-password").type==="password",true);
 $("#show-password").onclick=()=>showPassword($("#owner-password").type==="password");
 $("#credentials").oninput=()=>{
+  const draft=$("#owner-login-name").value.trim();
+  $("#admin-name").translate=!draft;
+  $("#admin-name").textContent=draft||"尚未设置主账号";
   $("#match-error").textContent="";$("#repeat-password").removeAttribute("aria-invalid");
 };
 guarded($("#credentials"),async f=>{
@@ -356,7 +339,7 @@ function confirmOwner(op,button,action,result){
     submit.disabled=true;
     try{
       await call("access/owner","POST",action);
-      closeOwnerEditor();await loadOwner();$("#owner-result").textContent=result;$("#edit-owner").focus();
+      closeOwnerEditor();await loadOwner();$("#owner-result").textContent=result;($("#edit-owner").hidden?$("#owner-login-name"):$("#edit-owner")).focus();
     }catch(e){$("#owner-result").textContent=e.message;}
     finally{submit.disabled=false;}
   };
@@ -368,7 +351,11 @@ try{
   const state=await call("info");
   $("#logout").hidden=!state.shared||!["key","lead","member"].includes(state.actor?.role);
   if(state.actor?.role==="lead"){
-    info=await call("v1/info");await refresh();$("#owner").hidden=false;
+    info=await call("v1/info");
+    pass=guestPass(info);
+    for(const target of document.querySelectorAll(".library-label,#rail-library"))target.textContent=info.library_name;
+    $("#rail-version").textContent=versionLabel(info);
+    await refresh();$("#owner").hidden=false;
     $("#product-version").textContent=versionLabel(info);
     $("#product-version").setAttribute("aria-label","当前版本 "+versionLabel(info)+"，查看软件版本更新");
     $("#product-version").hidden=false;

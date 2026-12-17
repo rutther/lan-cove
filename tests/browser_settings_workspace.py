@@ -32,6 +32,15 @@ def serve(command, root, *options):
 
 
 def click_nav(page, key):
+    if key in ("keys","account","share"):
+        if not page.locator("#access-tabs").is_visible():
+            click_nav(page,"keys-root")
+        link = page.locator(f'#access-tabs a[href="#{key}"]')
+        link.click()
+        expect(link).to_have_attribute("aria-current","page")
+        expect(page.locator(f'[data-view="{key}"]')).to_be_visible()
+        return
+    if key=="keys-root":key="keys"
     toggle = page.locator("#settings-toggle")
     nav = page.locator("#settings-nav")
     if toggle.is_visible() and not nav.is_visible():
@@ -54,12 +63,12 @@ def mobile_menu_survives_owner_loading(page):
     pending.pop().continue_()
     expect(page.locator("#account-link")).to_be_visible()
     expect(toggle).to_have_attribute("aria-expanded", "true")
-    page.locator('#settings-nav a[href="#share"]').press("Enter")
+    page.locator('#settings-nav a[href="#keys"]').press("Enter")
     expect(toggle).to_have_attribute("aria-expanded", "false")
     expect(toggle).to_be_focused()
     toggle.press("Enter")
     expect(toggle).to_have_attribute("aria-expanded", "true")
-    page.locator('#settings-nav a[href="#share"]').press("Escape")
+    page.locator('#settings-nav a[href="#keys"]').press("Escape")
     expect(toggle).to_have_attribute("aria-expanded", "false")
     expect(toggle).to_be_focused()
 
@@ -311,7 +320,6 @@ def shared_tasks(browser, base, console, evidence, report):
     remote=browser.new_page()
     owner.goto(console+"library-ui/access.html#account")
     if report["task_language"]=="en":locale(owner,"en")
-    owner.locator("#edit-owner").click()
     owner.locator('#credentials [name=username]').fill("qaOwner")
     password=os.urandom(16).hex()
     field=owner.locator('#credentials [name=password]')
@@ -361,18 +369,20 @@ def shared_tasks(browser, base, console, evidence, report):
     expect(owner.locator("#policy-result")).not_to_be_empty()
     assert visitor.request.get(base+"api/v1/info").status in (401,403)
     click_nav(owner,"keys")
-    owner.locator("#new-key").click()
+    expect(owner.locator("#create")).to_be_visible()
     owner.locator('#create [name=name]').fill("QA read")
     scope=owner.locator('#create [name=scope]')
     download=owner.locator('#create [name=download]')
     expect(scope).to_have_value("")
     expect(download).not_to_be_checked()
-    expect(owner.locator("#create .primary")).to_be_disabled()
-    expect(owner.locator("#issue")).to_be_visible()
-    scope.select_option("all")
-    download.check()
-    expect(owner.locator("#create .primary")).to_be_disabled()
-    expect(owner.locator("#issue")).to_be_visible()
+    owner.locator("#create .primary").click()
+    expect(owner.locator("#directory")).to_be_visible()
+    owner.locator("#whole").check()
+    owner.locator("#scope-done").click()
+    owner.locator('[data-mode="1"]').click()
+    expect(download).to_be_checked()
+    owner.locator("#create .primary").click()
+    expect(owner.locator("#confirm-download input")).to_be_focused()
     owner.locator("#confirm-download input").check()
     owner.locator("#create .primary").click()
     expect(owner.locator("#secret")).to_be_visible()
