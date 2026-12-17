@@ -46,7 +46,7 @@ def relative_name(value):
         raise Problem("需要相对文件路径。")
     value = unicodedata.normalize("NFC",value.replace("\\","/"))
     if value.split("/")[0].casefold() in {".asset-team.json",".asset-team-storage-id"}:
-        raise Problem("文件名与资料库定位文件冲突。",422)
+        raise Problem("文件名与存储库定位文件冲突。",422)
     for part in value.split("/"):
         if (not part or part in (".","..") or part.endswith((" ",".")) or PureWindowsPath(part).is_reserved()
                 or len(part)>220 or any(ord(c)<32 or c in '<>:"|?*' for c in part)):
@@ -284,7 +284,7 @@ def checkout(lib,manifest,target,server=None):
         raise Problem("请选择已存在父目录中的新工作目录。",409)
     root=target.resolve()
     if root==lib.root or lib.root in root.parents:
-        raise Problem("请把工作副本放在资料库目录外。",422)
+        raise Problem("请把工作副本放在存储库目录外。",422)
     with tempfile.TemporaryDirectory(dir=root.parent,prefix=".asset-checkout-") as temp:
         staged=Path(temp)/"work"
         staged.mkdir()

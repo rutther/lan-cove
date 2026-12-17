@@ -149,7 +149,7 @@
         // are never normalized. An explicit translation always takes precedence.
         if (source.includes("素材")) {
           terminologyAliases.set(source.replaceAll("素材","资产"), source);
-          terminologyAliases.set(source.replaceAll("素材库","资料库").replaceAll("素材","资产"), source);
+          terminologyAliases.set(source.replaceAll("素材库","存储库").replaceAll("素材","资产"), source);
         }
       }
       if (observer) repaint();

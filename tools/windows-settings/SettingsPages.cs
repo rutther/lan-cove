@@ -40,14 +40,14 @@ namespace LanCoveSettings
             var current = Current;
             if (!current.Exists)
             {
-                content.Children.Add(Text(T("打开资料库后可应用网络设置。", "Open a library to configure network access."), 15));
+                content.Children.Add(Text(T("打开存储库后可应用网络设置。", "Open a library to configure network access."), 15));
                 return content;
             }
             if (draft == null || draft.Identity != current.String("instance_id")) draft = new NetworkDraft(current);
             var currentCards = Split(0, 250, 16);
             currentCards.Children.Add(AddressCard(current));
             var identity = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            identity.Children.Add(Fact(T("资料库", "Library"), current.String("name")));
+            identity.Children.Add(Fact(T("存储库", "Library"), current.String("name")));
             identity.Children.Add(Gap(12));
             string guestAccess = !current.Flag("shared") ? T("仅本机", "Local only")
                 : current.Flag("lan_browse") ? T("免密只读", "Read-only without a key") : T("需要访问密钥", "Access key required");
@@ -59,7 +59,7 @@ namespace LanCoveSettings
             form.Children.Add(Text(T("访问配置", "Access configuration"), 17, Black, true));
             form.Children.Add(Gap(8));
             var lan = Toggle(T("允许局域网设备访问", "Allow local network access"),
-                T("开启后，同一网络中的设备可连接这座资料库。", "Devices on this network can connect to this library."),
+                T("开启后，同一网络中的设备可连接这座存储库。", "Devices on this network can connect to this library."),
                 "network-lan", draft.Shared, form);
             form.Children.Add(Rule());
             var guest = Toggle(T("允许免密浏览", "Allow browsing without a key"),
@@ -187,8 +187,8 @@ namespace LanCoveSettings
             var add = Button(T("添加位置", "Add location"), "storage-add", () => Navigate("storage-add"), "black", glyph: "folder", iconFirst: true);
             add.HorizontalAlignment = HorizontalAlignment.Right; Add(row, add, 0, 2);
             body.Children.Add(row); body.Children.Add(Gap(9));
-            body.Children.Add(Location(T("资料库内置存储", "Storage inside the library"), data.String("internal_path"),
-                T("跟随资料库", "Part of the library"), null, data.Number("free") >= 0, true, write.String("root_id")));
+            body.Children.Add(Location(T("存储库内置存储", "Storage inside the library"), data.String("internal_path"),
+                T("跟随存储库", "Part of the library"), null, data.Number("free") >= 0, true, write.String("root_id")));
             foreach (Record location in data.List("locations"))
             {
                 body.Children.Add(Gap(7));
@@ -306,14 +306,14 @@ namespace LanCoveSettings
         FrameworkElement LibraryTask(bool restoring)
         {
             string operation = restoring ? "restore-library" : "create-library";
-            string title = restoring ? T("恢复为独立副本", "Restore as a separate copy") : T("新建资料库", "Create library");
+            string title = restoring ? T("恢复为独立副本", "Restore as a separate copy") : T("新建存储库", "Create library");
             var body = Body(title);
             var form = new StackPanel();
             var input = new TextBox { Height = 38, MaxLength = 160, Margin = new Thickness(0, 4, 0, 12), Text = formName };
             var archive = new TextBox { Height = 38, Text = formArchive };
             if (formPath.Length == 0 && Current.Exists) formPath = Path.GetDirectoryName(Current.String("root")) ?? "";
             var folder = new TextBox { Height = 38, Text = formPath };
-            Identify(input, "library-task-name", T("资料库名称", "Library name"));
+            Identify(input, "library-task-name", T("存储库名称", "Library name"));
             Identify(folder, "library-task-parent", T("存放目录", "Destination"));
             Identify(archive, "library-task-zip", T("备份 ZIP", "Backup ZIP"));
             if (restoring)
@@ -328,7 +328,7 @@ namespace LanCoveSettings
                 form.Children.Add(Gap(5));
                 form.Children.Add(PickerRow(archive, selectZip)); form.Children.Add(Gap(12));
             }
-            form.Children.Add(Text(T("资料库名称", "Library name"), 13, Muted));
+            form.Children.Add(Text(T("存储库名称", "Library name"), 13, Muted));
             form.Children.Add(input);
             form.Children.Add(Text(T("存放目录", "Destination folder"), 13, Muted));
             form.Children.Add(Gap(5));
@@ -340,7 +340,7 @@ namespace LanCoveSettings
             string parent = BackScreen();
             var cancel = Button(T("取消", "Cancel"), "library-task-cancel", () => Navigate(parent));
             var save = Button(restoring ? T("恢复", "Restore") : T("创建", "Create"), "library-task-submit", () => Run(async () => {
-                Report(restoring ? T("正在核对备份并恢复文件…", "Verifying and restoring the backup…") : T("正在创建资料库…", "Creating the library…"));
+                Report(restoring ? T("正在核对备份并恢复文件…", "Verifying and restoring the backup…") : T("正在创建存储库…", "Creating the library…"));
                 await pipe.Request(operation, new { name = formName, parent = formPath, archive = formArchive });
                 Record job;
                 do
@@ -352,7 +352,7 @@ namespace LanCoveSettings
                 if (job.String("state") != "complete") throw new InvalidOperationException(job.String("error"));
                 string outcome = job.String("warning");
                 if (outcome.Length == 0)
-                    outcome = (restoring ? T("已恢复副本 ", "Restored copy: ") : T("已创建资料库 ", "Created library: ")) + job.String("path");
+                    outcome = (restoring ? T("已恢复副本 ", "Restored copy: ") : T("已创建存储库 ", "Created library: ")) + job.String("path");
                 await ReturnTo("libraries", outcome);
             }), "blue");
             Action availability = () => {

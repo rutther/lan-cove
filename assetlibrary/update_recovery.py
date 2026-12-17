@@ -42,7 +42,7 @@ def readonly(database):
 
 def identity(root):
     if not (root/"library.sqlite3").is_file():
-        raise ValueError(f"找不到原资料库 {root}。请连接原磁盘后重试。")
+        raise ValueError(f"找不到原存储库 {root}。请连接原磁盘后重试。")
     with readonly(root/"library.sqlite3") as db:
         return dict(db.execute("SELECT library_id,instance_id,name FROM library_identity").fetchone())
 
@@ -85,7 +85,7 @@ def legacy_desktop_checkpoint(home, install, previous, old_version, current):
     root=Path(saved["root"]).resolve()
     actual=identity(root)
     if any(saved.get(k) and saved[k]!=actual[k] for k in ("library_id","instance_id")):
-        raise ValueError("原资料库的位置或身份发生变化，请检查 "+str(root))
+        raise ValueError("原存储库的位置或身份发生变化，请检查 "+str(root))
     home_updates=home/"updates"
     home_updates.mkdir(parents=True,exist_ok=True)
     folder=Path(tempfile.mkdtemp(prefix=f"{current}-",dir=home_updates))
@@ -108,10 +108,10 @@ def verify(folder, root):
     current_identity = identity(root)
     if not root.samefile(record["root"]) or any(current_identity[k]!=record["identity"][k]
                                                               for k in ("library_id","instance_id")):
-        raise ValueError("当前资料库与更新前不同。请打开 "+record["root"])
+        raise ValueError("当前存储库与更新前不同。请打开 "+record["root"])
     with readonly(root/"library.sqlite3") as db, readonly(folder/"library.sqlite3") as old:
         if db.execute("PRAGMA quick_check").fetchone()[0]!="ok":
-            raise ValueError("资料库索引校验失败。")
+            raise ValueError("存储库索引校验失败。")
         paths=object_directories(db,root)
         # Check each old version/file by stable identity, not just aggregate counts.
         previous = list(old.execute("SELECT version,ordinal,digest,size FROM files"))
@@ -146,7 +146,7 @@ def verify(folder, root):
 def recover(folder):
     record=json.loads((folder/"checkpoint.json").read_text(encoding="utf8"))
     keys=read_snapshot(folder/"library.sqlite3")
-    target=folder/"恢复的资料库"
+    target=folder/"恢复的存储库"
     if target.exists():
         raise ValueError("恢复副本已经存在，请打开 "+str(target))
     with tempfile.TemporaryDirectory(dir=folder) as temporary:
@@ -181,7 +181,7 @@ def recovery_running(url,target,version):
 
 
 def open_recovered(folder):
-    target=folder/"恢复的资料库"
+    target=folder/"恢复的存储库"
     if not target.is_dir():
         target=recover(folder)
     command=([str(folder/"AssetTeam.exe")] if sys.platform=="win32" else

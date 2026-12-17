@@ -63,7 +63,7 @@ namespace LanCoveSettings
             });
             var check = Button(T("检查更新", "Check for updates"), "update-check", () => request("check"), "outline", glyph: "refresh", iconFirst: true);
             var download = Button(T("下载更新", "Download update"), "update-download", () => request("download"), "blue");
-            var install = Button(T("安装并重新打开资料库", "Install and reopen the library"), "update-install", () => request("install"), "blue");
+            var install = Button(T("安装并重新打开存储库", "Install and reopen the library"), "update-install", () => request("install"), "blue");
             var recover = Button(T("查看恢复选项", "Review recovery options"), "update-recover", () => request("recover"), "blue");
             foreach (var button in new[] { check, download, install, recover })
             {
@@ -98,9 +98,9 @@ namespace LanCoveSettings
                     if (available && !installable)
                         details.Text = T("请通过原安装方式更新此版本。", "Update this copy using its original installation method.");
                     else if (prepared)
-                        details.Text = T("安装时会短暂关闭资料库。保存工作后再安装。", "Installation briefly stops the library. Save your work before installing.");
+                        details.Text = T("安装时会短暂关闭存储库。保存工作后再安装。", "Installation briefly stops the library. Save your work before installing.");
                     else if (downloading)
-                        details.Text = T("下载期间可继续使用资料库。", "You can use the library while the update downloads.");
+                        details.Text = T("下载期间可继续使用存储库。", "You can use the library while the update downloads.");
                 }
                 details.Visibility = details.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
                 check.IsEnabled = !busy && !recovery;

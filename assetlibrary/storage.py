@@ -59,7 +59,7 @@ def add_root(lib,db,data, *, activate=True):
         raise Problem("请选择目录的完整路径。")
     root=Path(raw).resolve()
     if root==lib.root or root in lib.root.parents or lib.root in root.parents or not root.is_dir():
-        raise Problem("请选择资料库以外的独立现有目录。",422)
+        raise Problem("请选择存储库以外的独立现有目录。",422)
     if purpose!="external" and any(root.iterdir()):
         raise Problem("此用途需要空文件夹。要读取已有素材，请选择「读取这里已有的素材」。",422)
     for row in db.execute("SELECT location FROM storage_roots WHERE location IS NOT NULL"):

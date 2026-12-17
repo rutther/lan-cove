@@ -116,7 +116,7 @@ class Library:
             db.execute("BEGIN IMMEDIATE")
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version not in (0, 1, 2, SCHEMA_VERSION):
-                raise Problem("资料库版本较新，请使用与它匹配的软件。")
+                raise Problem("存储库版本较新，请使用与它匹配的软件。")
             if version in (1,2) and not restoring:
                 from .backup import backup_file
                 backup_file(self,self.root.parent/"AssetTeam-Rollback"/
@@ -151,7 +151,7 @@ class Library:
                 if not maintenance and db.execute("SELECT 1 FROM sqlite_master WHERE name='write_barrier'").fetchone():
                     barrier=db.execute("SELECT target FROM write_barrier").fetchone()
                     if barrier:
-                        raise Problem("资料库已停写。请查看迁移作业或切换到验证后的新库。",409)
+                        raise Problem("存储库已停写。请查看迁移作业或切换到验证后的新库。",409)
             yield db
             if db.in_transaction:
                 if write and db.total_changes:

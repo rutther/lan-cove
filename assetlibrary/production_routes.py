@@ -18,7 +18,7 @@ def register(app, lib, shared):
         if requested:
             with lib.connect() as db:
                 if identity(db)["library_id"] != requested:
-                    raise production.ProductionError("WRONG_LIBRARY","当前连接的资料库与工程记录不符，请重新选择。")
+                    raise production.ProductionError("WRONG_LIBRARY","当前连接的存储库与工程记录不符，请重新选择。")
 
     def identity(db):
         return dict(db.execute("SELECT library_id,instance_id,name FROM library_identity").fetchone())
@@ -136,7 +136,7 @@ def register(app, lib, shared):
         def apply(db,data):
             snap=lookup(db,"work_versions",data.get("snapshot_id"))
             if data.get("library_id")!=identity(db)["library_id"]:
-                raise production.ProductionError("WRONG_LIBRARY","请连接工程记录的资料库。")
+                raise production.ProductionError("WRONG_LIBRARY","请连接工程记录的存储库。")
             if not isinstance(data.get("target"),str):
                 raise Problem("请选择新的工作目录。")
             return snapshots.checkout(lib,json.loads(snap["manifest"]),data["target"],request.host_url.rstrip("/"))

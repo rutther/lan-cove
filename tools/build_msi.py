@@ -89,7 +89,7 @@ def build(staging, output, version, makensis):
                                    (guid("windows-install"), version, None, None, 2, None, "NEWERPRODUCT")])
         m.add_data(db, "LaunchCondition", [("NOT NEWERPRODUCT", "A newer version of LAN-COVE is already installed. 已安装更新版本的览库。")])
         cab = m.CAB("payload")
-        feature = m.Feature(db, "Main", "览库 LAN-COVE", "Asset library / 资料库", 1)
+        feature = m.Feature(db, "Main", "览库 LAN-COVE", "Asset library / 存储库", 1)
         def directory(parent, key, name):
             return m.Directory(db, cab, parent, str(data), key, name)
         root = directory(None, "TARGETDIR", "SourceDir")

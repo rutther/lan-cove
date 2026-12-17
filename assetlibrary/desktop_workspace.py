@@ -28,10 +28,10 @@ class DesktopWorkspace:
 
     def require_library(self, request):
         if not self.service.running:
-            raise Problem("请先打开资料库。", 409)
+            raise Problem("请先打开存储库。", 409)
         identity = self.service.identity
         if not identity.get("instance_id") or request.get("instance_id") != identity["instance_id"]:
-            raise Problem("当前资料库已改变。请刷新页面后再操作。", 409)
+            raise Problem("当前存储库已改变。请刷新页面后再操作。", 409)
         return self.service.lib
 
     def snapshot(self, *, library_counts=False):
@@ -42,7 +42,7 @@ class DesktopWorkspace:
             with service.lib.connect() as db:
                 write = storage.write_location(service.lib, db)
                 locations = db.execute("SELECT COUNT(*) FROM storage_roots").fetchone()[0]
-            current = dict(service.identity, root=str(root), drive=root.anchor,
+            current = dict(service.identity, name=known_libraries.display_name(service.identity.get("name"), root), root=str(root), drive=root.anchor,
                            free=storage.free_bytes(root), address=service.url,
                            shared=service.shared, bind=service.host, port=int(service.server.effective_port),
                            lan_browse=service.lan_browse, write=write, additional_locations=locations)
@@ -50,7 +50,7 @@ class DesktopWorkspace:
         for saved in known_libraries.entries(self.home):
             path = Path(saved["root"]) if saved["root"] else None
             summary = local_catalogs.describe(saved) if path else {}
-            record = {"name": saved["name"], "root": saved["root"], "library_id": saved["library_id"],
+            record = {"name": known_libraries.display_name(saved["name"], path), "root": saved["root"], "library_id": saved["library_id"],
                       "key": local_catalogs.catalog_key(saved["root"]) if path else "",
                       "instance_id": saved["instance_id"], "available": "asset_count" in summary,
                       "current": path == root if root is not None else False}

@@ -25,7 +25,7 @@ export function renderLocation(renderer,gpu){
 }
 export function showRenderLocation(element,info){
   element.textContent=info.place+" · "+info.engine;
-  element.title="画面由打开网页的这台设备生成，模型可以来自另一台资料库服务器。";
+  element.title="画面由打开网页的这台设备生成，模型可以来自另一台存储库服务器。";
 }
 
 export function connectTour({button,viewport,getView,storageKey,name,mode,example}){

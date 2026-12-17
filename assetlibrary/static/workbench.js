@@ -41,9 +41,10 @@
     }
     header.append(nav);
   }
-  // The catalog already has both collections in its group navigator.
+  // Only the mobile dock needs direct collection links.
   const projects=$('a[href="/works/"]',nav);
   const disk=$('a[href="/library-ui/storage.html"],a[href$="#storage"]',nav);
+  disk.href=access+'#storage';
   const narrow=matchMedia('(max-width:700px)');
   const assets=$('a[href="/library/"]',nav) || Object.assign(node('a','',t('资产','Assets')),{href:'/library/'});
   const scene=Object.assign(node('a','',t('场景','Scenes')),{href:catalog?'#/?kind=scene':'/library/#/?kind=scene'});
@@ -57,8 +58,7 @@
       const stored=location.hash.startsWith('#storage');
       document.body.classList.toggle('in-storage',stored);
     }
-    assets.hidden=scene.hidden=catalog&&!narrow.matches;
-    if(settings)disk.hidden=!narrow.matches;
+    assets.hidden=scene.hidden=!narrow.matches;
     const route=location.hash.startsWith('#/a/')?history.state?.assetList||location.hash:location.hash;
     const [path,query]=route.split('?');
     const params=new URLSearchParams(query);
@@ -183,7 +183,7 @@
       document.addEventListener('click',e=>{if(!help.contains(e.target))help.open=false});
       help.onkeydown=e=>{if(e.key==='Escape'){help.open=false;toggle.focus()}};
     };
-    explain('#create h1','密钥只授予指定范围的访问权限。需要远程管理整个资料库时，请使用主账号。','Keys grant limited access. Use the owner account for full remote management.');
+    explain('#create h1','密钥只授予指定范围的访问权限。需要远程管理整个存储库时，请使用主账号。','Keys grant limited access. Use the owner account for full remote management.');
     explain('#raster-preference legend','拿不准时选自动测速。下方可检测这台设备的实际表现。','Start with automatic selection. Test performance on this device below.');
   }
 })();

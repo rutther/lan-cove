@@ -67,7 +67,7 @@ namespace LanCoveSettings
             shell.Children.Add(page);
             frame.Children.Add(shell);
             UpdateHeader();
-            page.Content = new Border { Padding = new Thickness(32), Child = Text(T("正在读取资料库…", "Reading libraries…"), 15) };
+            page.Content = new Border { Padding = new Thickness(32), Child = Text(T("正在读取存储库…", "Reading libraries…"), 15) };
             Loaded += delegate { Run(Refresh); };
             Closed += delegate { closed = true; StopPagePolling(); };
             pipe.Disconnected += delegate { if (!closed) Close(); };
@@ -366,14 +366,14 @@ namespace LanCoveSettings
             var content = Body(T("文件目录", "Folders"));
             var actions = new WrapPanel();
             actions.Children.Add(Button(T("添加已有目录", "Add an existing folder"), "library-other", () => ChooseLibrary(), "black", glyph: "chooser", iconFirst: true));
-            var create = Button(T("新建资料库", "Create library"), "library-create", () => Navigate("create-library"), glyph: "folder", iconFirst: true);
+            var create = Button(T("新建存储库", "Create library"), "library-create", () => Navigate("create-library"), glyph: "folder", iconFirst: true);
             var restore = Button(T("从备份恢复", "Restore backup"), "library-restore", () => Navigate("restore-library"), glyph: "restore", iconFirst: true);
             create.Margin = restore.Margin = new Thickness(8, 0, 0, 0);
             actions.Children.Add(create);
             actions.Children.Add(restore);
             content.Children.Add(actions); content.Children.Add(Gap(20));
             var records = snapshot.List("libraries").ToArray();
-            if (records.Length == 0) content.Children.Add(Text(T("还没有已保存的资料库。", "No saved libraries yet."), 14, Muted));
+            if (records.Length == 0) content.Children.Add(Text(T("还没有已保存的存储库。", "No saved libraries yet."), 14, Muted));
             foreach (Record saved in records)
             {
                 var selected = saved;
@@ -422,7 +422,7 @@ namespace LanCoveSettings
 
         void ChooseLibrary(Record expected = null)
         {
-            var folder = FolderDialog.Select(this, T("选择包含 library.sqlite3 的资料库目录", "Choose a library folder that contains library.sqlite3"));
+            var folder = FolderDialog.Select(this, T("选择包含 library.sqlite3 的存储库目录", "Choose a library folder that contains library.sqlite3"));
             if (folder != null) Run(async () => {
                 await pipe.Request("register-directory", new { path = folder, instance_id = expected == null ? "" : expected.String("instance_id"), previous_path = expected == null ? "" : expected.String("root") });
                 await Refresh();

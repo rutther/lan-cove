@@ -99,7 +99,7 @@ def new_target(lib,db,data,kind):
     if not isinstance(raw,str) or not Path(raw).is_absolute():raise Problem("请输入这台电脑上的完整保存路径。")
     target=Path(raw).resolve()
     if target.exists() or not target.parent.is_dir() or target in lib.root.parents or lib.root in target.parents:
-        raise Problem("请在已有文件夹下填写一个新名称，位置要在当前资料库以外。",409)
+        raise Problem("请在已有文件夹下填写一个新名称，位置要在当前存储库以外。",409)
     for row in db.execute("SELECT * FROM storage_roots WHERE location IS NOT NULL"):
         loc=Path(row["location"]).resolve()
         if (target==loc or target in loc.parents or loc in target.parents) and not (row["purpose"]=="backup" and kind=="backup" and loc in target.parents):

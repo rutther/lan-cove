@@ -218,7 +218,7 @@ def snapshot(root, home, target):
     with closing(sqlite3.connect(database, uri=True)) as source, closing(sqlite3.connect(target / "library.sqlite3")) as dest:
         source.backup(dest)
         if dest.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-            raise ValueError("升级前的资料库快照校验失败。")
+            raise ValueError("升级前的存储库快照校验失败。")
     if (home / "desktop.json").is_file():
         shutil.copy2(home / "desktop.json", target / "desktop.json")
 
@@ -284,7 +284,7 @@ class Updater:
                 remembered=json.loads(self.remember_path.read_text(encoding="utf8"))
                 current=update_recovery.identity(root)
                 if current["instance_id"]!=remembered["instance_id"] or current["library_id"]!=remembered["library_id"]:
-                    raise ValueError("这个目录中的资料库已改变。请核对原库位置："+str(root))
+                    raise ValueError("这个目录中的存储库已改变。请核对原库位置："+str(root))
         if not self.receipt_path.is_file():
             if not (sys.platform.startswith("linux") and self.base and
                     (self.base/".lancove-updates"/"current").is_dir()):
@@ -299,9 +299,9 @@ class Updater:
                 actual=update_recovery.identity(root)
                 remembered=json.loads(self.remember_path.read_text(encoding="utf8"))
                 if any(actual[k]!=remembered[k] for k in ("library_id","instance_id")):
-                    raise ValueError("这个位置的资料库已更换，请核对 "+str(root))
+                    raise ValueError("这个位置的存储库已更换，请核对 "+str(root))
             if self.matches_install(record):
-                self.last_install = f"已更新到 {record['to']}，已核对原资料库。"
+                self.last_install = f"已更新到 {record['to']}，已核对原存储库。"
             return
         if not self.matches_install(record):
             self.last_install = f"上次更新未完成，当前运行 {self.current}。"
@@ -314,7 +314,7 @@ class Updater:
             actual=update_recovery.identity(root)
             # Old installers may record a Windows 8.3 alias for this same directory.
             if not root.samefile(record["root"]) or any(actual[k]!=record["identity"][k] for k in ("library_id","instance_id")):
-                raise ValueError("请选择更新前的资料库："+record["root"])
+                raise ValueError("请选择更新前的存储库："+record["root"])
         except (OSError, ValueError, sqlite3.Error) as e:
             self.recovery_error = str(e)
             raise
@@ -357,7 +357,7 @@ class Updater:
                 update_recovery.atomic_json(target/"checkpoint.json",record)
                 update_recovery.atomic_json(self.receipt_path,record)
                 return
-            raise ValueError("更新前的程序缺失，请用原版本打开资料库。")
+            raise ValueError("更新前的程序缺失，请用原版本打开存储库。")
 
     def verify_restart(self, root, port):
         if self.checkpoint:
@@ -370,14 +370,14 @@ class Updater:
                 update_recovery.verify(self.checkpoint,Path(root))
                 record.update(status="verified", to_build=self.build, to_commit=COMMIT)
                 update_recovery.atomic_json(self.receipt_path,record)
-                self.last_install=f"已更新到 {self.current}，已核对原资料库、场景和文件。"
+                self.last_install=f"已更新到 {self.current}，已核对原存储库、场景和文件。"
                 self.checkpoint=None
                 self.recovery_error=""
                 self.message=""
                 self.state="idle"
             except Exception as e:
                 self.state="error"
-                self.recovery_error=self.message="原资料库未通过更新检查："+str(e)
+                self.recovery_error=self.message="原存储库未通过更新检查："+str(e)
         if not self.desktop and not self.checkpoint:
             self.receipt_path=self.profile_receipt(Path(root).resolve(),self.launch["host"],port)
         self.launch["port"]=port
@@ -394,7 +394,7 @@ class Updater:
         def worker():
             try:
                 destination=update_recovery.open_recovered(self.checkpoint)
-                self.message="已打开更新前的程序。恢复的资料库在 "+str(destination)
+                self.message="已打开更新前的程序。恢复的存储库在 "+str(destination)
             except Exception as error:
                 self.message="恢复未完成："+str(error)
             finally:
@@ -405,7 +405,7 @@ class Updater:
         try:
             record = json.loads((self.home / "last-update.json").read_text(encoding="utf8"))
             if record["to"] == self.current:
-                return f"当前运行 {self.current}；旧版更新记录没有资料库校验结果。"
+                return f"当前运行 {self.current}；旧版更新记录没有存储库校验结果。"
             if record["from"] == self.current:
                 return f"上次尝试更新到 {record['to']}，当前仍运行 {self.current}。"
         except (OSError, ValueError, KeyError, TypeError):
@@ -500,7 +500,7 @@ class Updater:
             from .update_preflight import inspect_update
             result = inspect_update(self.base / "AssetTeam.exe")
         if self.desktop_busy() and result["state"] == "ready":
-            result.update(state="blocked", detail="资料库操作正在进行，请在完成后重新检查。")
+            result.update(state="blocked", detail="存储库操作正在进行，请在完成后重新检查。")
         with self.lock:
             self.last_preflight = result
         return result
@@ -583,7 +583,7 @@ class Updater:
                 if sys.platform == "win32":
                     needed += (self.base / "AssetTeam.exe").stat().st_size
                 if shutil.disk_usage(work).free < needed:
-                    raise ValueError("更新磁盘空间不足，无法保存安装包和原资料库恢复点。")
+                    raise ValueError("更新磁盘空间不足，无法保存安装包和原存储库恢复点。")
                 directory = Path(tempfile.mkdtemp(prefix=f"{version}-", dir=work))
                 if cached:
                     self.phase = "preflight"
@@ -607,13 +607,13 @@ class Updater:
                 deadline = time.monotonic() + 180
                 while self.network_busy() or self.desktop_busy():
                     if time.monotonic() >= deadline:
-                        raise ValueError("还有传输或资料库操作未完成，请稍后再试。")
+                        raise ValueError("还有传输或存储库操作未完成，请稍后再试。")
                     time.sleep(.25)
                 with self.activity:
                     self.draining = True
                     if not self.activity.wait_for(lambda: self.active == 0, timeout=180):
                         raise ValueError("还有传输未完成，请稍后再试。")
-                self.phase, self.message = "checkpoint", "正在备份资料库索引和设置"
+                self.phase, self.message = "checkpoint", "正在备份存储库索引和设置"
                 with closing(sqlite3.connect((root / "library.sqlite3").as_uri()+"?mode=ro", uri=True)) as db:
                     if db.execute("SELECT 1 FROM maintenance_jobs WHERE state IN ('running','pausing') LIMIT 1").fetchone():
                         raise ValueError("请等待存储维护作业完成后再更新。")

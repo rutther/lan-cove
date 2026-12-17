@@ -38,7 +38,7 @@ function confirmPurge(source,target,description,action){
 // All operations are bound to the directory and revision shown at selection time.
 export async function renderBin(host,info,directories,search,active,refresh){
   const sources=directories.length>1?directories.map(d=>({...d,source:d.key})):
-    [{current:true,name:info.library_name||"当前资料库",folders:info.folders}];
+    [{current:true,name:info.library_name||"当前存储库",folders:info.folders}];
   const results=await Promise.allSettled(sources.map(async d=>{
     if(!d.current&&!d.source)throw new Error("目录暂时不可用");
     return readBin(d,search);

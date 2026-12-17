@@ -1,6 +1,6 @@
 import {renderBin} from "./recycle-bin.js";
 import {tagChip,tagStrip,tagPicker} from "./tags.js";
-import {$,api,atDirectory,escape as h,enc,fmt,date,notify,folderPath,folderTrail,folderOptions,copy,versionLabel,newRequestKey} from "./common.js";
+import {$,api,atDirectory,escape as h,enc,fmt,date,notify,folderPath,folderTrail,folderOptions,copy,versionLabel,newRequestKey,storageName} from "./common.js";
 import {directoryBatch,destinationForm,assetForm,groupForm,versionForm,decision,locationForm,manageTags,saveFilter,moveForm,trashForm,trashedGroupsForm} from "./forms.js";
 import {groupTree,groupColors,toggleBranch} from "./groups.js";
 import {mountOverview,overviewMarkup} from "./overview.js";
@@ -105,9 +105,9 @@ function localCollection(){
   if(!sharedView()&&(!info?.local_directories||directorySummaries.length<2))return null;
   if(path==="#/"){
     const params=route().params;
-    if([...params.keys()].every(k=>["kind","sort","q"].includes(k))){
+    if([...params.keys()].every(k=>["kind","sort","q","type","tag","extension"].includes(k))){
       if(params.get("kind")==="scene")return "scenes";
-      if(sharedView()&&!params.has("kind"))return "assets";
+      if(!params.has("kind"))return "assets";
     }
   }
   if(path===localScenes)return "scenes";
@@ -197,7 +197,7 @@ function localNav(collection){
     if(!verified.length)return "—";
     return verified.reduce((sum,row)=>sum+row[field],0)+(verified.length<directorySummaries.length?"+":"");
   };
-  return '<section class="nav-section"><div class="nav-heading"><h2>'+(sharedView()?"共享目录 · 只读":"所有文件目录")+'</h2></div>'+
+  return '<section class="nav-section"><div class="nav-heading"><h2>'+(sharedView()?"共享目录 · 只读":"全部存储库")+'</h2></div>'+
     scopeRow("scope-local-assets","全部资产",total("asset_count"),localAssets,collection==="assets")+
     scopeRow("scope-local-scenes","全部场景",total("scene_count"),localScenes,collection==="scenes")+'</section>';
 }
@@ -216,6 +216,7 @@ function directoryHref(collection, source, folder, query, sort=route().params.ge
 const closedSources=new Set(JSON.parse(sessionStorage.getItem("closed-sources")||"[]"));
 // Resolve names once per response so confirmation dialogs use the same targets as the rail.
 function namedDirectories(rows){
+  rows=rows.map(d=>({...d,name:storageName(d.name,d.root)}));
   const names=rows.map(d=>{
     if(rows.filter(r=>r.name===d.name).length===1)return d.name;
     return d.root?.split(/[\\/]/).pop()||d.name;
@@ -321,7 +322,7 @@ async function directoryList(collection,params,token){
   updateBin(false);
   $("#nav").innerHTML=localNav(!source?collection:null)+directoryBranches(directories,collection,source,folder,query);
   $("#nav").scrollTop=scroll;
-  $("#library-identity").hidden=true;
+  $("#library-identity").hidden=!info.desktop_settings;
   const items=[], groups=[], byId=new Map(), names=new Set();
   const tags=params.getAll("tag"),ext=params.get("extension")?.toLowerCase(),type=params.get("type");
   current=null;version=null;selected=null;lastList=location.hash||localAssets;
@@ -459,7 +460,7 @@ function sidebar(p, query=p) {
   const nav=$("#nav"),focus=nav.contains(document.activeElement)?document.activeElement.id:"";
   const href=id=>scopeHref(query,id);
   const scenes=sceneCollection(p);
-  $("#library-identity").hidden=!info.library_name;
+  $("#library-identity").hidden=!info.desktop_settings;
   const multi=info.local_directories && directorySummaries.length>1;
   const source=directorySummaries.find(d=>d.current)?.key;
   const sceneRail=multi ? directoryBranches(directorySummaries,scenes?"scenes":"assets",source,group,"",["scenes"]) : sceneNavigation(group,scenes);
@@ -634,7 +635,7 @@ async function list(p,token) {
     emptyGroup=deleted.total===0;
   }
   const emptySearch=(scenes?filtered:narrowed)||missingGroup||(trash&&!!folder);
-  let emptyTitle="资料库里还没有资产";
+  let emptyTitle="存储库里还没有资产";
   if(missingGroup)emptyTitle="请选择其他资产组";
   else if(scenes)emptyTitle=emptySearch?"没有匹配的场景":info.guest?"此共享范围内没有场景":"还没有三维场景";
   else if(emptySearch)emptyTitle="没有匹配的资产";
@@ -680,7 +681,7 @@ async function list(p,token) {
     result.items.length?(modality!=="list"?'<div class="gallery">'+result.items.map(card).join("")+'</div>':'<div class="list-head"><b>资产名称</b><span>资产组</span><span>类型</span><span>版本</span><span title="当前版本可见文件大小">文件大小</span><span></span></div>'+result.items.map(listRow).join("")):
       '<div class="empty">'+icon+'<h2>'+emptyTitle+'</h2>'+
       (scenes && !emptySearch && !folder && info.library_name
-        ? '<p class="help">当前资料库：'+h(info.library_name)+'</p>'+(info.desktop_settings?btn("选择其他资料库","desktop-settings"):"") : "")+
+        ? '<p class="help">当前存储库：'+h(info.library_name)+'</p>'+(info.desktop_settings?btn("选择其他存储库","desktop-settings"):"") : "")+
       (emptySearch?btn("重置筛选条件","clear"):direct?btn("查看子组资产","show-children"):trash||scenes?"":btn("新建资产","new","primary"))+'</div>')+
     (result.total>result.limit?'<div class="pagination">'+(result.offset?btn("上一页","prev"):"")+'第 '+(1+Math.floor(result.offset/result.limit))+' 页 / '+Math.ceil(result.total/result.limit)+' 页'+(result.offset+result.limit<result.total?btn("下一页","next"):"")+'</div>':"")+
     (emptyGroup?'<div class="ranges">'+btn(allowTrash?"删除资产组":"删除空组","delete-group","quiet danger")+'</div>':"");
@@ -695,7 +696,7 @@ async function list(p,token) {
   if(filtersOpen)main.querySelector(".filter-disclosure").open=true;
   if(focus)document.getElementById(focus)?.focus({preventScroll:true});
   if(tree){
-    const rootLabel=group||unassigned||trash||scenes?title:"资料库";
+    const rootLabel=group||unassigned||trash||scenes?title:"存储库";
     overview=mountOverview($(".asset-graph-shell"),visibleTree(info),result.items,folder,rootLabel,!narrowed&&!trash&&!direct&&result.total<=result.limit,{
       active:()=>picking,
       has:id=>picked.has(id),
@@ -927,6 +928,7 @@ async function render(refresh=false) {
       directorySummaries=namedDirectories(summaries);
       const activeDirectory=directorySummaries.find(d=>d.current);
       if(activeDirectory&&data.local_directories)data.library_name=activeDirectory.name;
+      else if(data.local)data.library_name=storageName(data.library_name,data.root);
       localIndexTime=0;
       info=data;
       if(!newFolder && history.state?.instance===data.instance_id)newFolder=history.state.newFolder;
@@ -939,8 +941,7 @@ async function render(refresh=false) {
       else version.removeAttribute("href");
       version.setAttribute("aria-label","当前版本 "+version.textContent+(data.can_manage?"，查看软件版本更新":""));
       const identity=$("#library-identity");
-      identity.querySelector("strong").textContent=data.library_name||"";
-      identity.hidden=!data.library_name;
+      identity.hidden=!data.desktop_settings;
       $("#open-library-picker").hidden=!data.desktop_settings;
       $("#guest-help").hidden=!!data.can_manage;
       $("#key-management").hidden=!data.can_manage;
@@ -973,13 +974,13 @@ async function render(refresh=false) {
         indicator.disabled=false;
         indicator.dataset.act="location";
         indicator.setAttribute("aria-haspopup","dialog");
-        indicator.textContent="本机资料库";
+        indicator.textContent="存储位置";
       }else{
         indicator.removeAttribute("aria-haspopup");
         indicator.disabled=false;
         indicator.dataset.act=data.can_manage?"manage-keys":"enter-key";
         indicator.textContent=data.can_manage?"访问密钥":data.access_key?"密钥 · "+data.member_name:
-          data.member_name && !data.guest?"团队资料库 · "+data.member_name:"输入访问密钥";
+          data.member_name && !data.guest?"团队存储库 · "+data.member_name:"输入访问密钥";
         if(/^#\/(desk|members|projects|job|assets|asset|uses)(\/|$)/.test(location.hash)){
           location.replace("/team/"+location.hash);
           return;
@@ -1000,7 +1001,7 @@ async function render(refresh=false) {
         await loadDirectoryIndex("assets",token);
         if(token!==generation)return;
         $("#nav").innerHTML=localNav(null)+directoryBranches(directorySummaries,null,null,null,"");
-        $("#library-identity").hidden=true;
+        $("#library-identity").hidden=!info.desktop_settings;
         updateBin(true);
       }else sidebar(route().params);
       await renderBin(main,info,directorySummaries,input.value,()=>generation===token,refreshTrash);
@@ -1042,13 +1043,13 @@ async function render(refresh=false) {
       $("#team-workspace").hidden=true;
       document.body.classList.add("member-readonly");
       const indicator=$(".local-indicator");
-      indicator.textContent="团队资料库 · 仅限邀请";
+      indicator.textContent="团队存储库 · 仅限邀请";
       indicator.removeAttribute("data-act");
       indicator.removeAttribute("aria-haspopup");
       indicator.disabled=true;
       $("#key-management").hidden=true;
       $("#recycle-bin").hidden=true;
-      main.innerHTML='<h1>访问资料库</h1><p>输入负责人发给你的 8 位访问密钥。</p><a class="primary" href="/library-ui/access.html">输入访问密钥</a>';
+      main.innerHTML='<h1>访问存储库</h1><p>输入负责人发给你的 8 位访问密钥。</p><a class="primary" href="/library-ui/access.html">输入访问密钥</a>';
       return;
     }
     main.innerHTML='<p class="body-error" role="alert">'+h(err.message)+'</p>'+btn("重新读取","reload");
@@ -1244,10 +1245,10 @@ document.addEventListener("click",async e=>{
       case "edit-group":{
         const g=info.folders.find(f=>f.id===r.params.get("folder"));
         if(g)groupForm(info,g.parent,afterFolder,g);break;}
-      case "location":locationForm(info);break;
+      case "location":locationForm(info,directorySummaries);break;
       case "desktop-settings":
         await api("/desktop/settings","POST",{});
-        notify("已打开桌面资料库列表。");break;
+        notify("已打开桌面存储库列表。");break;
       case "open-directory":{
         b.disabled=true;
         try {
@@ -1440,7 +1441,7 @@ async function refreshDirectoryAvailability(){
     const {directories}=await api(directoryEndpoint(info));
     if(token!==generation)return;
     const signature=rows=>JSON.stringify(rows.map(d=>[d.key,d.binding,d.name,d.asset_count,d.scene_count,d.trash]));
-    if(signature(directories)!==signature(directorySummaries)){
+    if(signature(namedDirectories(directories))!==signature(directorySummaries)){
       await render(true);
     }
   }catch(error){

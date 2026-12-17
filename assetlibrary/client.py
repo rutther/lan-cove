@@ -13,7 +13,7 @@ from .snapshots import relative_name
 
 class DirectOnly(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise Problem("服务返回重定向，请核对选定的资料库地址。")
+        raise Problem("服务返回重定向，请核对选定的存储库地址。")
 
 
 def recover(locator, destination, server, token=None):
@@ -24,13 +24,13 @@ def recover(locator, destination, server, token=None):
         raise Problem("无法读取工程定位文件，请确认所选工程目录与文件内容。") from exc
     if not isinstance(identity, dict) or any(not isinstance(identity.get(key), str) or not identity[key].strip()
                                               for key in ("library_id", "work_id", "snapshot_id")):
-        raise Problem("定位文件缺少资料库、作品或版本标识。")
+        raise Problem("定位文件缺少存储库、作品或版本标识。")
     endpoint = server or identity.get("server")
     if not isinstance(endpoint, str) or not endpoint:
         raise Problem("这份旧定位文件未登记服务地址，请用 --server 指定正在运行的库。")
     parts = urlsplit(endpoint)
     if parts.scheme not in ("http","https") or not parts.hostname or parts.username or parts.password or parts.path not in ("","/") or parts.query or parts.fragment:
-        raise Problem("请选择有效的资料库 HTTP 服务地址。")
+        raise Problem("请选择有效的存储库 HTTP 服务地址。")
     if not server and parts.hostname not in ("127.0.0.1","localhost","::1"):
         raise Problem("请用 --server 确认这份定位文件指向的远程服务地址。")
     headers = {"X-Library-Request":"1","X-Library-ID":identity["library_id"]}
@@ -43,12 +43,12 @@ def recover(locator, destination, server, token=None):
         try:
             return client.open(Request(endpoint.rstrip("/")+route,headers=headers),timeout=60)
         except HTTPError as exc:
-            raise Problem(f"资料库请求失败（HTTP {exc.code}），请核对库身份、项目授权和源件状态。") from exc
+            raise Problem(f"存储库请求失败（HTTP {exc.code}），请核对库身份、项目授权和源件状态。") from exc
         except URLError as exc:
-            raise Problem("无法连接定位文件指定的资料库。") from exc
+            raise Problem("无法连接定位文件指定的存储库。") from exc
     with read("/api/v2/info") as response:
         if json.load(response)["library_id"]!=identity["library_id"]:
-            raise Problem("当前服务与定位文件的资料库身份不同。")
+            raise Problem("当前服务与定位文件的存储库身份不同。")
     with read("/api/v2/snapshots/"+quote(identity["snapshot_id"],safe="")+"/manifest") as response:
         manifest=json.load(response)
     if any(manifest[k]!=identity[k] for k in ("work_id","snapshot_id","library_id")):

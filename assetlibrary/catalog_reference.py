@@ -51,7 +51,7 @@ READ = ("限当前可见范围。目录密钥只可读取授权组内的有效�
         "Reads visible records. Folder keys are limited to live assets in their allowed groups. LAN guests may read live assets when browsing is enabled.")
 DOWNLOAD = ("目录密钥需有 can_download 且可访问目标组。共享库同时校验固定版本的取源权限。",
             "Folder keys require can_download and access to the target group. Version source rights also apply in a shared library.")
-OWNER = ("需要资料库管理权限。", "Requires library management access.")
+OWNER = ("需要存储库管理权限。", "Requires library management access.")
 DESKTOP = ("需要服务电脑的桌面管理入口。", "Requires the desktop management endpoint on the host.")
 PUBLIC = ("公开接口定义。", "Public API description.")
 SCOPES = {
@@ -68,7 +68,7 @@ SCOPES = {
     ("GET", "/versions/{version}/files/{ordinal}"): DOWNLOAD,
     ("GET", "/versions/{version}/open/{ordinal}"): DOWNLOAD,
     ("GET", "/view/{version}/{ordinal}/{relative}"): DOWNLOAD,
-    ("POST", "/versions/{version}/files/{ordinal}/export"): ("仅在单机资料库模式可用。", "Available in single-computer library mode."),
+    ("POST", "/versions/{version}/files/{ordinal}/export"): ("仅在单机存储库模式可用。", "Available in single-computer library mode."),
     ("POST", "/desktop/settings"): DESKTOP,
     ("GET", "/shared-directories"): ("仅限已开启跨目录共享的免密访客。读取详情、封面和下载时原样使用返回的资产和版本 ID。",
                                      "LAN guests only, with folder sharing enabled. Use the returned asset and version IDs unchanged for details, covers and downloads."),
@@ -189,7 +189,7 @@ ERRORS = {
     416:("无法满足该字节范围。","The requested byte range is unsatisfiable."),
     422:("登记的原件或目录条件未满足。","A registered original or filesystem prerequisite is missing."),
     428:("请提供读取素材时返回的 rev。","Supply the rev from the last asset read."),
-    503:("登记的磁盘离线，或暂时无法读取资料库。","The registered disk is offline or the database is unavailable."),
+    503:("登记的磁盘离线，或暂时无法读取存储库。","The registered disk is offline or the database is unavailable."),
 }
 
 def describe_operations(paths,schemas):

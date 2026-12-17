@@ -62,7 +62,7 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
             if not isinstance(data, dict):
                 raise Problem("更新操作无效。")
             if updater.recovery_error and data.get("action") not in ("recover","verify","open_window"):
-                raise Problem("请先处理资料库恢复。",409)
+                raise Problem("请先处理存储库恢复。",409)
             if data.get("action") == "verify" and updater.recovery_error and not updater.recovering:
                 updater.verify_restart(lib.root,updater.launch["port"])
             elif data.get("action") == "recover":
@@ -98,10 +98,10 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
             raise Problem("本机管理入口只接受服务电脑的本地连接。",403)
         if request.method not in {"GET","HEAD","OPTIONS"}:
             if request.headers.get("X-Library-Request")!="1":
-                raise Problem("写入请求需由本资料库发起。",403)
+                raise Problem("写入请求需由本存储库发起。",403)
             origin=request.headers.get("Origin")
             if origin and origin != request.host_url.rstrip("/"):
-                raise Problem("页面来源与当前资料库不一致。",403)
+                raise Problem("页面来源与当前存储库不一致。",403)
         if request.endpoint == "catalog.spec" and request.method in ("GET","HEAD"):
             return  # The API schema contains no records or session information.
         if not request.path.startswith("/api/") or request.endpoint in ("access_login","owner_login","access_logout"):
@@ -109,7 +109,7 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
         with lib.connect() as db:
             expected_instance = request.headers.get("X-Library-Instance")
             if expected_instance and db.execute("SELECT instance_id FROM library_identity").fetchone()[0] != expected_instance:
-                raise Problem("资料库已切换，请刷新页面后再操作。",409)
+                raise Problem("存储库已切换，请刷新页面后再操作。",409)
             g.actor = team.actor_from_session(db,request.cookies.get("asset_team_session")) if shared else lookup(db,"members","lead")
             if shared:
                 on_console=access_keys.local_owner_request() and app.config.get("OWNER_PORT")==request.environ.get("SERVER_PORT")
@@ -244,7 +244,7 @@ def create_app(root, *, shared=False, host="127.0.0.1", lan_browse=False, update
     @app.errorhandler(sqlite3.OperationalError)
     def db_error(err):
         app.logger.exception("Database operation failed")
-        return api_error("资料库写入或读取失败，请检查磁盘空间和目录权限后重试。",503)
+        return api_error("存储库写入或读取失败，请检查磁盘空间和目录权限后重试。",503)
 
     @app.errorhandler(OSError)
     def io_error(err):

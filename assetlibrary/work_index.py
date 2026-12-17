@@ -38,7 +38,7 @@ def page(lib, desktop, args):
         name = saved["name"]
         if desktop and sum(row["name"] == name for row in entries) > 1:
             name = Path(saved["root"]).name or name
-        directory = dict(key=key, name=name, current=here)
+        directory = dict(key=key, name=known_libraries.display_name(name, saved["root"] if desktop else None), current=here)
         try:
             with local_catalogs.saved_index(saved) as db:
                 identity = db.execute("SELECT library_id,instance_id FROM library_identity").fetchone()

@@ -16,7 +16,7 @@ from .library import Problem
 def read_identity(path):
     database = Path(path) / "library.sqlite3"
     if not database.is_file():
-        raise ValueError("此目录没有资料库数据库。请选择包含 library.sqlite3 的目录。")
+        raise ValueError("此目录没有存储库数据库。请选择包含 library.sqlite3 的目录。")
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -25,7 +25,7 @@ def read_identity(path):
         if "library_identity" in tables:
             row = db.execute("SELECT name,library_id,instance_id FROM library_identity").fetchone()
             if row is None:
-                raise ValueError("资料库身份记录缺失。")
+                raise ValueError("存储库身份记录缺失。")
             return dict(row)
         asset_fields = {row["name"] for row in db.execute("PRAGMA table_info(assets)")}
         version_fields = {row["name"] for row in db.execute("PRAGMA table_info(versions)")}
@@ -38,7 +38,7 @@ def check_remembered(path, saved):
     identity = read_identity(path)
     for key in ("library_id", "instance_id"):
         if saved.get(key) and identity.get(key) != saved[key]:
-            raise ValueError("这个位置的资料库已更换。请重新选择要打开的库。")
+            raise ValueError("这个位置的存储库已更换。请重新选择要打开的库。")
     return identity
 
 
@@ -75,7 +75,7 @@ def startup_library(home):
         raise ValueError("已登记的文件目录暂时不可用，请连接原磁盘。" + (" " + failure if failure else ""))
     path = home / "Library"
     if path.exists() and any(path.iterdir()):
-        raise ValueError("默认目录缺少资料库数据库，请确认原目录。")
+        raise ValueError("默认目录缺少存储库数据库，请确认原目录。")
     return path, {}
 
 
@@ -241,7 +241,7 @@ class DesktopService:
         root = self.lib.root
         check_remembered(root, record["identity"])
         if not root.samefile(record["root"]):
-            raise ValueError("请选择更新前的资料库："+record["root"])
+            raise ValueError("请选择更新前的存储库："+record["root"])
         launch = record["launch"]
         port = int(self.server.effective_port)
         if (self.host, port, self.shared) == (launch["host"], launch["port"], launch["shared"]):
@@ -269,7 +269,7 @@ class DesktopService:
             known_libraries.remember(self.preferences.parent, self.lib.root, self.identity, opened=opened, network=network)
             self.bookmark_error = ""
         except (OSError, sqlite3.Error):
-            self.bookmark_error = "当前库已打开，未能写入已知资料库列表。"
+            self.bookmark_error = "当前库已打开，未能写入已知存储库列表。"
 
     def close_views(self):
         with self.view_lock:

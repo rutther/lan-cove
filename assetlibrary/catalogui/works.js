@@ -1,4 +1,4 @@
-import {newRequestKey} from "./common.js";
+import {storageName,newRequestKey} from "./common.js";
 const $ = id => document.getElementById(id);
 const body = $("content");
 const html = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -43,6 +43,7 @@ async function render() {
     const data=await api("/works?"+new URLSearchParams({summary:1,q:search,source,locale,channel,cursor:pageCursor}));
     if(seq!==generation)return;
     sources=data.directories;
+    $("library-name").textContent=sources.find(d=>d.current)?.name||storageName(library.name);
     nextPage=data.next_cursor;
     const directories=new Map(sources.map(d=>[d.key,d]));
     const name=d=>d.name+(sources.filter(s=>s.name===d.name).length>1?" · "+d.key.slice(0,6):"");
@@ -272,7 +273,7 @@ body.addEventListener("click",e=>{
 body.addEventListener("keydown",e=>{if(e.key==="Enter" && e.target.matches("#q,#locale,#channel"))act("filter").catch(error);});
 $("cancel").onclick=()=>$("action").close();
 window.addEventListener("hashchange",()=>refresh().catch(error));
-try{library=await api("/info");$("library-name").textContent=library.name;await refresh();
+try{library=await api("/info");$("library-name").textContent=storageName(library.name);await refresh();
   if(location.search.includes("new=1")&&!location.hash){
     source=sources.find(d=>d.current)?.key||"";
     history.replaceState(null,"","?from=directory");

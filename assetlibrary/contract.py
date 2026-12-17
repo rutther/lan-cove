@@ -65,7 +65,7 @@ def contract():
     def upload(schema):
         return {"required":True,"content":{"application/json":{"schema":schema},"multipart/form-data":{"schema":obj(
             {"meta":{"type":"string","description":"JSON 编码的元数据"},"files":array({"type":"string","format":"binary"})},["meta"])}}}
-    endpoint("/info","get","资料库、目录、类型与标签","Info")
+    endpoint("/info","get","存储库、目录、类型与标签","Info")
     endpoint("/versions/{version}/scene-package","get","按固定版本打包场景、模型、附件和离线预览",media="application/zip",query={"check":{"enum":["1"]}})
     paths["/versions/{version}/scene-package"]["get"]["responses"]["200"]["content"]["application/json"]={"schema":obj({"models":integer})}
     schemas["SceneUsage"]=obj({"items":array(obj({"id":string,"name":string,"version":integer,"count":integer})),"unreadable":integer})
@@ -143,7 +143,7 @@ def contract():
     scene_place=obj(location|{"sourceIndex":integer},["id","folder","sourceIndex"])
     schemas["ImportReceipt"]=obj({"assets":array(places),"reused":array(places),"scenes":array(scene_place),"reusedScenes":array(scene_place),
                                   "completedAssets":array(string),"newFileBytes":integer},["assets","reused","scenes","reusedScenes","newFileBytes"])
-    endpoint("/scene-import","post","将所选场景和资产加入当前资料库","ImportReceipt",code=201,
+    endpoint("/scene-import","post","将所选场景和资产加入当前存储库","ImportReceipt",code=201,
              body={"required":True,"content":{"multipart/form-data":{"schema":obj({"file":{"type":"string","format":"binary"},
                  "plan":{"type":"string","contentMediaType":"application/json","contentSchema":ref("ImportPlan")}},["file","plan"])}}})
     endpoint("/view/{version}/{ordinal}/{relative}","get","读取隔离预览中的相对资源",media="application/octet-stream")

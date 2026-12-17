@@ -24,7 +24,7 @@ def authorize(lib,shared):
                 raise Problem("找不到该项目记录。",404)
     elif shared and g.actor["role"]!="lead":
         if name not in ("info","works","get_work","shots","versions","snapshot","history","view","review","submit_receipt","freeze","read_content","resolve","members"):
-            raise Problem("该操作需要资料库负责人权限。",403)
+            raise Problem("该操作需要存储库负责人权限。",403)
         if name in ("freeze","review","submit_receipt"):
             with lib.connect() as db:
                 key=args.get("key") or (lookup(db,"work_versions",args["sid"])["work_id"] if "sid" in args else object_body().get("work_id"))
@@ -88,7 +88,7 @@ def register(api,lib,shared,write):
         data=object_body()
         with lib.connect() as db:
             if data.get("library_id")!=db.execute("SELECT library_id FROM library_identity").fetchone()[0]:
-                raise ProductionError("WRONG_LIBRARY","请重新连接工程对应的资料库。")
+                raise ProductionError("WRONG_LIBRARY","请重新连接工程对应的存储库。")
             items=data.get("members")
             if not isinstance(items,list) or len(items)>2000:raise Problem("每批最多解析 2000 个文件。")
             result=[]

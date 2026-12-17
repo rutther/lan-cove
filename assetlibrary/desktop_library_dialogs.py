@@ -62,7 +62,8 @@ def absent_drive(root):
 
 def library_title(record):
     """Display recorded project context, or distinguish a generic folder by its parent."""
-    name = record.get("name") or record.get("library_id") or "—"
+    from .known_libraries import display_name
+    name = display_name(record.get("name"), record.get("root")) or record.get("library_id") or "—"
     project = record.get("project_name") or record.get("project")
     if not project and record.get("root"):
         path = Path(record["root"])
@@ -137,7 +138,7 @@ class LibraryList(ttk.Frame):
         self.buttons.clear()
         if not records:
             ttk.Label(
-                self.rows, text=self.tr("暂无其他资料库"), style="Muted.TLabel"
+                self.rows, text=self.tr("暂无其他存储库"), style="Muted.TLabel"
             ).grid(sticky="w", pady=12)
         for i, record in enumerate(records):
             row = ttk.Frame(self.rows, padding=(4, 4))
@@ -212,7 +213,7 @@ def library_paths(name, parent, archive=None):
 
 
 def library_form(parent, tr, restoring, default_parent, confirm):
-    title = tr("从备份恢复" if restoring else "新建资料库")
+    title = tr("从备份恢复" if restoring else "新建存储库")
     win, body, footer, present = _window(parent, title)
     name = StringVar()
     folder = StringVar(value=str(default_parent))
@@ -248,7 +249,7 @@ def library_form(parent, tr, restoring, default_parent, confirm):
         pick_zip = ttk.Button(archive_row, text=tr("选择备份…"), command=browse_zip)
         pick_zip.grid(row=0, column=1, padx=(6, 0))
         row += 1
-    ttk.Label(body, text=tr("副本名称" if restoring else "资料库名称")).grid(
+    ttk.Label(body, text=tr("副本名称" if restoring else "存储库名称")).grid(
         row=row, column=0, sticky="w"
     )
     row += 1
@@ -280,7 +281,7 @@ def library_form(parent, tr, restoring, default_parent, confirm):
 
     ttk.Button(
         footer,
-        text=tr("恢复为独立副本" if restoring else "创建资料库"),
+        text=tr("恢复为独立副本" if restoring else "创建存储库"),
         command=submit,
         style="Primary.TButton",
     ).pack(side="right")
@@ -290,7 +291,7 @@ def library_form(parent, tr, restoring, default_parent, confirm):
 
 def show_result(parent, tr, restoring, path, name, current, open_created, warning=None):
     win, body, footer, present = _window(
-        parent, tr("已恢复独立副本" if restoring else "资料库已创建")
+        parent, tr("已恢复独立副本" if restoring else "存储库已创建")
     )
     ttk.Label(body, text=name, style="PanelTitle.TLabel", wraplength=400).grid(
         row=0, column=0, sticky="w"
@@ -302,11 +303,11 @@ def show_result(parent, tr, restoring, path, name, current, open_created, warnin
         body,
         text=tr("当前仍在使用 {name}", name=current)
         if current
-        else tr("尚未打开资料库"),
+        else tr("尚未打开存储库"),
     ).grid(row=2, column=0, sticky="w")
     if warning:
         ttk.Label(
-            body, text=tr("未能保存资料库书签，可从上方路径打开。"), wraplength=390
+            body, text=tr("未能保存存储库书签，可从上方路径打开。"), wraplength=390
         ).grid(row=3, column=0, sticky="w")
 
     def go():
@@ -315,7 +316,7 @@ def show_result(parent, tr, restoring, path, name, current, open_created, warnin
 
     ttk.Button(
         footer,
-        text=tr("打开恢复副本" if restoring else "打开新资料库"),
+        text=tr("打开恢复副本" if restoring else "打开新存储库"),
         command=go,
         style="Primary.TButton",
     ).pack(side="right")

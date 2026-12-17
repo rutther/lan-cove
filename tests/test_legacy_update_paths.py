@@ -45,5 +45,5 @@ class LegacyReceiptPathTest(unittest.TestCase):
                     # Even a matching identity on a copied database must not authorize a new path.
                     record["root"] = str(home)
                     update_recovery.atomic_json(updater.receipt_path, record)
-                    with self.assertRaisesRegex(ValueError, "请选择更新前的资料库"):
+                    with self.assertRaisesRegex(ValueError, "请选择更新前的存储库"):
                         updater.bind_library(root, "127.0.0.1", 18786, False, False)

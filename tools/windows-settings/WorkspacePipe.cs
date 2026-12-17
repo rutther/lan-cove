@@ -33,7 +33,7 @@ namespace LanCoveSettings
             var result = new TaskCompletionSource<Record>();
             if (closed)
             {
-                result.SetException(new IOException("与资料库服务的连接已关闭。"));
+                result.SetException(new IOException("与存储库服务的连接已关闭。"));
                 return result.Task;
             }
             int id = ++sequence;
@@ -97,7 +97,7 @@ namespace LanCoveSettings
             var pending = waiting.Values.ToList();
             waiting.Clear();
             foreach (var call in pending)
-                call.TrySetException(new IOException("与资料库服务的连接已关闭。"));
+                call.TrySetException(new IOException("与存储库服务的连接已关闭。"));
             output.Dispose();
         }
     }

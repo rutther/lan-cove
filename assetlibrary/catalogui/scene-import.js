@@ -129,7 +129,7 @@ function groupRow(key){
 function locations(errorMessage=""){
  step="locations";
  frame(escapeText(draft.file)+' · '+(draft.archiveBytes?fileSize(draft.archiveBytes):'0 B'),stepNav(1)+'<div class="imp-body imp-locations"><h3>导入后放在哪里？</h3>'+(errorMessage?'<p role="alert" class="imp-error">'+escapeText(errorMessage)+'</p>':'')+groupRow("scenes")+groupRow("assets")+'</div>',
- '<small>确认后添加到当前资料库'+libraryLabel+'</small><div class="imp-actions">'+btn("back","上一步")+btn("commit","确认导入",true)+'</div>');
+ '<small>确认后添加到当前存储库'+libraryLabel+'</small><div class="imp-actions">'+btn("back","上一步")+btn("commit","确认导入",true)+'</div>');
 }
 function requestHeaders(extra) {
   return {"X-Library-Request":"1","X-Library-Instance":info.instance_id,...extra};
@@ -180,7 +180,7 @@ function showReceipt(data) {
     ((reusedScenes.length||data.reused.length)?'库中已有 '+reusedScenes.length+' 个场景、'+data.reused.length+' 项资产。':'')+'</p>'+
     (data.completedAssets?.length?'<p>补全已有资产的版本 · '+data.completedAssets.length+'</p>':'')+
     '<p>新增原件占用 '+fileSize(data.newFileBytes||0)+'</p><small>相同文件只保存一份，已有文件不重复占用空间。</small>'+(links?'<details class="imp-receipt"><summary>查看本次导入的场景</summary>'+links+'</details>':'')+'</div>',
-    '<small>已保存到当前资料库'+libraryLabel+'</small><div class="imp-actions">'+(assets.length?btn("view-assets","查看资产",!sceneList.length):"")+(sceneList.length?btn("view-scenes","查看场景",true):"")+'</div>');
+    '<small>已保存到当前存储库'+libraryLabel+'</small><div class="imp-actions">'+(assets.length?btn("view-assets","查看资产",!sceneList.length):"")+(sceneList.length?btn("view-scenes","查看场景",true):"")+'</div>');
   for(const link of shell.querySelectorAll(".imp-receipt a"))link.onclick=()=>dlg.close();
 }
 async function commit(){

@@ -688,7 +688,7 @@ def register_catalog(app,lib,shared,updater=None):
         base=root/v["asset"]/("V"+str(v["num"]))/str(ordinal)
         dest=(base/name).resolve()
         if not dest.is_relative_to(lib.root) or not dest.is_relative_to(root):
-            raise Problem("副本路径超出资料库目录。")
+            raise Problem("副本路径超出存储库目录。")
         base.mkdir(parents=True,exist_ok=True)
         def verify():
             with dest.open("rb") as stream:

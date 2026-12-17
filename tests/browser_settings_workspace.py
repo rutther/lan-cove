@@ -98,6 +98,14 @@ def local_tasks(browser, base, tmp, evidence, report):
     expect(page.locator('[data-page=locations]')).to_be_visible()
     page.reload()
     expect(page.locator("#disk-free")).not_to_be_empty()
+    expect(page.locator("#disk-used")).not_to_be_empty()
+    expect(page.locator("#disk-total")).not_to_be_empty()
+    for width in (1355, 1759, 2560, 1010):
+        page.set_viewport_size({"width":width,"height":820})
+        assert page.locator(".studio-nav a:visible").evaluate_all("nodes=>nodes.map(a=>a.getAttribute('href'))")==[
+            "/works/", "/library-ui/access.html#storage", "/library-ui/access.html#keys"]
+        assert page.evaluate("""()=>document.querySelector(".task-lookup").getBoundingClientRect().bottom <=
+            document.querySelector("#transfer-title").getBoundingClientRect().top""")
     if evidence: page.screenshot(path=evidence/"settings-storage.png")
     page.locator('a[href="#storage/import"]').click()
     source = tmp/"originals"

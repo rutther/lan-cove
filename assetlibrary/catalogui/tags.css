@@ -62,7 +62,13 @@
 .graph-all-tags .tagchip>span {white-space:normal;overflow-wrap:anywhere}
 .directory-info,.batch-target {display:grid;gap:12px;justify-items:start;padding:12px 0}
 .directory-info code,.batch-target code {overflow-wrap:anywhere;max-width:100%;font-size:13px}
-.directory-info a {display:inline-flex;align-items:center;border:1px solid currentColor;padding:8px 14px;border-radius:6px;text-decoration:none}
+.directory-info {width:100%;justify-items:stretch;gap:16px;grid-template-columns:minmax(0,1fr)}
+.store-location {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;align-items:center}
+.store-location+.store-location {border-top:1px solid var(--line);padding-top:16px}
+.store-location div,.store-location p {grid-column:1/-1;display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;overflow-wrap:anywhere}
+.store-location span,.store-location p {margin:0;font-size:13px;color:var(--muted)}
+.store-location .location-actions a {font-size:14px;color:var(--action-text,var(--action));text-underline-offset:4px}
+.store-location .location-actions a:hover {text-decoration:underline}
 .batch-target select,.tag-row input {min-width:0;width:100%}
 .studio .tag-row button {min-height:34px;padding:5px 12px;border:1px solid color-mix(in srgb,currentColor 32%,transparent)}
 .studio .tag-row:has([data-save]) {grid-template-columns:minmax(0,1fr) auto auto}

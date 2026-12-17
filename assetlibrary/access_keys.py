@@ -136,7 +136,7 @@ def register(app,lib,shared,host="127.0.0.1"):
     @app.post("/api/access/login")
     def access_login():
         if not shared:
-            raise Problem("请使用共享资料库的地址。",409)
+            raise Problem("请使用共享存储库的地址。",409)
         code=payload().get("code")
         now=int(time.time())
         peer=request.remote_addr or "unknown"
@@ -298,7 +298,7 @@ def register(app,lib,shared,host="127.0.0.1"):
     @app.post("/api/access/owner-login")
     def owner_login():
         if not shared:
-            raise Problem("请在本机管理入口打开资料库。",409)
+            raise Problem("请在本机管理入口打开存储库。",409)
         data=payload()
         password=data.get("password")
         peer="owner:"+str(request.remote_addr)

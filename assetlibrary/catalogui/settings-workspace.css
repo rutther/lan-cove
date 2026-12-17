@@ -14,7 +14,6 @@
   .wb .access-page #settings-nav .back-link:hover {color:var(--ink)}
 }
 .wb .access-page #settings-nav a[aria-current] {background:var(--fill);color:var(--ink);box-shadow:none;position:relative}
-.wb #settings-nav a[aria-current]::before {content:"";position:absolute;inset:27% auto 27% 0;width:3px;border-radius:2px;background:var(--accent)}
 .wb #settings-nav a[aria-current] svg {color:var(--accent)}
 .wb .access-page .settings-content {min-width:0;padding:24px clamp(20px,3vw,48px) 52px}
 .wb .access-page .settings-content>[data-view] {max-width:1060px}

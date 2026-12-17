@@ -106,7 +106,7 @@ def main(argv=None, *, resuming=False):
     from . import modeling
     modeling.parser(sub)
     serve=sub.add_parser("serve",help="打开制作工作区")
-    serve.add_argument("--data-dir",type=Path,help="资料库位置，默认沿用桌面启动器选中的库")
+    serve.add_argument("--data-dir",type=Path,help="存储库位置，默认沿用桌面启动器选中的库")
     serve.add_argument("--host",default="127.0.0.1")
     serve.add_argument("--port",type=int,default=8786)
     serve.add_argument("--team",action="store_true",help="启用组员登录与邀请")
@@ -123,11 +123,11 @@ def main(argv=None, *, resuming=False):
     recover=sub.add_parser("checkout",help="根据工程定位文件，从服务取回经过核验的固定版本")
     recover.add_argument("locator",type=Path)
     recover.add_argument("destination",type=Path)
-    recover.add_argument("--server",help="资料库 HTTP 地址")
+    recover.add_argument("--server",help="存储库 HTTP 地址")
     prepare=sub.add_parser("prepare-upgrade",help=argparse.SUPPRESS)
     prepare.add_argument("previous",type=Path)
     prepare.add_argument("oldversion")
-    sub.add_parser("resume-update",help="继续打开更新前的资料库")
+    sub.add_parser("resume-update",help="继续打开更新前的存储库")
     assistant = sub.add_parser("update-assistant",help="打开独立软件更新窗口")
     assistant.add_argument("--session",type=Path,required=True)
     rollback=sub.add_parser("recover-update",help="用更新前的程序打开恢复副本")
@@ -159,7 +159,7 @@ def main(argv=None, *, resuming=False):
             root=Path(launch["root"])
             actual=identity(root)
             if any(actual[k]!=record["identity"][k] for k in ("library_id","instance_id")):
-                raise ValueError("找不到更新前的资料库："+str(root))
+                raise ValueError("找不到更新前的存储库："+str(root))
             return main(["serve","--data-dir",str(root),"--host",launch["host"],"--port",str(launch["port"]),
                          "--no-browser"]+(["--team"] if launch["shared"] else [])+
                         (["--lan-browse"] if launch["lan_browse"] else []), resuming=True)
@@ -184,7 +184,7 @@ def main(argv=None, *, resuming=False):
             return 0
         if args.command=="backup":
             if not (args.data_dir/"library.sqlite3").is_file():
-                raise Problem("所选目录内没有资料库。")
+                raise Problem("所选目录内没有存储库。")
             backup_file(Library(args.data_dir),args.output);print(args.output);return 0
         if args.command=="demo":
             examples(Library(args.data_dir));return 0
@@ -212,7 +212,7 @@ def main(argv=None, *, resuming=False):
             try:
                 known_libraries.remember(updater.home,lib.root,identity(lib.root), opened=not resuming, source="serve")
             except (OSError,sqlite3.Error) as exc:
-                print(f"未能记录已打开的资料库：{exc}",file=sys.stderr)
+                print(f"未能记录已打开的存储库：{exc}",file=sys.stderr)
         if sys.platform.startswith("linux") and updater.base:
             command = [sys.executable, "-I", str(updater.base / "start.py"), *argv, "--data-dir",str(lib.root),
                        "--port", str(server.effective_port)]
@@ -246,7 +246,7 @@ def main(argv=None, *, resuming=False):
         message=f"无法完成操作 · {e}"
         pending=locals().get("updater")
         if pending and pending.checkpoint:
-            message+=f'\n原资料库保留。可执行 recover-update "{pending.checkpoint}" 打开更新前的副本。'
+            message+=f'\n原存储库保留。可执行 recover-update "{pending.checkpoint}" 打开更新前的副本。'
         if sys.stderr is None and sys.platform=="win32":
             import ctypes
             ctypes.windll.user32.MessageBoxW(None,message,"览库",0x10)

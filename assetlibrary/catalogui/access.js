@@ -61,7 +61,7 @@ function draw(){
   $("#reach-note").textContent=remote?(settings.lan_browse&&!settings.required?"局域网免密浏览已开启":"可通过局域网连接"):"仅本机，访客暂时无法连接";
   $("#connection").classList.toggle("connected",remote);
   $("#share-network").textContent=remote?"局域网共享已开启":"仅本机可访问";
-  $("#share-instruction").textContent=remote?"同一局域网内的设备可以连接到此资料库。":
+  $("#share-instruction").textContent=remote?"同一局域网内的设备可以连接到此存储库。":
     settings.shared?"共享服务仅监听本机地址。请在服务电脑的桌面设置中更改监听地址。":
     "在服务电脑打开「览库 · 设置」，进入「网络访问」，将「访问范围」设为「局域网共享」，再点「应用并重新连接」。";
   $("#live-policy").hidden=!settings.shared;
@@ -353,8 +353,6 @@ try{
   if(state.actor?.role==="lead"){
     info=await call("v1/info");
     pass=guestPass(info);
-    for(const target of document.querySelectorAll(".library-label,#rail-library"))target.textContent=info.library_name;
-    $("#rail-version").textContent=versionLabel(info);
     await refresh();$("#owner").hidden=false;
     $("#product-version").textContent=versionLabel(info);
     $("#product-version").setAttribute("aria-label","当前版本 "+versionLabel(info)+"，查看软件版本更新");

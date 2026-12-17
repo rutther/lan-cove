@@ -336,8 +336,12 @@ def run():
     goto(url2 + "#/local-assets")
     click(".local-indicator")
     expect(p.locator(".directory-info")).to_be_visible()
-    expect(p.locator(".directory-info strong")).to_have_text("副目录")
-    expect(p.locator(".directory-info code")).to_have_text(str(b.root))
+    locations = p.locator(".store-location")
+    expect(locations).to_have_count(3)
+    expect(locations.first.locator("strong")).to_have_text("副目录")
+    expect(locations.first.locator("code")).to_have_text(str(b.root))
+    expect(locations.first.locator('a[href="/api/backup"]')).to_have_count(1)
+    expect(locations.locator('a[href="/api/backup"]')).to_have_count(1)
     evidence("14-location")
     assert not errors, errors
 

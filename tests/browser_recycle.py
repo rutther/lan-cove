@@ -45,6 +45,20 @@ def main():
             click("#confirm")
             expect(page.locator("#editor")).not_to_be_visible()
         try:
+            # A bare home URL and its search / sort links must not fall back to one library.
+            page.goto(url)
+            ready()
+            expect(page.locator("#scope-local-assets")).to_be_visible()
+            for title in ("主目录", "副目录", "Example-0.1.0"):
+                expect(page.locator(".local-source:not(.scene-tree) .source-title").filter(has_text=title)).to_have_count(1)
+            capture("all-stores")
+            click("[data-act=tree]")
+            for title in ("主目录", "副目录", "Example-0.1.0"):
+                expect(page.locator(".graph-node-group").filter(has_text=title)).to_have_count(1)
+            capture("all-stores-tree")
+            click("[data-act=grid]")
+            page.goto(url+"#/?sort=name&q=独立样本")
+            expect(page.locator("#result-count")).to_have_text("3 项资产")
             key = catalog_key(second.root)
             route = url+"#/local-assets?source="+key+"&folder="+group_ids[0]
             page.goto(route)

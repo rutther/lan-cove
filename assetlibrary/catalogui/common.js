@@ -72,3 +72,11 @@ export function atDirectory(path,item){
   if(!item.binding)throw new Error("此目录需要先验证身份。");
   return path+(path.includes("?")?"&":"?")+new URLSearchParams({directory:item.source,binding:item.binding});
 }
+
+// Old installations used the product name as a placeholder. Keep identities and paths intact.
+export function storageName(name,root) {
+  const legacy=value=>!value || value==="览库资料库" || value==="览库存储库";
+  if(!legacy(name))return name;
+  const folder=root?.split(/[\\/]/).filter(Boolean).pop();
+  return legacy(folder)?"默认存储库":folder;
+}

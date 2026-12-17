@@ -23,7 +23,7 @@ export async function mountUpdates(root){
       if(response.status===503 && error.error==="当前启动方式未启用更新服务。"){
         byId("preferences").hidden=true;byId("action").hidden=true;
         byId("headline").textContent="更新服务未启用";
-        throw new Error("请在服务电脑上通过览库桌面应用启动资料库，再检查更新。");
+        throw new Error("请在服务电脑上通过览库桌面应用启动存储库，再检查更新。");
       }
       if(response.status===403){
         byId("preferences").hidden=true;byId("action").hidden=true;
@@ -87,12 +87,12 @@ export async function mountUpdates(root){
       }
       if (awaitingRestart && !disconnectedSince) disconnectedSince = Date.now();
       if (awaitingRestart && Date.now() - disconnectedSince >= 60000) {
-        byId("headline").textContent = "尚未连接到原资料库";
+        byId("headline").textContent = "尚未连接到原存储库";
         byId("status").textContent = "请在服务电脑查看运行状态和当前访问地址。";
         byId("action").textContent = "重新连接";
         byId("action").disabled = false;
       } else {
-        byId("status").textContent = awaitingRestart ? "正在等待资料库服务重新连接…" : e.message;
+        byId("status").textContent = awaitingRestart ? "正在等待存储库服务重新连接…" : e.message;
       }
     }
   }

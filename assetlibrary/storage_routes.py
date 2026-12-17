@@ -48,7 +48,8 @@ def register(api,lib,shared,write):
     def roots():
         local()
         with lib.connect() as db:
-            return {"items":storage.locations(db),"library_root":str(lib.root),"free":shutil.disk_usage(lib.root).free}
+            disk = shutil.disk_usage(lib.root)
+            return {"items":storage.locations(db),"library_root":str(lib.root),"free":disk.free,"total":disk.total}
 
     @api.post("/roots/<rid>/inventory")
     def scan(rid):

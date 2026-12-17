@@ -61,14 +61,14 @@ def accept(profile, images):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    original = Library(profile / "工厂资料库")
+    original = Library(profile / "工厂存储库")
     other = Library(profile / "包装线")
     known_libraries.remember(profile,other.root,read_identity(other.root))
     known_libraries.remember(profile,original.root,read_identity(original.root),network={"port":port})
     backup = profile / "包装线.zip"
     backup_file(other, backup)
     # Keep independently located folders distinct even when both contain the same database.
-    twin=profile/"复制目录"/"工厂资料库"
+    twin=profile/"复制目录"/"工厂存储库"
     shutil.copytree(original.root,twin)
     known_libraries.remember(profile,twin,read_identity(twin),opened=False)
     lost=Library(profile/"待定位工程"/"其他库")
@@ -104,7 +104,7 @@ def accept(profile, images):
             assert win.winfo_ismapped()
             desktop.webbrowser.open.assert_not_called()
             assert service.running and service.lib.root == original.root
-            assert any(text.endswith("工厂资料库") for text in texts()) and "网络设置草稿" not in texts()
+            assert any(text.endswith("工厂存储库") for text in texts()) and "网络设置草稿" not in texts()
             capture("settings-library-zh")
             click("打开览库")
             desktop.webbrowser.open.assert_called_once_with(service.server.admin_url)
@@ -295,7 +295,7 @@ def accept_offline_retry(profile):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    root = profile / "原资料库"
+    root = profile / "原存储库"
     lib = Library(root)
     (profile / "disable-update-check").touch()
     LanguagePreference(profile).set("zh-CN")

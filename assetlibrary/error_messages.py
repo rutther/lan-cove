@@ -20,8 +20,8 @@ def error_message(message, language):
     for pattern, template in (
         (r"这个字段最多可用 (\d+) 个字符。", "This field accepts up to {} characters."),
         (r"一个场景可保存 1 到 (\d+) 个部件。", "A scene can contain 1 to {} parts."),
-        (r"找不到原资料库 (.+)。请连接原磁盘后重试。", "Original library not found at {}. Reconnect the original drive and retry."),
-        (r"资料库请求失败（HTTP (\d+)），请核对库身份、项目授权和源件状态。",
+        (r"找不到原存储库 (.+)。请连接原磁盘后重试。", "Original library not found at {}. Reconnect the original drive and retry."),
+        (r"存储库请求失败（HTTP (\d+)），请核对库身份、项目授权和源件状态。",
          "Library request failed (HTTP {}). Check the library identity, project authorization, and original files."),
     ):
         match = re.fullmatch(pattern, message)

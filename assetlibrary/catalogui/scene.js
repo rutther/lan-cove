@@ -979,7 +979,7 @@ async function open(){
     $("#title").readOnly=true;$("#save").textContent="保存新版本";
   }
   editable=info.can_manage&&!sceneAsset?.deleted;
-  if(!editable && !sceneAsset)throw Error("新建场景需要资料库管理权限。");
+  if(!editable && !sceneAsset)throw Error("新建场景需要存储库管理权限。");
   for(const el of document.querySelectorAll("#save,#add,#undo,.edit-divider,.edits,[data-mode]"))el.hidden=!editable;
   $("#name").readOnly=!editable;
   makeFields();

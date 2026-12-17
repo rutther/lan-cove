@@ -303,10 +303,19 @@ def _import(db, home, candidate=None):
         existing.add(key)
 
 
+def display_name(name, root):
+    """Resolve old generic captions without changing the persisted identity or directory."""
+    generic = ("览库资料库", "览库存储库")
+    if name not in generic:
+        return name
+    folder = Path(root).name if root else None
+    return folder if folder and folder not in generic else "默认存储库"
+
+
 def remember(home, root, identity, *, opened=True, source="desktop", network=None, reinstate=False, replaces=None):
     """Record a successful explicit open, or retain an unopened/automatically restored bookmark."""
     if not _identity(identity):
-        raise ValueError("资料库身份记录缺失。")
+        raise ValueError("存储库身份记录缺失。")
     root = str(Path(root).resolve())
     with _catalog(Path(home)) as db:
         _import(db, Path(home))

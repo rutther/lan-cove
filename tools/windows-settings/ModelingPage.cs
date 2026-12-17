@@ -75,7 +75,7 @@ namespace LanCoveSettings
                 actions.Children.Add(choose);
                 if (state.Flag("present")) {
                     var remove = Button(T("移除组件", "Remove"), "model-remove", () => {
-                        if (MessageBox.Show(this, T("移除览库的独立建模组件？已生成的工程和资料库将保留。",
+                        if (MessageBox.Show(this, T("移除览库的独立建模组件？已生成的工程和存储库将保留。",
                             "Remove the private modeling component? Your projects and libraries will be kept."),
                             T("移除组件", "Remove component"), MessageBoxButton.YesNo, MessageBoxImage.Question,
                             MessageBoxResult.No) == MessageBoxResult.Yes) change("remove", null);

@@ -189,7 +189,7 @@ export function saveFilter(params,done) {
   const p=new URLSearchParams(params);
   p.delete("offset");p.delete("limit");
   const crossGroup=p.has("folder")&&["tag","q","extension","kind"].some(k=>p.has(k));
-  const scope=crossGroup?field("查找范围",'<select name="scope"><option value="group">当前资产组范围</option><option value="library">整个资料库</option></select>'):"";
+  const scope=crossGroup?field("查找范围",'<select name="scope"><option value="group">当前资产组范围</option><option value="library">整个存储库</option></select>'):"";
   show("保存常用筛选",field("筛选名称",input("name",p.get("q")||p.getAll("tag").join("、"),"required maxlength=80"))+scope+
     '<p class="help">从侧栏打开后，会列出当时符合条件的资产。新入库的资产也会出现在结果里。</p>',"保存筛选",async fd=>{
     const query=new URLSearchParams(p);
@@ -198,14 +198,22 @@ export function saveFilter(params,done) {
     await done();notify("已保存到常用筛选");
   });
 }
-export function locationForm(info) {
-  show("目录信息",'<div class="directory-info"><strong translate="no">'+h(info.library_name)+'</strong>'+
-    '<code translate="no">'+h(info.root||"由服务器管理")+'</code>'+
-    (info.root?'<button type="button" class="secondary" id="copy-root">复制路径</button>':"")+
-    '<p>览库 '+h(info.version)+' '+h(info.revision)+' · #'+h(info.build_number)+' '+h(info.build_commit?.slice(0,12))+'</p><a class="secondary" href="/library-ui/access.html">管理访问密钥</a>'+
-    '<p>仅备份上述目录的索引和托管文件，不含外部引用的原件及其他目录。</p>'+
-    '<a class="primary" href="/api/backup">备份此目录（ZIP）</a></div>',"",null);
-  if($("#copy-root"))$("#copy-root").onclick=()=>copy(info.root);
+export function locationForm(info,directories=[]) {
+  if(!info.local)return;
+  const current=directories.find(d=>d.current) || {name:info.library_name,root:info.root};
+  const entries=[current,...directories.filter(d=>!d.current)];
+  const rows=entries.map((dir,i)=>
+    '<section class="store-location"><div><strong translate="no">'+h(dir.name)+'</strong>'+
+    (!i?'<span>当前存储库</span>':dir.asset_count==null?'<span>离线</span>':'')+'</div>'+
+    (dir.root?'<code translate="no">'+h(dir.root)+'</code><button type="button" class="secondary small" '+
+      (i?'':'id="copy-root" ')+'data-path-index="'+i+'">复制路径</button>':'<span>需要重新选择文件夹</span>')+
+    (!i?'<div class="location-actions"><a href="/library-ui/access.html#keys">管理访问密钥</a>'+
+      '<a href="/api/backup">备份此目录（ZIP）</a></div>'+
+      '<p>仅备份上述目录的索引和托管文件，不含外部引用的原件及其他目录。</p>':'')+'</section>'
+  ).join("");
+  show("存储位置",'<div class="directory-info">'+rows+'</div>',"",null);
+  for(const button of document.querySelectorAll("#fields [data-path-index]"))
+    button.onclick=()=>copy(entries[button.dataset.pathIndex].root);
 }
 export function manageTags(info,done,target=null) {
   const rows=info.tags.map((t,i)=>'<div class="tag-row" data-row="'+i+'">'+

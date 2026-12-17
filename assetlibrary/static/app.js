@@ -50,10 +50,10 @@ async function api(path,method="GET",data=null) {
   let payload=data;
   if(data!==null && !(data instanceof FormData)){headers["Content-Type"]="application/json";payload=JSON.stringify(data);}
   let res;
-  try {res=await fetch("/api/"+path,{method,headers,body:payload});} catch {throw Error("无法连接本机资料库。请确认程序仍在运行。");}
+  try {res=await fetch("/api/"+path,{method,headers,body:payload});} catch {throw Error("无法连接本机存储库。请确认程序仍在运行。");}
   const type=res.headers.get("Content-Type")||"";
   const body=type.includes("json")?await res.json():null;
-  if(!res.ok){const error=Error(body?.error||"操作失败。请检查资料库后重试。");error.status=res.status;throw error;}
+  if(!res.ok){const error=Error(body?.error||"操作失败。请检查存储库后重试。");error.status=res.status;throw error;}
   return body;
 }
 
@@ -75,7 +75,7 @@ function libraryView() {
   main.innerHTML=title("资产库","浏览制作文件、审定版本，查看哪些作品正在选用。",btn("＋ 添加资产","new","primary"))+
   (assets.length?`<div class="tools">${search("q","搜索名称、负责人或文件名",filter.q)}<div class="filters">
     ${selectFilter("cat","全部类别",categories,filter.cat)}${selectFilter("status","全部审定状态",["pending","approved","returned"].map(k=>[k,states[k]]),filter.status)}<span class="counter" id="counts"></span></div></div><section id="results" aria-label="资产列表"></section>`:
-    `<div class="empty"><h2>资料库还是空的</h2><p>添加第一个制作文件，或用三件示例模型体验审定和选用。</p><div class="row">${btn("添加第一个资产","new","primary")}${btn("载入示例资产","demo")}</div></div>`);
+    `<div class="empty"><h2>存储库还是空的</h2><p>添加第一个制作文件，或用三件示例模型体验审定和选用。</p><div class="row">${btn("添加第一个资产","new","primary")}${btn("载入示例资产","demo")}</div></div>`);
   if(assets.length)showCards();
 }
 function useRows(rows,global=false) {
@@ -192,7 +192,7 @@ const actions={
     selectField("选用版本","version",vers.map(v=>[v.id,vnum(v.num)+" · "+v.filename]),vers[0].id)+
     '<p class="help">此操作更新这一处的登记。替换作品里的实际文件后，请重新核对。</p>',"确定切换",async data=>{
     await api("uses/"+id+"/version","POST",{version:data.get("version"),generation:u.generation});await done("已切换选用版本");});},
-  backup:()=>modal("备份工作区","<p>下载一个 ZIP，内含项目、成员、任务历史、文件版本和交付记录。</p><p class='help'>恢复时在桌面启动器选择「恢复备份」，软件将另建资料库。</p>",null,null,'<a class="btn primary" href="/api/backup" download>下载完整备份</a>'),
+  backup:()=>modal("备份工作区","<p>下载一个 ZIP，内含项目、成员、任务历史、文件版本和交付记录。</p><p class='help'>恢复时在桌面启动器选择「恢复备份」，软件将另建存储库。</p>",null,null,'<a class="btn primary" href="/api/backup" download>下载完整备份</a>'),
   about:()=>modal("关于资产组工作台","<p>版本 0.1.0 · MIT 许可证</p><p class='help'>数据保存在这台电脑，浏览器关闭后仍可再次打开。Windows 启动器显示当前资料目录。</p>",null,null)
 };
 document.addEventListener("click",async e=>{

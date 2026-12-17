@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/library-ui/base.css"><link rel="stylesheet" href="/library-ui/studio.css"><link rel="stylesheet" href="/library-ui/updates.css">
 <script type="module" src="/library-ui/updates.js"></script><link rel="stylesheet" href="/static/workbench.css"><script defer src="/static/workbench.js"></script></head>
 <body class="studio"><header class="studio-header"><a class="studio-brand lc-brand" href="/library/"><lancove-logo></lancove-logo><span>览库</span></a></header>
-<main class="update-page"><a class="settings-back" href="/library-ui/access.html#updates">‹　资料库设置</a>
+<main class="update-page"><a class="settings-back" href="/library-ui/access.html#updates">‹　设置</a>
 <h1>软件版本更新</h1>
 <section class="update-summary" aria-label="当前版本">
   <div class="version-info"><span class="version-label">览库 · 当前版本</span><strong id="installed">—</strong>
@@ -14,24 +14,24 @@
 </section>
 <p id="status" role="status" aria-live="polite"></p>
 <p id="last-install" hidden></p>
-<section id="recovery" hidden><h2>资料库恢复</h2><p>可以用更新前的程序打开一份独立副本。恢复所需空间取决于资产大小。</p>
-<button id="verify" type="button" class="secondary">重新检查原资料库</button> <button id="recover" type="button" class="primary">恢复到更新前</button></section>
+<section id="recovery" hidden><h2>存储库恢复</h2><p>可以用更新前的程序打开一份独立副本。恢复所需空间取决于资产大小。</p>
+<button id="verify" type="button" class="secondary">重新检查原存储库</button> <button id="recover" type="button" class="primary">恢复到更新前</button></section>
 <section id="preferences" class="preferences"><div><label for="auto">自动检查更新</label><p>每天检查一次，发现新版时提醒。</p></div>
 <input type="checkbox" role="switch" id="auto" disabled></section>
 <section id="release"><div class="release-heading"><h2>版本说明 <span id="notes-version"></span></h2>
 <a href="https://github.com/rutther/lan-cove/releases" target="_blank" rel="noopener">历史版本 ↗</a></div>
 <dl class="bundled-notes" id="bundled-notes" data-version="1.8.8" hidden>
   <dt>场景显示</dt><dd>部件和组合的显示状态随场景版本保存。</dd>
-  <dt>资料库与存储</dt><dd>资料库与存储支持拖入场景包，预览后再导入。</dd>
+  <dt>存储与交付</dt><dd>存储与交付支持拖入场景包，预览后再导入。</dd>
   <dt>场景布光</dt><dd>灯光随场景版本保存。滚轮对准设备缩放，按住右键配合 W/S 前进后退。</dd>
   <dt>资产与回收站</dt><dd>空组自动隐藏。可按目录恢复资产或彻底删除，删除前会检查引用。</dd>
-  <dt>资料库设置</dt><dd>重新设计访问密钥、主账号和存储管理，可单独退出所有远程登录。</dd>
+  <dt>设置</dt><dd>重新设计访问密钥、主账号和存储管理，可单独退出所有远程登录。</dd>
   <dt>整机编排</dt><dd>组合可整体移动和旋转。展开后可单独查看、隐藏或定位部件。</dd>
   <dt>三维预览</dt><dd>优化重复部件、透明材质和静态阴影的绘制，改进小部件定位和离线预览。</dd>
   <dt>本机建模</dt><dd>Windows 完整安装包可选装独立 Blender。支持从本机 AI 助手交付模型、场景和可编辑工程。</dd>
 </dl><div class="notes" id="notes"></div></section>
 <dialog id="confirmation" aria-labelledby="confirm-title"><h2 id="confirm-title">确认更新</h2>
 <p>进行中的传输完成后，服务将短暂停止。局域网用户稍后刷新网页即可继续使用。</p>
-<p>安装前会备份当前资料库索引和桌面设置。原始资产保留在原位置。</p>
+<p>安装前会备份当前存储库索引和桌面设置。原始资产保留在原位置。</p>
 <div class="buttons"><button id="cancel" class="secondary" autofocus>取消</button><button id="confirm" class="primary">确认更新</button></div>
 </dialog></main></body></html>

@@ -437,7 +437,7 @@ ERRORS = {
     ),
     500: ("服务电脑读写文件失败。", "Server filesystem I/O failed."),
     503: (
-        "资料库不可用，或登记的磁盘离线。",
+        "存储库不可用，或登记的磁盘离线。",
         "The library is unavailable or a registered storage volume is offline.",
     ),
     507: ("可用磁盘空间不足。", "Insufficient free disk space."),
@@ -646,7 +646,7 @@ def document():
         "/info",
         "info",
         "Discovery",
-        "读取资料库身份、版本和制作能力",
+        "读取存储库身份、版本和制作能力",
         "Read library identity, version and capabilities",
         ref("Info"),
         access="info",
@@ -1372,7 +1372,7 @@ def document():
         "读取本机存储位置和可用空间",
         "List local storage roots and available disk space",
         obj(
-            "items library_root free",
+            "items library_root free total",
             items=array(
                 obj(
                     "id name purpose location enabled created online free",
@@ -1383,6 +1383,7 @@ def document():
             ),
             library_root=ABS,
             free=BYTES,
+            total=BYTES,
         ),
         access="local",
     )

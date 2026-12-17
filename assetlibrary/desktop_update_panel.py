@@ -132,7 +132,7 @@ class UpdatePanel(ttk.Frame):
             label, action = t("下载更新", "Download update"), "download"
         elif state == "available" and not key[0]:
             title = t("安装包已就绪", "Ready to install")
-            details = t("先打开一个资料库，安装后会回到该库。", "Open a library first. It will reopen after installation.")
+            details = t("先打开一个存储库，安装后会回到该库。", "Open a library first. It will reopen after installation.")
         elif state == "available":
             if not self.checked_install or self.checked_install[0] != key:
                 title = t("正在检查安装条件…", "Checking installation requirements…")
@@ -141,7 +141,7 @@ class UpdatePanel(ttk.Frame):
                 preflight = self.checked_install[1]
                 if preflight["state"] == "ready":
                     title = t("可以安装 ", "Ready to install ") + latest
-                    details = t("安装时会短暂关闭资料库，完成后自动打开。", "Your library will briefly close and then reopen.")
+                    details = t("安装时会短暂关闭存储库，完成后自动打开。", "Your library will briefly close and then reopen.")
                     label, action = t("安装并重新打开", "Install and reopen"), "install"
                 else:
                     title = t("安装前需要处理", "Installation needs attention")

@@ -221,7 +221,7 @@ def run(background=False):
     ips = lan_ips()
     adapter = StringVar(value=next(iter(ips), ""))
     status = StringVar(value=tr("正在启动"))
-    current_name = StringVar(value=tr("尚未打开资料库"))
+    current_name = StringVar(value=tr("尚未打开存储库"))
     current_path = StringVar(value="—")
     address = StringVar(value="—")
     address_label = StringVar(value=tr("访问地址"))
@@ -278,7 +278,7 @@ def run(background=False):
             refresh_adapters()
         changed()
 
-    library_tab = ttk.Button(rail, text="资料库列表", image=icons["library"], compound="left", command=lambda: switch_page("library"))
+    library_tab = ttk.Button(rail, text="存储库列表", image=icons["library"], compound="left", command=lambda: switch_page("library"))
     network_tab = ttk.Button(rail, text="网络访问", image=icons["network"],compound="left", command=lambda: switch_page("network"))
     update_tab = ttk.Button(rail,text="软件更新",image=icons["update"],compound="left",style="Tab.TButton",command=lambda:switch_page("updates"))
     for idx,nav in enumerate((library_tab,network_tab,update_tab)):
@@ -301,7 +301,7 @@ def run(background=False):
     library.rowconfigure(3, weight=1)
     heading = ttk.Frame(library)
     heading.grid(row=0,column=0,sticky="ew",pady=(0,8))
-    ttk.Label(heading,text="资料库工作台",style="Title.TLabel").pack(side="left")
+    ttk.Label(heading,text="存储库工作台",style="Title.TLabel").pack(side="left")
     switch_button = ttk.Button(heading,text="打开其他目录…",command=lambda: choose())
     switch_button.pack(side="right")
 
@@ -329,7 +329,7 @@ def run(background=False):
     copy_button.grid(row=0,column=2,sticky="e")
     listing_head=ttk.Frame(library)
     listing_head.grid(row=2,column=0,sticky="ew",pady=(2,3))
-    ttk.Label(listing_head,text="其他资料库",style="PanelTitle.TLabel").pack(side="left")
+    ttk.Label(listing_head,text="其他存储库",style="PanelTitle.TLabel").pack(side="left")
     library_count=StringVar()
     ttk.Label(listing_head,textvariable=library_count,style="Quiet.TLabel").pack(side="right",padx=6)
     library_list=dialogs.LibraryList(library,icons["folder"],lambda r:open_record(r),tr)
@@ -339,7 +339,7 @@ def run(background=False):
     actions=ttk.Frame(library)
     actions.grid(row=4,column=0,sticky="ew",pady=(9,3))
     buttons=[]
-    for col,(label,icon,callback) in enumerate((("新建资料库","new",lambda:create_task(False)),
+    for col,(label,icon,callback) in enumerate((("新建存储库","new",lambda:create_task(False)),
                                                ("从备份恢复","restore",lambda:create_task(True)))):
         item=ttk.Button(actions,text=label,image=icons[icon],compound="left",command=callback)
         item.grid(row=0,column=col,sticky="w",padx=(0,7))
@@ -359,7 +359,7 @@ def run(background=False):
         btn.pack(side="left",padx=(0,4))
         admin_buttons.append(btn)
     def recover_previous_library():
-        if not messagebox.askyesno(tr("更新未完成"), tr("使用更新前的程序打开资料库副本？"), parent=win):
+        if not messagebox.askyesno(tr("更新未完成"), tr("使用更新前的程序打开存储库副本？"), parent=win):
             return
         try:
             updater.recover()
@@ -367,7 +367,7 @@ def run(background=False):
             messagebox.showerror(tr("无法恢复"), tr(str(exc)), parent=win)
         changed()
 
-    recovery_button = ttk.Button(tools_row, text="打开更新前的资料库副本…", command=recover_previous_library)
+    recovery_button = ttk.Button(tools_row, text="打开更新前的存储库副本…", command=recover_previous_library)
 
     ttk.Label(network,text="网络访问",style="Title.TLabel").grid(row=0,column=0,sticky="w",pady=(0,9))
     live=ttk.Frame(network,style="Hero.TFrame",padding=(12,8))
@@ -587,7 +587,7 @@ def run(background=False):
         for btn in [switch_button,*history_buttons]:
             btn.state(["disabled"] if busy else ["!disabled"])
         if listener_changed():
-            effect = "应用后重新连接当前资料库，访问地址可能改变。"
+            effect = "应用后重新连接当前存储库，访问地址可能改变。"
         elif guest_changed():
             effect = "访客权限将立即生效，连接地址保持不变。"
         else:
@@ -597,7 +597,7 @@ def run(background=False):
         valid_port = port_value.isascii() and port_value.isdecimal() and len(port_value)<=5 and 1<=int(port_value)<=65535
         network_possible = valid_port and service.running and (not mode.get() or adapter.get() in ips)
         if active_page == "network" and not service.running:
-            network_effect.set(tr("打开资料库后可应用网络设置。"))
+            network_effect.set(tr("打开存储库后可应用网络设置。"))
         elif active_page == "network" and mode.get() and adapter.get() not in ips:
             network_effect.set(tr("尚无可用的局域网地址，请连接网络后重新选择。"))
         elif active_page == "network" and not valid_port:
@@ -633,7 +633,7 @@ def run(background=False):
         elif service.running:
             feedback_source = service.bookmark_error or ""
         else:
-            feedback_source = "尚未打开资料库"
+            feedback_source = "尚未打开存储库"
         feedback.set(tr(feedback_source))
         if active_page=="updates" or (not pending and not feedback_source):
             footer.grid_remove()
@@ -660,7 +660,7 @@ def run(background=False):
             current_path.set(str(service.lib.root))
             guest_summary.set(tr("免密只读" if service.lan_browse else "需要密钥") if service.shared else "")
         else:
-            current_name.set(tr("尚未打开资料库"))
+            current_name.set(tr("尚未打开存储库"))
             status.set(tr("服务未运行")); address.set("—")
             address_label.set(tr("访问地址"))
             current_path.set("—")
@@ -691,7 +691,7 @@ def run(background=False):
         records=known_libraries.entries(home)
         active_path=service.lib.root if service.running else None
         others=[row for row in records if not row.get("root") or Path(row["root"])!=active_path]
-        library_count.set(tr("{count} 个资料库",count=len(others)))
+        library_count.set(tr("{count} 个存储库",count=len(others)))
         library_list.render(others)
 
     def activate_selected(path, expected, *, launch=False):
@@ -707,18 +707,18 @@ def run(background=False):
             else:
                 reset(feedback_source,"library")
         except (OSError, ValueError, sqlite3.Error) as exc:
-            messagebox.showerror(tr("无法选择资料库"),str(path)+"\n"+tr(str(exc)),parent=win)
+            messagebox.showerror(tr("无法选择存储库"),str(path)+"\n"+tr(str(exc)),parent=win)
 
     def choose(expected=None):
         if busy:return
-        selected=dialogs.filedialog.askdirectory(title=tr("选择已有资料库（含 library.sqlite3）"),mustexist=True,parent=win)
+        selected=dialogs.filedialog.askdirectory(title=tr("选择已有存储库（含 library.sqlite3）"),mustexist=True,parent=win)
         if selected:
             activate_selected(selected,expected or {},launch=True)
 
     def open_record(record):
         if busy:return
         if dialogs.absent_drive(record.get("root")):
-            changed("请连接保存此资料库的磁盘，再点击打开。")
+            changed("请连接保存此存储库的磁盘，再点击打开。")
         elif record.get("root"):
             activate_selected(record["root"],record,launch=True)
         else:
@@ -734,7 +734,7 @@ def run(background=False):
             changed("更新完成后可应用设置。")
             return False
         busy=True
-        changed("正在还原独立副本，当前服务继续运行…" if restoring else "正在创建资料库…")
+        changed("正在还原独立副本，当前服务继续运行…" if restoring else "正在创建存储库…")
         def worker():
             try:
                 if restoring:
@@ -817,7 +817,7 @@ def run(background=False):
     def native_open(request):
         raw_path = request.get("path")
         if not isinstance(raw_path, str) or not Path(raw_path).is_absolute():
-            raise ValueError("请选择资料库的完整路径。")
+            raise ValueError("请选择存储库的完整路径。")
         path = Path(raw_path).resolve()
         expected = known_libraries.at_path(home, path) or {}
         expected_id = request.get("instance_id")
@@ -857,7 +857,7 @@ def run(background=False):
     def register_directory(request):
         path = Path(request.get("path", ""))
         if not path.is_absolute():
-            raise ValueError("请选择资料库的完整路径。")
+            raise ValueError("请选择存储库的完整路径。")
         saved = known_libraries.at_path(home, path) or {}
         expected = request.get("instance_id") or saved.get("instance_id")
         identity = check_remembered(path, {"instance_id": expected})
@@ -929,7 +929,7 @@ def run(background=False):
             show(); messagebox.showinfo(tr("正在恢复备份"), tr("恢复完成后即可退出。"), parent=win); return
         if (service.running and maintenance.has_active_job(service.lib)) or service.views_busy():
             show()
-            messagebox.showinfo(tr("资料库与存储"), tr("请等待存储作业完成，或先暂停作业。"), parent=win)
+            messagebox.showinfo(tr("存储与交付"), tr("请等待存储作业完成，或先暂停作业。"), parent=win)
             return
         exiting = True
         native.close(); service.close(); win.destroy()
@@ -960,7 +960,7 @@ def run(background=False):
             elif error:
                 changed("恢复失败" if restoring else "创建失败"); show(); messagebox.showerror(tr("无法恢复备份" if restoring else "创建失败"), tr(error), parent=win)
             else:
-                reset("恢复副本已准备好，可以打开。" if restoring else "已创建空资料库","library")
+                reset("恢复副本已准备好，可以打开。" if restoring else "已创建空存储库","library")
                 show()
                 dialogs.show_result(win,tr,restoring,dest,identity["name"],service.identity.get("name","") if service.running else "",
                                     lambda:activate_selected(dest,identity,launch=True),warning)
@@ -992,7 +992,7 @@ def run(background=False):
                     notified = updater.release["version"]
                     tray.notify_update(notified)
                 if service.server and not service.running and status.get() != tr("服务未运行"):
-                    sync_status(); changed("服务意外停止。请重新选择资料库并应用。"); show()
+                    sync_status(); changed("服务意外停止。请重新选择存储库并应用。"); show()
             win.after(80, pump)
 
     if os.name == "nt":

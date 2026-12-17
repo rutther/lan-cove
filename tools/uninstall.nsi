@@ -18,11 +18,11 @@ ManifestDPIAware True
 
 LangString LCBrand ${LANG_SIMPCHINESE} "览库"
 LangString LCBrand ${LANG_ENGLISH} "LAN-COVE"
-LangString LCConfirm ${LANG_SIMPCHINESE} "卸载 览库 ${VERSION}？资料库、素材文件和版本记录会保留。请先完成上传并退出托盘程序。"
+LangString LCConfirm ${LANG_SIMPCHINESE} "卸载 览库 ${VERSION}？存储库、素材文件和版本记录会保留。请先完成上传并退出托盘程序。"
 LangString LCConfirm ${LANG_ENGLISH} "Uninstall LAN-COVE ${VERSION}? Libraries, asset files, and version history will be kept. Finish uploads and exit the tray application first."
 LangString LCBusy ${LANG_SIMPCHINESE} "当前安装的览库仍在使用或文件无法访问。请完成上传，退出托盘和使用该程序的项目服务，再点重试。"
 LangString LCBusy ${LANG_ENGLISH} "LAN-COVE is still running or its files are inaccessible. Finish uploads and close the tray application and project services, then retry."
-LangString LCProgress ${LANG_SIMPCHINESE} "正在卸载程序，保留资料库和素材…"
+LangString LCProgress ${LANG_SIMPCHINESE} "正在卸载程序，保留存储库和素材…"
 LangString LCProgress ${LANG_ENGLISH} "Removing the application. Libraries and assets will be kept…"
 LangString LCRemains ${LANG_SIMPCHINESE} "安装程序仍留在原目录，请查看卸载日志：$1"
 LangString LCRemains ${LANG_ENGLISH} "Application files remain in the original folder. See the uninstall log: $1"

@@ -13,7 +13,7 @@ namespace LanCoveSettings
             switch (kind)
             {
                 case "backup": return T("备份当前库", "Back up library");
-                case "migrate": return T("搬迁资料库", "Move library");
+                case "migrate": return T("搬迁存储库", "Move library");
                 case "verify": return T("检查文件完整性", "Verify files");
                 default: return T("清理缓存", "Clean cache");
             }
@@ -31,7 +31,7 @@ namespace LanCoveSettings
             {
                 case "backup": description = T("把目录、版本记录和已入库文件打包为 ZIP。外部原件仍需单独备份。",
                     "Save catalog records, versions and files in the library as a ZIP. Back up external originals separately."); break;
-                case "migrate": description = T("复制并核验资料库。搬迁期间会暂停写入，完成后可打开新库，旧库保留为只读。",
+                case "migrate": description = T("复制并核验存储库。搬迁期间会暂停写入，完成后可打开新库，旧库保留为只读。",
                     "Copy and verify the library. Writing pauses during the move. The new library can be opened after verification, and the old library remains read-only."); break;
                 case "verify": description = T("逐个读取入库文件，与保存时的校验值比对。",
                     "Read each stored file and compare it with its recorded checksum."); break;
@@ -63,7 +63,7 @@ namespace LanCoveSettings
                     }
                 }, glyph: "chooser", iconFirst: true);
                 var destination = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-                destination.Children.Add(Text(kind == "backup" ? T("ZIP 保存路径", "Backup ZIP path") : T("新资料库完整路径", "Full path of the new library"), 13, Muted));
+                destination.Children.Add(Text(kind == "backup" ? T("ZIP 保存路径", "Backup ZIP path") : T("新存储库完整路径", "Full path of the new library"), 13, Muted));
                 destination.Children.Add(Gap(5));
                 destination.Children.Add(PickerRow(field, choose));
                 destinationRow = destination;

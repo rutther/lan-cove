@@ -351,7 +351,7 @@ VIEWS = {
     "downloading": ("正在下载安装包", "Downloading the update", "", ""),
     "download_error": ("下载或校验未完成", "Download or verification failed", "重新下载", "Retry download"),
     "ready": ("安装包已校验，可以安装", "The verified update is ready to install",
-              "安装并重新打开资料库", "Install and reopen library"),
+              "安装并重新打开存储库", "Install and reopen library"),
     "manual": ("发现新版", "An update is available", "重新检查", "Check again"),
     "blocked": ("另一个程序正在使用览库", "Another program is using LanCove", "重新检查", "Check again"),
     "unknown": (
@@ -360,13 +360,13 @@ VIEWS = {
         "重新检查",
         "Check again",
     ),
-    "verifying": ("已安装，正在核对原资料库", "Installed. Verifying your original library.", "", ""),
+    "verifying": ("已安装，正在核对原存储库", "Installed. Verifying your original library.", "", ""),
     "progress": ("正在更新览库", "Updating LanCove", "", ""),
-    "verified": ("更新完成，原资料库已就绪", "Update complete. Your library is ready.", "完成", "Done"),
+    "verified": ("更新完成，原存储库已就绪", "Update complete. Your library is ready.", "完成", "Done"),
     "partial": (
-        "新版已安装，原资料库尚未就绪",
+        "新版已安装，原存储库尚未就绪",
         "Installed. Your original library is not ready.",
-        "重试打开资料库",
+        "重试打开存储库",
         "Retry opening library",
     ),
     "failed": ("本次更新未完成", "The update did not finish", "重新检查", "Check again"),
@@ -382,7 +382,7 @@ VIEWS = {
         "重新检查结果",
         "Check result",
     ),
-    "offline": ("当前资料库服务未连接", "Library service is offline", "检查正式版本", "Check releases"),
+    "offline": ("当前存储库服务未连接", "Library service is offline", "检查正式版本", "Check releases"),
     "error": ("检查更新未完成", "Could not check for updates", "重新检查", "Check again"),
 }
 
@@ -809,27 +809,27 @@ class Assistant:
         def fact(label, value):
             if value:
                 rows.append((label, str(value)))
-        original = t("原资料库", "Original library") if self.task else t("当前资料库", "Current library")
+        original = t("原存储库", "Original library") if self.task else t("当前存储库", "Current library")
         facts = {
             "idle": t("检查 Windows 安装版的正式更新。", "Check for a stable release for this Windows installation."),
             "manual": t("此运行方式支持查询版本。请通过管理此安装的方式更新。",
                         "This installation can check releases. Update it through the method used to install it."),
             "precheck": t("正在检查哪些程序使用这份安装文件。", "Checking which processes use this installation."),
-            "download": t("只下载安装包。下载期间可以继续使用资料库，安装时间由你决定。",
+            "download": t("只下载安装包。下载期间可以继续使用存储库，安装时间由你决定。",
                           "Download the package while you work. Choose when to install it afterwards."),
-            "downloading": t("当前资料库可以继续使用。下载完成后会核验安装包。", "Your library stays available. The package will be verified after download."),
-            "download_error": t("资料库可以继续使用。查看详情，解决问题后可以重新下载。", "Your library stays available. Review the details and retry the download."),
-            "ready": t("安装期间会短暂关闭下方资料库。更新助手会保留，安装后会重新打开并核对原库。",
+            "downloading": t("当前存储库可以继续使用。下载完成后会核验安装包。", "Your library stays available. The package will be verified after download."),
+            "download_error": t("存储库可以继续使用。查看详情，解决问题后可以重新下载。", "Your library stays available. Review the details and retry the download."),
+            "ready": t("安装期间会短暂关闭下方存储库。更新助手会保留，安装后会重新打开并核对原库。",
                        "Installation will briefly close the library below. This window stays open to verify it after reopening."),
             "unknown": t("尚未取得完整占用信息。可以稍后更新，或重新检查。", "The file owner check was inconclusive. Check again or update later."),
-            "offline": t("要安装更新，请先在本机设置中打开原资料库。", "Open the original library in desktop settings before installing."),
+            "offline": t("要安装更新，请先在本机设置中打开原存储库。", "Open the original library in desktop settings before installing."),
             "partial": t("请检查原目录、磁盘连接和访问权限，然后重试打开原库。",
                          "Check the original folder, drive connection and permissions, then retry opening the library."),
             "unconfirmed": t("还没有收到本次安装的结果。可以在此重新检查。", "The result of this installation has not arrived. You can check it again here."),
             "verifying": t("安装程序已成功退出。正在核对原库身份、访问地址、场景和文件。",
                            "Installation succeeded. Checking the original library identity, address, scenes and files."),
             "verified": t("原库身份、访问地址、场景和文件均已核对。", "The original library identity, address, scenes and files were verified."),
-            "reboot": t("请保存工作，重启 Windows 后再检查原资料库。", "Save your work, restart Windows, then check the original library."),
+            "reboot": t("请保存工作，重启 Windows 后再检查原存储库。", "Save your work, restart Windows, then check the original library."),
             "error": t("请查看详情，再重新检查正式版本。", "Review the details, then check for a release again."),
         }
         explanation = facts.get(view, "")
@@ -851,14 +851,14 @@ class Assistant:
                         fact(t("占用进程", "File owner"), f"{owner.get('name') or '—'}    PID {owner.get('pid')}")
             else:
                 title = t("请等待当前操作完成", "Wait for the current operation")
-                explanation = t("资料库操作结束后可以重新检查。", "Check again when the current library operation finishes.")
+                explanation = t("存储库操作结束后可以重新检查。", "Check again when the current library operation finishes.")
         if view == "progress":
             progress_copy = {
                 "downloading": (t("正在下载安装包", "Downloading the update"), t("下载完成后会校验安装包。", "The package will be verified after downloading.")),
                 "preflight": (t("正在检查安装条件", "Checking installation requirements"), t("正在核对当前安装的占用情况。", "Checking which processes use this installation.")),
                 "waiting": (t("正在等待传输完成", "Waiting for transfers"), t("安装包已校验。当前传输结束后继续。", "The package is verified. Installation continues when active transfers finish.")),
-                "checkpoint": (t("正在保存恢复点", "Saving a recovery point"), t("正在保留原程序、资料库索引和设置。", "Saving the previous program, library index and settings.")),
-                "installing": (t("正在安装新版本", "Installing the update"), t("更新助手已接手。原服务恢复后会核对资料库。", "The updater has taken over. It will verify the library when the service returns.")),
+                "checkpoint": (t("正在保存恢复点", "Saving a recovery point"), t("正在保留原程序、存储库索引和设置。", "Saving the previous program, library index and settings.")),
+                "installing": (t("正在安装新版本", "Installing the update"), t("更新助手已接手。原服务恢复后会核对存储库。", "The updater has taken over. It will verify the library when the service returns.")),
             }
             title, explanation = progress_copy.get(phase, (title, t("正在等待本次更新的状态。", "Waiting for the status of this update.")))
         if view == "failed":

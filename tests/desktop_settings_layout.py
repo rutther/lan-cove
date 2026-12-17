@@ -20,7 +20,7 @@ from assetlibrary.library import Library
 def run_case(profile, target, scale, locale):
     library = Library(profile / "工厂项目" / "MediaLibrary")
     for name in ("包装站/工位库","车体装配/定位工装","码垛车间/资产库","输送线/包装线",
-                 "调试报告/归档库","海外项目/现场记录","上海工厂/设备模型","饮料产线数字工厂1/览库资料库"):
+                 "调试报告/归档库","海外项目/现场记录","上海工厂/设备模型","饮料产线数字工厂1/览库存储库"):
         other=Library(profile/name)
         known_libraries.remember(profile,other.root,read_identity(other.root))
     known_libraries.remember(profile,library.root,read_identity(library.root))

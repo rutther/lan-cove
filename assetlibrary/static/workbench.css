@@ -131,26 +131,22 @@ body.wb .settings-content .wb-help[open] summary{color:var(--wb-tone)}
 .wb #library-sidebar :is(.nav-item,.tree-row):hover{background:var(--hover)}
 .wb #library-sidebar :is(.nav-item,.tree-link)[aria-current],.wb #library-sidebar .tree-row:has([aria-current]){color:var(--wb-tone);background:var(--wb-glow);font-weight:650}
 .wb #library-sidebar .nav-item small,.wb .tree-link small{font-weight:550;color:var(--muted);font-size:12px}
+.wb #library-sidebar .nav-section:has(.local-source) {padding-block:9px;margin-top:4px}
+.wb #library-sidebar .source-title a.nav-item {padding-inline:7px;gap:8px;font-weight:600}
+.wb #library-sidebar .source-title a.nav-item small {font-variant-numeric:tabular-nums}
 .wb #library-sidebar .rail-create{font-size:13px;color:var(--wb-tone);border:0}
-/* A separate selection bar leaves the tree link's user-defined swatch intact. */
+/* Selection uses a neutral surface. Swatches keep each group's own color. */
 [data-scheme=dark] .wb #library-sidebar .nav-item{padding-inline:15px 11px;min-height:37px}
 [data-scheme=dark] .wb #library-sidebar .rail-create{font-weight:600}
 [data-scheme=dark] .wb #library-sidebar .rail-create span{font-size:15px;vertical-align:-1px}
 [data-scheme=dark] .wb #library-sidebar .nav-section+.nav-section{border-top:1px solid var(--line)}
 [data-scheme=dark] .wb #library-sidebar :is(.nav-item[aria-current],.tree-row.selected,.tree-link[aria-current],#recycle-bin[aria-current]){
-  background:transparent;color:var(--ink);font-weight:650;position:relative
-}
-[data-scheme=dark] .wb #library-sidebar :is(.nav-item[aria-current],.tree-row.selected,#recycle-bin[aria-current])::after{
-  content:"";position:absolute;inset-inline-start:0;top:50%;transform:translateY(-50%);width:4px;height:21px;
-  background:var(--wb-tone);border-radius:4px;pointer-events:none
+  background:#202020;color:var(--ink);font-weight:600
 }
 [data-scheme=dark] .wb #library-sidebar .nav-item[aria-current] small{color:var(--ink)}
 .wb #library-sidebar #group-find{background-color:var(--paper);font-size:12px;margin-block:9px}
 .wb #library-sidebar .sidebar-bottom{background:var(--rail);padding:8px 12px}
 .wb #library-sidebar .sidebar-bottom :is(a,button){font-size:13px;border-radius:9px}
-.wb #library-identity{border-radius:10px;background:var(--paper);padding:10px 12px;margin-block:5px;border:1px solid var(--line)}
-.wb #library-identity small{font-size:11px}
-.wb #library-identity strong{font-weight:600;font-size:14px}
 .wb #workspace{padding:28px clamp(18px,2.4vw,46px) 46px}
 .wb #workspace h1,.wb .work-main h1,.wb .access-page h1,body #main h1{font-size:clamp(24px,2vw,29px);letter-spacing:-.035em;line-height:1.32;color:var(--ink);font-weight:680}
 /* Avoid compressing full-width Chinese glyphs in headings. */
@@ -332,7 +328,6 @@ body.wb.studio .studio-header .jump-open:focus-visible{outline-offset:0}
 .wb .storage-tasks .task-lookup label{display:flex;flex-direction:row;align-items:center;position:relative;width:min(204px,54%);margin:0}
 .wb .task-lookup label svg{position:absolute;left:11px;color:var(--muted)}
 body.wb .storage-tasks .task-lookup input#tool-search{padding-left:36px;background:var(--paper);font-size:13px;width:100%}
-.wb #storage-pane #transfer-title{position:absolute;left:0;top:6px;margin:0}
 .wb .storage-tasks #tool-miss{padding:37px;background:var(--paper);border-radius:14px;text-align:center}
 .wb .task-steps{display:flex;padding:0;list-style:none;counter-reset:step;align-items:center;max-width:570px;margin:28px 0}
 .task-steps li{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px;font-weight:550;counter-increment:step}

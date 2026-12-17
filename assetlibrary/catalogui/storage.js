@@ -1,4 +1,4 @@
-import {newRequestKey} from "./common.js";
+import {storageName,newRequestKey} from "./common.js";
 import {actions, section, showPage, bindFolders} from "./storage-nav.js";
 const $=id=>document.getElementById(id);
 let job,interval,instanceId;
@@ -80,12 +80,19 @@ function fact(list,label,value){
 async function refresh(info){
   info ??= await api("/info");
   const [r,u]=await Promise.all([api("/roots"),api("/storage/usage")]);
-  $("identity").textContent=info.name;$("library-path").textContent=r.library_root;
-  $("op-name").textContent=info.name;$("op-path").textContent=r.library_root;
+  const name=storageName(info.name,r.library_root);
+  $("identity").textContent=$("receive-target").textContent=name;$("library-path").textContent=r.library_root;
+  $("op-name").textContent=name;$("op-path").textContent=r.library_root;
   const total=u.managed_bytes+u.cache_bytes;
   $("stored-total").textContent=fmt(total);
-  document.querySelector("#size-meter i").style.width=(total?100*u.managed_bytes/total:0)+"%";
-  $("size-meter").classList.toggle("empty",!total);
+  const measured=r.total>0 && r.free>=0 && r.free<=r.total;
+  document.querySelector(".volume-bar").hidden=!measured;
+  $("disk-used").parentElement.hidden=!measured;
+  if(measured){
+    $("disk-total").textContent=fmt(r.total);
+    $("disk-used").textContent=fmt(r.total-r.free);
+    document.querySelector(".volume-bar i").style.width=(100*(1-r.free/r.total))+"%";
+  }
   $("cache-size").textContent=fmt(u.cache_bytes);
   $("disk-free").textContent=fmt(r.free);$("usage").textContent=fmt(u.managed_bytes);
   $("usage-breakdown").replaceChildren();
@@ -192,7 +199,7 @@ async function addFiles(){
     }
     const result=await api("/imports/"+job.id+"/commit",{});
     requestId=null;assetRequestKey=newRequestKey();ingest.reset();filesInput.onchange();savedAsset(result.asset_id);
-    $("estimate").textContent=external?"资产已保存。原文件保留在登记位置。":"资产已保存。原文件已复制到资料库。";
+    $("estimate").textContent=external?"资产已保存。原文件保留在登记位置。":"资产已保存。原文件已复制到存储库。";
     if(localPage)await refresh();
   }finally{$("ingest-fields").disabled=false;}
 }
@@ -297,7 +304,7 @@ $("operation").onsubmit=guarded(async e=>{
   lock(true);
   try{
     job=await api("/operations",data);
-    $("plan").textContent=kind==="cleanup"?"可释放 "+fmt(job.options.reclaimable):kind==="verify"?"将检查当前资料库的记录和文件。":target+" · 预计需要 "+fmt(job.options.estimated_peak_bytes)+" 可用空间";
+    $("plan").textContent=kind==="cleanup"?"可释放 "+fmt(job.options.reclaimable):kind==="verify"?"将检查当前存储库的记录和文件。":target+" · 预计需要 "+fmt(job.options.estimated_peak_bytes)+" 可用空间";
     $("execute").hidden=false;
   }finally{lock(false);}
 });
@@ -318,7 +325,7 @@ async function sendZip({file,target}){
     $("progress").textContent="";throw e;
   }
 }
-const restored=path=>"已创建独立资料库："+path+"。要使用它，请在览库桌面设置中点「选择已有库…」，选择这个文件夹，再点「应用」。";
+const restored=path=>"已创建独立存储库："+path+"。要使用它，请在览库桌面设置中点「选择已有库…」，选择这个文件夹，再点「应用」。";
 async function monitor(){
   if(!job?.id)return;
   const current=await api("/operations/"+job.id);
@@ -361,9 +368,10 @@ await guarded(async()=>{
   const {api:catalogApi,folderOptions}=await import("./common.js");
   currentCatalog=await catalogApi("/info");
   $("asset-folder").innerHTML=folderOptions(currentCatalog,null);
-  $("receive-target").textContent=info.name;receive.disabled=!currentCatalog.can_manage;
+  $("receive-target").textContent=storageName(info.name);receive.disabled=!currentCatalog.can_manage;
   if(!info.local){
-    localPage=false;$("identity").textContent=info.name;
+    localPage=false;$("identity").textContent=storageName(info.name);
+    document.querySelector(".volume").hidden=true;
     for(const id of ["library-path","copy-path","space-stats","usage-details","library-tools"])$(id).hidden=true;
     document.querySelector(".restore-link").hidden=true;
     mode.querySelector("[value=referenced]").disabled=true;
