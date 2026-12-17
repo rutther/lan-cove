@@ -395,5 +395,34 @@ body.wb #workspace .list-row:hover{background:var(--wb-glow)}
 }
 @media(max-width:365px){
  body.wb.studio #workspace .catalog-controls .controls{flex-wrap:wrap}
- body.wb.studio .studio-header .studio-nav a .wb-icon{display:none}
+}
+
+/* The phone dock shares links and permissions with the desktop header. */
+@media(max-width:700px){
+ body.wb.studio{--dock-height:calc(64px + env(safe-area-inset-bottom,0px));padding-bottom:var(--dock-height)}
+ html:has(body.wb.studio){scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+ body.wb.studio header.studio-header .studio-nav{
+   position:fixed;inset:auto 0 0;box-sizing:border-box;height:var(--dock-height);
+   padding:5px max(6px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+   gap:2px;background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -4px 16px #1017280a
+ }
+ body.wb.studio header.studio-header .studio-nav a:not([hidden]){
+   flex:1 1 0;flex-direction:column;justify-content:center;min-width:0;height:50px;
+   gap:4px;font-size:12px;line-height:1.2;padding:0;color:var(--muted)
+ }
+ body.wb.studio header.studio-header .studio-nav a[aria-current]{color:var(--wb-tone)}
+ body.wb.studio header.studio-header .studio-nav a .wb-icon{display:block;width:21px;height:21px}
+ body.wb.studio header.studio-header #nav-reopen{
+   position:absolute;top:auto;left:12px;bottom:8px;width:38px;height:38px;border:0;border-radius:9px;background:var(--surface);color:var(--ink)
+ }
+ body.wb.studio header.studio-header #nav-reopen svg{width:19px;height:19px}
+ body.wb.studio header.studio-header:has(#nav-reopen){padding:8px 12px}
+ body.wb.studio header.studio-header:has(#nav-reopen) .search{min-width:0;height:38px}
+ body.wb.studio header.studio-header:has(#nav-reopen:not([hidden])) .search{flex:1 0 calc(100% - 46px);margin-left:46px}
+ body.wb.studio .layout:not(.nav-expanded) #workspace{padding-inline:14px}
+ body.wb.studio .layout.nav-expanded #library-sidebar,
+ body.wb.studio .layout #workspace:has(> .asset-graph-shell:not(.expanded-graph)){
+   height:calc(100dvh - var(--header-height,70px) - var(--dock-height))
+ }
+ body.wb.studio #notice:not([hidden]):not(:empty){bottom:calc(var(--dock-height) + 12px)}
 }

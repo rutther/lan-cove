@@ -41,10 +41,13 @@
     }
     header.append(nav);
   }
-  const [assets,projects,disk]=nav.children;
-  const scene=Object.assign(node('a','',t('场景','Scenes')),{href:'/library/#/?kind=scene'});
-  if(catalog)scene.href='#/?kind=scene';
-  assets.after(scene);
+  // The catalog already has both collections in its group navigator.
+  const projects=$('a[href="/works/"]',nav);
+  const disk=$('a[href="/library-ui/storage.html"],a[href$="#storage"]',nav);
+  const narrow=matchMedia('(max-width:700px)');
+  const assets=$('a[href="/library/"]',nav) || Object.assign(node('a','',t('资产','Assets')),{href:'/library/'});
+  const scene=Object.assign(node('a','',t('场景','Scenes')),{href:catalog?'#/?kind=scene':'/library/#/?kind=scene'});
+  projects.before(assets,scene);
   const manage=Object.assign(node('a','',t('设置','Settings')),{href:access+'#keys'});
   nav.append(manage);
   const links={assets,scene,works:projects,storage:disk,setup:manage};
@@ -54,8 +57,13 @@
       const stored=location.hash.startsWith('#storage');
       document.body.classList.toggle('in-storage',stored);
     }
-    const active=settings?(location.hash.startsWith('#storage')?disk:manage):works?projects:
-      /[?&]kind=scene(?:&|$)|^#\/local-scenes/.test(location.hash)?scene:assets;
+    assets.hidden=scene.hidden=catalog&&!narrow.matches;
+    const route=location.hash.startsWith('#/a/')?history.state?.assetList||location.hash:location.hash;
+    const [path,query]=route.split('?');
+    const params=new URLSearchParams(query);
+    const inScenes=path==='#/local-scenes'||params.get('kind')==='scene';
+    const collection=catalog&&narrow.matches&&params.get('trash')!=='1'?(inScenes?scene:assets):null;
+    const active=settings?(location.hash.startsWith('#storage')?disk:manage):works?projects:collection;
     for(const link of nav.children){
       if(link===active)link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
@@ -63,6 +71,7 @@
     manage.hidden=catalog?$('#key-management').hidden:settings?$('#owner').hidden:!works;
   }
   const language=new MutationObserver(()=>{
+    assets.lastChild.textContent=t('资产','Assets');
     scene.lastChild.textContent=t('场景','Scenes');
     manage.lastChild.textContent=t('设置','Settings');
     opener.ariaLabel=input.ariaLabel=opener.querySelector('span').textContent=t('快速前往','Go to');
@@ -70,7 +79,10 @@
   });
   language.observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
   current();
+  narrow.addEventListener('change',current);
   addEventListener('hashchange',current);
+  // Catalog detail and filter changes may use pushState or replaceState.
+  if(catalog)new MutationObserver(current).observe($('#workspace'),{childList:true});
   const guard=$('#key-management, #owner');
   if(guard)new MutationObserver(current).observe(guard,{attributes:true,attributeFilter:['hidden']});
   document.body.classList.add('wb');
@@ -119,10 +131,13 @@
     }
     if(catalog){
       add('find',t('搜索资产','Search assets'),()=>$('#search').focus());
+      add('assets',t('全部资产','All assets'),()=>location.assign('/library/'));
+      add('scene',t('全部场景','All scenes'),()=>location.assign('#/?kind=scene'));
       const bin=$('#recycle-bin');
       if(!bin.hidden)add('trash',t('回收站','Recycle bin'),()=>bin.click());
     }
     for(const [icon,link] of Object.entries(links)){
+      if(catalog&&(link===assets||link===scene))continue;
       if(!link.hidden&&getComputedStyle(link).display!=='none')add(icon,link.textContent.trim(),()=>link.click());
     }
     if(!manage.hidden && !works){
