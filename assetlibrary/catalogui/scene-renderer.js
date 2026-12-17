@@ -42,11 +42,18 @@ async function score({T,renderer:r,kind}){
     return times.sort((a,b)=>a-b)[1];
   }finally{geometry.dispose();material.dispose();}
 }
+export function cachedBenchmark(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(cacheKey));
+    if(saved && ["gl","gpu"].includes(saved.kind) && saved.agent===navigator.userAgent &&
+       Date.now()-saved.time<604800000)return saved.kind;
+  }catch{}
+  return null;
+}
 async function automatic(){
   if(!isSecureContext||!navigator.gpu)return start("gl");
-  try{const saved=JSON.parse(localStorage.getItem(cacheKey));
-    if(saved&&["gl","gpu"].includes(saved.kind)&&saved.agent===navigator.userAgent&&Date.now()-saved.time<604800000)return await start(saved.kind);
-  }catch{}
+  const cached=cachedBenchmark();
+  if(cached)try{return await start(cached);}catch{}
   const {best}=await compareEngines(true);
   if(!best)throw Error("此浏览器没有可用的三维渲染引擎");
   return best;

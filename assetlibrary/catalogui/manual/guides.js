@@ -30,7 +30,7 @@ export function guides(english, origin) {
   ].join("\n");
   return [
     {id:"start", title:t("快速开始","Quick start"), heading:t("览库 API","LAN-COVE API"), blocks:[
-      t("从当前资料库读取设备模型、场景和固定版本，或使用获准的账号写入数据。先在运行览库的电脑上检查连接。","Read equipment models, scenes and pinned versions from this library. Start on the computer running LAN-COVE and inspect your session before writing."),
+      t("请在运行览库的电脑上复制并执行下方任一命令，检查当前资料库的连接和权限。","Read equipment models, scenes and pinned versions from this library. Start on the computer running LAN-COVE and inspect your session before writing."),
       {code:readInfo, label:"PowerShell"}, {code:'curl "' + base + '/info"', label:"curl"},
       t("检查返回的 library_name、instance_id 和 can_create。相同端口在另一台电脑上可能对应另一份库。资产目录使用 /api/v1，作品、快照、交付与存储使用 /api/v2。","Check library_name, instance_id and can_create in the result. The same port on another computer can point to a different library. The asset catalog uses /api/v1. Works, snapshots, deliveries and storage use /api/v2."),
       {to:"files", text:t("查找并下载模型原件","Find and download an original model")},{to:"access",text:t("连接局域网和项目代理","LAN sessions and project agents")}]},

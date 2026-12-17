@@ -420,6 +420,9 @@ def run(args):
                     assert swatch.evaluate("a=>getComputedStyle(a,'::before').backgroundColor") == "rgb(53, 108, 164)"
                 page.locator(".appearance summary").click()
                 expect(page.locator(".asset-section .rail-create")).to_have_css("color", "rgb(0, 128, 255)")
+                primary = page.locator(".page-head .primary").first
+                expect(primary).to_have_css("background-color", "rgb(0, 128, 255)")
+                expect(primary).to_have_css("color", "rgb(255, 255, 255)")
                 page.emulate_media(color_scheme="light")
                 page.keyboard.press("n")
                 modal.locator("input[name=files]").set_input_files({"name":"分镜.txt","mimeType":"text/plain","buffer":"初稿内容".encode()})

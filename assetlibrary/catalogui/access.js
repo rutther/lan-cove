@@ -18,11 +18,18 @@ function guarded(form,action,error){
     event.preventDefault();
     const button=form.querySelector('button.primary');
     if(button.disabled)return;
-    button.disabled=true;error.textContent="";
+    button.disabled=true;form.setAttribute("aria-busy","true");error.textContent="";
     try{await action(new FormData(form));}catch(e){error.textContent=e.message;}
-    finally{button.disabled=false;if(form.id==="policy-form")draftEffect();}
+    finally{form.removeAttribute("aria-busy");button.disabled=false;if(form.id==="policy-form")draftEffect();if(form.id==="create")updateIssue();}
   };
 }
+$("#recheck").onclick=async()=>{
+  $("#recheck").disabled=true;
+  $("#checked-status").textContent="";
+  try{await refresh();$("#checked-status").textContent="已刷新连接状态";}
+  catch(e){$("#checked-status").textContent=e.message;}
+  finally{$("#recheck").disabled=false;}
+};
 let policyDraft=false;
 function policyEffect(required){
   if(!settings.shared)return "仅本机管理，无远程访客。";
@@ -32,7 +39,7 @@ function policyEffect(required){
 function draftEffect(){
   const required=$("#require").checked;
   $("#draft-effect").textContent=required?"保存后，访客须持有效密钥或已授权账号。":
-    !settings.lan_browse?"已关闭桌面端免密浏览。若要免密访问，请在服务电脑的桌面设置中开启。":
+    !settings.lan_browse?"桌面端未开启免密浏览。即使不勾选，访客仍需密钥。":
     $("#share-directories").checked?"包括以后登记的目录。单独要求密钥的目录除外，访客无法编辑或删除。":
     "仅共享服务启动目录。其他目录中的资产和场景仅在本机可见。";
   $("#share-directories").disabled=required||!settings.lan_browse;
@@ -45,11 +52,23 @@ function draw(){
     $("#require").checked=settings.required;
     $("#share-directories").checked=settings.share_directories;
   }
-  $("#share-network").textContent=settings.lan_bound?"服务已监听局域网地址":settings.shared?"共享入口仅监听本机地址":"仅服务电脑";
-  $("#share-auth").textContent=!settings.shared?"当前没有远程入口":settings.required||!settings.lan_browse?"需要密钥或已授权账号":"允许局域网免密访问";
+  const remote=settings.shared && settings.lan_bound;
+  $("#connection").classList.toggle("connected",remote);
+  $("#share-network").textContent=remote?"局域网共享已开启":"仅本机可访问";
+  $("#share-instruction").textContent=remote?"同一局域网内的设备可以连接到此资料库。":
+    settings.shared?"共享服务仅监听本机地址。请在服务电脑的桌面设置中更改监听地址。":
+    "在服务电脑打开「览库 · 设置」，进入「网络访问」，将「访问范围」设为「局域网共享」，再点「应用并重新连接」。";
+  $("#live-policy").hidden=!settings.shared;
+  $("#share-auth").textContent=settings.required||!settings.lan_browse?"需要密钥或已授权账号":"允许局域网免密访问";
+  const options=$("#policy-options");
+  if(!options.dataset.ready){
+    options.open=settings.shared;
+    options.dataset.ready="1";
+  }
+  options.querySelector("summary").textContent=settings.shared?"访客策略":"预设访客权限";
   $("#policy-help").textContent=policyEffect(settings.required);
-  $("#policy-summary").textContent=policyEffect(settings.required);
-  $("#account-network").textContent=settings.lan_bound?"局域网内的设备可以连接。":settings.shared?"仅本机可连接。请在桌面端设置局域网地址。":"共享已关闭。请在桌面端开启局域网共享。";
+  $("#policy-summary").textContent=remote?policyEffect(settings.required):"可先创建密钥，开启局域网共享后访客才能连接。";
+  $("#account-network").textContent=settings.lan_bound?"局域网内的设备可以连接。":settings.shared?"仅本机可连接。请在桌面端设置局域网地址。":"可先设置账号，开启局域网共享后才能远程登录。";
   draftEffect();
   renderList(settings.items,info);
 }
@@ -91,11 +110,29 @@ $("#branches").onchange=e=>{
 $("#new-key").onclick=()=>{
   $("#create").reset();$("#branches").hidden=true;$("#issue-error").textContent="";
   $("#branches").innerHTML=branchPicker()||"暂无资产组";
-  $("#issue").showModal();
+  syncScope();$("#issue").showModal();
 };
-$("#create").elements.scope.onchange=e=>{$("#branches").hidden=e.target.value==="all";};
+function syncScope(){
+  const fields=$("#create").elements;
+  $("#branches").hidden=fields.scope.value!=="some";
+  const confirm=$("#confirm-download"), check=confirm.querySelector("input");
+  check.checked=false;
+  check.required=fields.scope.value==="all" && fields.download.checked;
+  confirm.hidden=!check.required;
+  updateIssue();
+}
+function updateIssue(){
+  const form=$("#create"), fields=form.elements;
+  $("#upload-tip").hidden=!fields.namedItem("create").checked||fields.upload.checked;
+  const scoped=fields.scope.value==="all" || !!$("#branches input:checked:enabled");
+  form.querySelector(".primary").disabled=!!form.querySelector(":invalid") || !fields.namedItem("name").value.trim() || !scoped || form.hasAttribute("aria-busy");
+}
+$("#create").addEventListener("input",updateIssue);
+$("#create").addEventListener("change",updateIssue);
+$("#create").elements.scope.onchange=$("#create").elements.download.onchange=syncScope;
 guarded($("#create"),async f=>{
   const all=f.get("scope")==="all";
+  if(!all&&!f.getAll("folder").length)throw Error("请至少选择一个分组。");
   const key=await call("access/keys","POST",{name:f.get("name"),duration:Number(f.get("duration")),unit:f.get("unit"),
     can_download:f.has("download"),can_upload:f.has("upload"),can_create:f.has("create"),can_group:f.has("group"),all_folders:all,folders:all?[]:f.getAll("folder")});
   $("#search-keys").value="";$("#filter-keys").value="全部状态";
@@ -130,6 +167,9 @@ function revealCurrentSetting(){
   if(item.left<nav.left)settingsNav.scrollLeft+=item.left-nav.left;
   else if(item.right>nav.right)settingsNav.scrollLeft+=item.right-nav.right;
 }
+new ResizeObserver(([entry])=>{
+  document.documentElement.style.setProperty("--settings-top",entry.target.offsetHeight+"px");
+}).observe(document.querySelector(".studio-header"));
 new ResizeObserver(revealCurrentSetting).observe(settingsNav);
 function updateView(){
   if(location.hash==="#help")history.replaceState(null,"","#updates");
@@ -137,6 +177,8 @@ function updateView(){
   const allowed=info?["keys","share","updates","api","display","storage"]:["display"];
   if(!$("#account-link").hidden)allowed.push("account");
   const tab=allowed.includes(requested)?requested:allowed[0];
+  document.querySelector(".settings-title").textContent=tab==="storage"?"存储":"资料库设置";
+  settingsToggle.firstChild.nodeValue=tab==="storage"?"切换工具":"设置目录";
   if(accountReady && tab!=="account")closeOwnerEditor();
   if(accountReady && tab==="account" && $("#credential-panel").hidden)loadOwner().catch(e=>message(e.message));
   $("#owner").hidden=!info && requested!=="display";
@@ -177,7 +219,7 @@ settingsNav.addEventListener("keydown",event=>{
     event.preventDefault();closeSettingsMenu();
   }
 });
-window.addEventListener("hashchange",()=>{closeSettingsMenu();updateView();});
+window.addEventListener("hashchange",()=>{closeSettingsMenu();updateView();window.scrollTo(0,0);});
 function updateList(){if(settings)renderList(settings.items,info)}
 $("#search-keys").oninput=updateList;
 $("#filter-keys").onchange=updateList;
@@ -250,15 +292,15 @@ guarded($("#remote-login"),async f=>{
   await call("access/owner-login","POST",Object.fromEntries(f));location.replace("/library/");
 },$("#message"));
 let username="", accountReady=false;
-function showPassword(show){
-  $("#owner-password").type=show?"text":"password";
-  const button=$("#show-password");
+function showPassword(show,repeat=false){
+  $(repeat?"#repeat-password":"#owner-password").type=show?"text":"password";
+  const button=$(repeat?"#show-repeat":"#show-password");
   button.setAttribute("aria-pressed",String(show));
-  button.setAttribute("aria-label",button.title=show?"隐藏密码":"显示密码");
+  button.setAttribute("aria-label",button.title=repeat?(show?"隐藏确认密码":"显示确认密码"):(show?"隐藏密码":"显示密码"));
   button.querySelector("use").setAttribute("href","/library-ui/vendor/scene-icons.svg#"+(show?"eye-off":"eye"));
 }
 function closeOwnerEditor(){
-  $("#credentials").hidden=true;$("#credentials").reset();showPassword(false);
+  $("#credentials").hidden=true;$("#credentials").reset();showPassword(false);showPassword(false,true);
   $("#edit-owner").hidden=false;$("#edit-owner").setAttribute("aria-expanded","false");
   $("#match-error").textContent="";$("#repeat-password").removeAttribute("aria-invalid");
   $("#disable-confirm").hidden=$("#signout-confirm").hidden=true;
@@ -267,8 +309,8 @@ function closeOwnerEditor(){
 function ownerDisplay({username:name,sessions}){
   username=name;
   $("#owner-name").translate=!name;
-  $("#owner-name").textContent=name||"主账号";
-  $("#owner-state").textContent=name?"远程主账号已配置":"尚未配置远程主账号";
+  $("#owner-name").textContent=name||"尚未设置主账号";
+  $("#owner-state").textContent=name?"远程主账号已配置":"此账号可管理全部资产、分组和密钥。";
   $("#credential-panel").classList.toggle("configured",!!name);
   $("#edit-owner").textContent=name?"更改账号或密码":"设置主账号";
   $("#disable-row").hidden=$("#session-row").hidden=!name;
@@ -288,6 +330,7 @@ $("#edit-owner").onclick=()=>{
   $(username?"#owner-password":"#owner-login-name").focus();
 };
 $("#cancel-owner").onclick=()=>{closeOwnerEditor();$("#edit-owner").focus();};
+$("#show-repeat").onclick=()=>showPassword($("#repeat-password").type==="password",true);
 $("#show-password").onclick=()=>showPassword($("#owner-password").type==="password");
 $("#credentials").oninput=()=>{
   $("#match-error").textContent="";$("#repeat-password").removeAttribute("aria-invalid");
@@ -340,7 +383,7 @@ try{
       if(!menu.matches(":popover-open") && !$("#list").contains(document.activeElement))updateList();
     },15000);
     if(location.hostname==="127.0.0.1"){
-      await loadOwner();$("#account-link").hidden=false;updateView();
+      await loadOwner();$("#role-owner").hidden=$("#account-link").hidden=false;updateView();
       $("#logout").hidden=true;
     }
   }else updateView();

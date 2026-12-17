@@ -142,8 +142,8 @@ main.access-page{width:100%;max-width:none;margin:0;padding:0}
 #credentials label {margin-top:19px}
 #credentials .password-field {position:relative}
 #credentials .password-field input {padding-inline-end:46px}
-#credentials #show-password {position:absolute;inset:3px 3px 3px auto;display:grid;place-items:center;width:36px;border:0;border-radius:5px;color:var(--muted);background:none}
-#credentials #show-password:hover {background:var(--soft-control);color:var(--ink)}
+#credentials .password-field button {position:absolute;inset:3px 3px 3px auto;display:grid;place-items:center;width:36px;border:0;border-radius:5px;color:var(--muted);background:none}
+#credentials .password-field button:hover {background:var(--soft-control);color:var(--ink)}
 #credentials p {color:var(--muted);font-size:13px;margin:7px 0 0}
 #credentials #match-error,.access-page [role=alert] {color:var(--danger)}
 #credentials .key-actions {margin-top:24px;gap:10px}

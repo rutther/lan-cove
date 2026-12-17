@@ -254,7 +254,7 @@ function updateTips(){
   $("mode-tip").textContent=external?"库中记录原件的位置和内容校验值。整库备份不含外部原件。":"复制入库，原位置继续保留。整库备份包含这份副本。";
   $("ref-fields").hidden=!external;$("sources").required=external;
   $("commit").disabled=external && !$("sources").value;
-  const tips={external:"选择已有原件的文件夹，览库会在其中写入位置标记。",managed:"选择库外空文件夹，今后托管的原件将写入此处。已有原件保留在原位置。",
+  const tips={external:"需要写入权限。览库会在原件文件夹中写入位置标记。",managed:"选择库外空文件夹，今后托管的原件将写入此处。已有原件保留在原位置。",
     cache:"选择库外空文件夹，用于保存可重建的缓存。",backup:"选择库外空文件夹，用于归集备份文件。创建备份时仍需确认 ZIP 的保存位置。",
     workspace:"选择库外空文件夹，用于存放工作副本。更改工作副本不会改写已保存版本。"};
   $("root-tip").textContent=tips[$("root").elements.purpose.value];
@@ -272,7 +272,7 @@ function navigate(){
   activePage=section();showPage(activePage);
   if(activePage==="locations"){searchTools.disabled=false;searchTools.value="";filterTools();}
   window.scrollTo(0,0);$("msg").textContent="";
-  forgetPlan();$("target").value="";$("resume").hidden=pause.hidden=cancel.hidden=true;
+  $("target").value="";forgetPlan();$("resume").hidden=pause.hidden=cancel.hidden=true;
   if(job?.kind===activePage)monitor().catch(e=>$("msg").textContent=e.message);
 }
 window.addEventListener("hashchange",navigate);navigate();

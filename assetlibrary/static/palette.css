@@ -29,7 +29,7 @@
 :root[data-accent=rose], :root[data-accent=rose] .appearance-mini {--action:var(--rose)}
 :root[data-accent=white], :root[data-accent=white] .appearance-mini {--action:var(--white)}
 :root {--action-text:var(--action)}
-:root[data-scheme=dark][data-accent=blue] {--on-action:#000;--dark:var(--action)}
+:root[data-scheme=dark][data-accent=blue] {--dark:var(--action)}
 :root[data-accent=white] {--on-action:#101010}
 :root:not([data-scheme=dark])[data-accent=white],
 :root:is([data-scheme=sage],[data-scheme=butter]):is([data-accent=rose],[data-accent=teal]),

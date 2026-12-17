@@ -264,6 +264,22 @@ def local_tasks(browser, base, tmp, evidence, report):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         click_nav(page,"share")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator("#recheck").click()
+        expect(page.locator("#checked-status")).not_to_be_empty()
+        click_nav(page,"api")
+        expect(page.locator("#docs-content h1").first).to_be_visible()
+        if width>740:
+            page.wait_for_function("""() => {
+                const [toc, article] = ['.docs-layout .contents','#docs-content'].map(
+                    selector => document.querySelector(selector).getBoundingClientRect());
+                return Math.abs(toc.top-article.top)<1 && Math.abs(toc.bottom-article.bottom)<1
+                    && Math.abs(article.bottom-innerHeight)<2;
+            }""",timeout=5000)
+        else:
+            page.locator("#toc-toggle").click()
+            expect(page.locator("#endpoint-search")).to_be_visible()
+            page.locator("#toc-toggle").click()
+        click_nav(page,"share")
         if width==390 and evidence:page.screenshot(path=evidence/"settings-share-mobile.png")
     page.set_viewport_size({"width":1010,"height":820})
     page.locator(".appearance summary").click()
@@ -304,6 +320,9 @@ def shared_tasks(browser, base, console, evidence, report):
     field.fill(password)
     owner.locator("#show-password").click()
     assert field.get_attribute("type")=="text"
+    owner.locator("#show-repeat").click()
+    expect(owner.locator("#repeat-password")).to_have_attribute("type","text")
+    owner.locator("#show-repeat").click()
     owner.locator("#repeat-password").fill(password+"x")
     owner.locator("#credentials .primary").click()
     expect(owner.locator("#match-error")).to_be_visible()
@@ -344,6 +363,17 @@ def shared_tasks(browser, base, console, evidence, report):
     click_nav(owner,"keys")
     owner.locator("#new-key").click()
     owner.locator('#create [name=name]').fill("QA read")
+    scope=owner.locator('#create [name=scope]')
+    download=owner.locator('#create [name=download]')
+    expect(scope).to_have_value("")
+    expect(download).not_to_be_checked()
+    expect(owner.locator("#create .primary")).to_be_disabled()
+    expect(owner.locator("#issue")).to_be_visible()
+    scope.select_option("all")
+    download.check()
+    expect(owner.locator("#create .primary")).to_be_disabled()
+    expect(owner.locator("#issue")).to_be_visible()
+    owner.locator("#confirm-download input").check()
     owner.locator("#create .primary").click()
     expect(owner.locator("#secret")).to_be_visible()
     code=owner.locator("#secret").input_value()

@@ -20,6 +20,11 @@ export async function mountUpdates(root){
     } : {cache:"no-store", signal:AbortSignal.timeout(8000)});
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
+      if(response.status===503 && error.error==="当前启动方式未启用更新服务。"){
+        byId("preferences").hidden=true;byId("action").hidden=true;
+        byId("headline").textContent="更新服务未启用";
+        throw new Error("请在服务电脑上通过览库桌面应用启动资料库，再检查更新。");
+      }
       if(response.status===403){
         byId("preferences").hidden=true;byId("action").hidden=true;
         byId("headline").textContent="仅本机管理员可检查更新";

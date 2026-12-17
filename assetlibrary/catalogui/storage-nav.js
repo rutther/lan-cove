@@ -1,8 +1,8 @@
 const $ = id => document.getElementById(id);
 export const actions = {
-  backup: {title:"备份当前库", desc:"把分组、历史版本和已复制入库的文件保存为一个 ZIP。仅记录位置的外部文件需要另外复制。", label:"ZIP 保存在哪里（含文件名）", name:"资料库备份.zip", tip:"选择已有文件夹，再为 ZIP 起一个新名字。", button:"创建备份 ZIP"},
-  restore: {title:"从 ZIP 打开资料库", desc:"选择收到的整库 ZIP。览库会解包、检查文件，在你的电脑上建一个独立资料库。当前打开的库继续保留。", label:"新资料库放在哪里", name:"收到的资料库", tip:"选一个已有文件夹，再填写新库的文件夹名。览库会创建这个文件夹。", button:"创建独立资料库"},
-  migrate: {title:"把当前库搬到其他位置", desc:"把当前库复制到新位置，并逐个检查文件。复制期间暂停保存。完成后旧库保留在原处，只能读取。要继续编辑，请打开新位置的库。", label:"新资料库放在哪里", name:"搬迁后的资料库", tip:"选择其他磁盘或当前库以外的文件夹。新库使用一个尚未占用的文件夹名。", button:"开始搬库"},
+  backup: {title:"备份当前库", desc:"备份分组、历史版本和已复制入库的文件。", label:"备份路径与 ZIP 文件名", name:"资料库备份.zip", tip:"选择父文件夹后，可在路径末尾修改 ZIP 文件名。", button:"创建备份 ZIP"},
+  restore: {title:"从 ZIP 打开资料库", desc:"选择收到的整库 ZIP。览库会解包、检查文件，在你的电脑上建一个独立资料库。当前打开的库继续保留。", label:"新资料库的完整路径", name:"收到的资料库", tip:"路径末尾是新文件夹名。览库将创建这个文件夹。", button:"创建独立资料库"},
+  migrate: {title:"把当前库搬到其他位置", desc:"把当前库复制到新位置，并逐个检查文件。", label:"新资料库的完整路径", name:"搬迁后的资料库", tip:"选择其他磁盘或当前库以外的文件夹。新库使用一个尚未占用的文件夹名。", button:"开始搬库"},
   verify: {title:"检查文件是否完整", desc:"检查库内记录，并逐个读取已复制入库的文件，与入库时的文件指纹比较，找出丢失或内容改变的文件。", button:"开始检查"},
   cleanup: {title:"清理临时缓存", desc:"先计算可释放的空间，再清理览库生成的可重建缓存。只删除登记缓存位置中由览库生成且校验未变的缓存文件，资产原件和其他文件会保留。", button:"清理缓存"}
 };
@@ -14,6 +14,12 @@ export function showPage(key){
   $("storage-back").hidden=key==="locations";
   for(const panel of document.querySelectorAll("[data-page]"))panel.hidden=panel.dataset.page!==(actions[key]?"operation":key);
   const op=actions[key];if(!op)return;
+  $("rename-target").hidden=true;
+  $("target").readOnly=false;
+  $("target-name").disabled=true;
+  const impact={backup:"外部原件不在备份内，请另行复制。",migrate:"复制期间暂停保存。完成后旧库只读，请在新位置继续编辑。"};
+  $("op-impact").hidden=!impact[key];
+  $("op-impact").textContent=impact[key]||"";
   $("op-title").textContent=op.title;$("op-desc").textContent=op.desc;
   $("archive").hidden=key!=="restore";$("destination").hidden=!op.name;
   $("target").disabled=!op.name;$("target").required=!!op.name;
@@ -47,7 +53,21 @@ export function bindFolders(api){
   document.querySelectorAll("[data-folder]").forEach(b=>b.onclick=()=>{
     const field=$(b.dataset.folder);
     choose(path=>{
-      field.value=field.id==="target"?join(path,actions[section()].name):path;
+      if(field.id==="target"){
+        const name=$("target-name");
+        $("rename-target").hidden=false;
+        name.disabled=false;
+        name.required=true;
+        name.value=actions[section()].name;
+        $("target-tip").textContent="可在名称栏修改文件名或文件夹名，完整路径会同步更新。";
+        field.readOnly=true;
+        name.oninput=()=>{
+          const part=name.value.trim();
+          const valid=part && part!=="." && part!==".." && !/[\\/]/.test(part);
+          field.value=valid?join(path,part):"";
+        };
+        name.oninput();
+      }else field.value=path;
       field.dispatchEvent(new Event("input",{bubbles:true}));
     });
   });

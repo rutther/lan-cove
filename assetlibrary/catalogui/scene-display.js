@@ -1,5 +1,5 @@
 import {backends,defaultBackend,saveBackend} from "./scene-preference.js";
-import {inspectEngines} from "./scene-renderer.js";
+import {inspectEngines,cachedBenchmark} from "./scene-renderer.js";
 const form=document.querySelector("#raster-preference");
 const feedback=document.querySelector("#pref-status");
 const test=document.querySelector("#test-raster");
@@ -25,8 +25,11 @@ async function inspect(measure){
       rows.append(name,value);form.querySelector('[value="'+kind+'"]').disabled=!!error;
     }
     if(!preferred)output.textContent="此浏览器没有可用的三维渲染引擎";
-    else if(measure)output.textContent="自动模式推荐 "+backends[preferred];
-    else output.textContent="";
+    else {
+      const available=results.filter(r=>!r.error);
+      const choice=measure || available.length===1 ? preferred : cachedBenchmark();
+      output.textContent=choice ? "自动模式推荐 "+backends[choice] : "尚无有效测速结果。自动模式将在打开场景时测速。";
+    }
   }catch(error){output.textContent=error.message;}
   finally{test.disabled=false;}
 }

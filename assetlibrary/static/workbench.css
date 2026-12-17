@@ -6,6 +6,7 @@
   --wb-edge:color-mix(in srgb,var(--ink) 10%,var(--paper));
   --wb-shadow:0 2px 3px #12244606,0 6px 22px #203c6006;
   --wb-pop:0 16px 60px #10162e29,0 2px 8px #10162e09;
+  --wb-label-size:15px; --wb-label-weight:620;
   --wb-type:"Inter","Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;
 }
 :root[data-scheme=light],:root:not([data-scheme]){
@@ -28,7 +29,13 @@ body :is(button,a).primary,.studio :is(button,a).primary,#save.primary {
   color:var(--on-action);background:var(--action);border:1px solid #14347922;
   box-shadow:inset 0 1px 0 #ffffff25,0 2px 4px #15255015;
 }
-body .primary:not(:disabled):hover{filter:brightness(1.09);box-shadow:0 4px 12px #20399322}
+body.wb.studio :is(button,a).primary:not(.small,.icon-close),body #save.primary{
+  font-family:var(--wb-type);font-size:var(--wb-label-size);font-weight:var(--wb-label-weight);line-height:1.4
+}
+@media(max-width:700px){
+  body.wb.studio :is(button,a).primary:not(.small,.icon-close),body #save.primary{font-size:14px}
+}
+body .primary:not(:disabled):hover{box-shadow:0 4px 12px #20399322}
 body button:enabled:active{filter:brightness(.93)}
 body.wb :is(button,a).secondary:not(.danger,.small,.icon-close),body.wb .work-query button,body.wb .path-entry button{
   background:var(--paper);border:1px solid var(--line);border-radius:9px;color:var(--ink);box-shadow:0 1px 2px #13233a0d;font-weight:550
@@ -69,7 +76,7 @@ body.wb .studio-header{gap:16px;height:var(--wb-top);padding:0 25px;background:v
 body.wb .studio-header {gap:clamp(6px,1vw,20px);padding-inline:clamp(12px,1.7vw,32px)}
 body.wb .studio-header .appearance{margin-left:0}
 body.wb .studio-header .product-version{display:none}
-body.wb .studio-header .studio-nav a{padding:10px 11px;font-size:14px}
+body.wb .studio-header .studio-nav a{padding:10px 11px;font-size:14px;font-weight:500}
 body.wb .studio-header .jump-open{border:1px solid var(--line);padding:6px 9px;min-height:36px}
 @media(min-width:1480px){body.wb .studio-header .product-version:not([hidden]){display:inline-flex}}
 @media(min-width:1021px){body.wb .studio-header:has(+.access-page) .product-version:not([hidden]){display:inline-flex}}
@@ -120,11 +127,11 @@ body.wb .settings-content .wb-help[open] summary{color:var(--wb-tone)}
 .wb #library-sidebar .nav-heading{margin:9px 5px 12px}
 .wb #library-sidebar h2{font-size:15px}
 .wb #library-sidebar .nav-item,.wb #library-sidebar .tree-row{border-radius:9px;min-height:35px;font-size:13px}
-.wb #library-sidebar .tree-link{font-weight:500;font-size:13px;line-height:1.5}
+.wb #library-sidebar :is(.tree-link,.nav-item){font-weight:500;font-size:14px;line-height:1.5}
 .wb #library-sidebar :is(.nav-item,.tree-row):hover{background:var(--hover)}
 .wb #library-sidebar :is(.nav-item,.tree-link)[aria-current],.wb #library-sidebar .tree-row:has([aria-current]){color:var(--wb-tone);background:var(--wb-glow);font-weight:650}
 .wb #library-sidebar .nav-item small,.wb .tree-link small{font-weight:550;color:var(--muted);font-size:12px}
-.wb #library-sidebar .rail-create{font-size:12px;color:var(--wb-tone);border:0}
+.wb #library-sidebar .rail-create{font-size:13px;color:var(--wb-tone);border:0}
 /* A separate selection bar leaves the tree link's user-defined swatch intact. */
 [data-scheme=dark] .wb #library-sidebar .nav-item{padding-inline:15px 11px;min-height:37px}
 [data-scheme=dark] .wb #library-sidebar .rail-create{font-weight:600}
@@ -146,6 +153,9 @@ body.wb .settings-content .wb-help[open] summary{color:var(--wb-tone)}
 .wb #library-identity strong{font-weight:600;font-size:14px}
 .wb #workspace{padding:28px clamp(18px,2.4vw,46px) 46px}
 .wb #workspace h1,.wb .work-main h1,.wb .access-page h1,body #main h1{font-size:clamp(24px,2vw,29px);letter-spacing:-.035em;line-height:1.32;color:var(--ink);font-weight:680}
+/* Avoid compressing full-width Chinese glyphs in headings. */
+:lang(zh) :is(.wb #workspace,.wb .work-main,.wb .access-page,body #main) h1:lang(zh),
+.wb:lang(zh) #settings-nav .settings-title,.wb:lang(zh) .settings-content h2,body:lang(zh) #scene-name{letter-spacing:normal}
 .wb .catalog-page-header{background:var(--canvas)}
 .wb .catalog-page-header .catalog-controls{border:none;padding:0;margin:19px 0 18px;align-items:center;gap:12px}
 .wb .catalog-controls .result-bar{border:0;padding:0;align-items:center}
@@ -165,7 +175,7 @@ body.wb .settings-content .wb-help[open] summary{color:var(--wb-tone)}
 [data-scheme=dark] .wb .studio-header .local-indicator::before{background:var(--wb-tone);box-shadow:none}
 [data-scheme=dark] .wb .primary{box-shadow:none;border-color:var(--action)}
 .wb .asset-card .card-info{padding:12px 9px 9px}
-.wb .asset-card .card-name h2{font-size:15px;line-height:1.45;font-weight:620}
+.wb .asset-card .card-name h2{font-size:var(--wb-label-size);line-height:1.45;font-weight:var(--wb-label-weight)}
 .wb .asset-card .card-version{border-radius:5px;background:var(--surface);color:var(--muted);font-weight:550;padding:2px 5px}
 .wb .asset-card .card-meta{margin:6px 0 0;color:var(--muted);font-size:12px}
 .wb .asset-card .asset-tags:not(:empty){margin-top:10px}
@@ -208,7 +218,7 @@ body.wb .settings-content .wb-help[open] summary{color:var(--wb-tone)}
 .wb .settings-content .view-lead{margin-bottom:26px}
 .wb .settings-content .access-heading{align-items:center}
 .wb .settings-content #count{background:var(--surface);padding:4px 9px;border-radius:7px;font-size:14px}
-.wb .settings-content :is(.no-issued,.key-table,.account-summary,.account-facts,#credentials,.setting-card,#raster-preference,.storage-card,.preferences,#release,.update-summary,.docs-layout>.contents,#docs-content),.wb .settings-content [data-view=share]>.setting-facts,.wb #login-panel{
+.wb .settings-content :is(.no-issued,.key-table,.account-summary,.account-facts,#credentials,.setting-card,#raster-preference,.storage-card,.preferences,#release,.update-summary),.wb .settings-content [data-view=share]>.setting-facts,.wb #login-panel{
   border:1px solid var(--line);box-shadow:var(--wb-shadow);border-radius:var(--wb-radius);background:var(--paper);padding:24px 26px;margin-block:18px;
 }
 .wb .settings-content .no-issued{padding:72px 25px}
