@@ -474,3 +474,25 @@ window.LanCoveI18n.register({
   "使用兼容模式":"Use compatibility mode","存储工具":"Storage tools","可用":"Free","所在磁盘":"Storage drive","已用":"Used","原文件与缓存":"Originals and cache",
   "查看共享设置":"Sharing settings","新建资产时附带文件，需要同时允许上传。":"To include files with new assets, also allow uploads."
 });
+window.LanCoveI18n.register({
+  "授权核对": "Review access",
+  "选择目录": "Select folders",
+  "尚未填写": "Not entered",
+  "尚未选择": "None selected",
+  "预计到期": "Expires",
+  "附加权限": "Additional permissions",
+  "清空": "Clear",
+  "生成后请复制 8 位密钥，手动发给访客。": "Copy the 8-character key and send it to your guest.",
+  "请手动转发。到期前可从密钥列表再次复制。": "Copy and send the key to your guest. You can copy it again from the list until it expires.",
+  "保存授权目录内的原件": "Save originals from shared folders",
+  "向已有资产添加文件或版本": "Add files or versions to existing assets",
+  "创建资产记录，上传需单独授权": "Create records. Uploads require separate permission.",
+  "在授权目录内添加分组": "Add groups within shared folders"
+});
+
+window.LanCoveI18n.register({
+  "在服务电脑上打开览库桌面端的「设置」。":"Open Settings in LAN-COVE on the host computer.",
+  "进入「网络访问」，将访问范围改为「局域网共享」。":"Under Network access, set the scope to LAN sharing.",
+  "点击「应用并重新连接」，再回到这里检测。":"Apply and reconnect, then check again here."
+});
+window.LanCoveI18n.register({"没有子文件夹，可以直接选择当前位置。":"No subfolders. You can select this location."});

@@ -61,9 +61,11 @@ function draw(){
   $("#reach-note").textContent=remote?(settings.lan_browse&&!settings.required?"局域网免密浏览已开启":"可通过局域网连接"):"仅本机，访客暂时无法连接";
   $("#connection").classList.toggle("connected",remote);
   $("#share-network").textContent=remote?"局域网共享已开启":"仅本机可访问";
+  $("#share-steps").hidden=!!settings.shared;
+  $("#share-instruction").hidden=!settings.shared;
   $("#share-instruction").textContent=remote?"同一局域网内的设备可以连接到此存储库。":
     settings.shared?"共享服务仅监听本机地址。请在服务电脑的桌面设置中更改监听地址。":
-    "在服务电脑打开「览库 · 设置」，进入「网络访问」，将「访问范围」设为「局域网共享」，再点「应用并重新连接」。";
+    "";
   $("#live-policy").hidden=!settings.shared;
   $("#share-auth").textContent=settings.required||!settings.lan_browse?"需要密钥或已授权账号":"允许局域网免密访问";
   const options=$("#policy-options");

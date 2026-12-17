@@ -1,63 +1,52 @@
 /* Library settings share the desktop shell, theme and keyboard navigation. */
 .wb .access-page {
-  --pad:clamp(23px,2.25vw,40px);
+  --pad:22px;
   --wash:color-mix(in srgb,var(--ink) 4%,var(--paper));
   --fill:color-mix(in srgb,var(--ink) 7%,var(--paper));
   --ring:1px solid var(--line);
 }
-:root[data-accent=blue] .wb .access-page {--accent:#0065f9;--action:#0065f9;--on-action:white}
-:root[data-scheme=dark][data-accent=blue] .wb .access-page {--accent:#008aff}
 .wb .access-page button.primary:not(:disabled) {background:var(--action);color:var(--on-action);border-color:transparent}
 .wb .access-page button.primary:not(:disabled):hover {filter:brightness(.93)}
 .wb .access-page .line-icon {vertical-align:middle;flex:none}
-.wb .access-page #owner {grid-template-columns:clamp(202px,15.6vw,310px) minmax(0,1fr);background:var(--paper)}
-.wb #owner .settings-content {padding:clamp(24px,3vw,60px) clamp(26px,4.1vw,100px) 60px}
-.wb #owner .settings-content>[data-view]:not([data-view=api]),#access-tabs {width:100%;max-width:clamp(1180px,70vw,1570px);margin-inline:auto}
+.wb .access-page #owner {grid-template-columns:174px minmax(0,1fr);background:var(--paper)}
+.wb #owner .settings-content {padding:24px clamp(22px,2.4vw,52px) 60px}
+.wb #owner .settings-content>[data-view]:not([data-view=api]),#access-tabs {width:100%;max-width:1150px;margin-inline:auto}
 @media(min-width:741px){
-  .wb .access-page #settings-nav {padding:18px clamp(14px,1.2vw,24px);gap:6px;background:var(--wash);position:sticky}
+  .wb .access-page #settings-nav {padding:16px 10px;gap:6px;background:var(--wash);position:sticky}
   .wb #owner #settings-nav .settings-title {padding:2px 12px 8px;font-size:16px}
-  .wb #owner #settings-nav a {padding:13px 12px;gap:13px;font-size:15px;line-height:1.5}
+  .wb #owner #settings-nav a {padding:10px 12px;gap:10px;font-size:14px;line-height:1.5}
   .wb #owner #settings-nav .back-link {align-self:flex-start;font-size:14px;padding:8px 12px;gap:8px;margin-bottom:10px}
   .wb #owner #settings-nav a[aria-current] {background:var(--fill);box-shadow:none}
 }
-#access-tabs {display:flex;background:var(--fill);gap:6px;border-radius:14px;padding:6px;margin-bottom:22px}
-#access-tabs a {color:var(--ink);flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:54px;padding:10px clamp(12px,1.6vw,26px);border-radius:10px;text-decoration:none;font-weight:550;font-size:15px}
-#access-tabs small {font-size:13px;font-weight:400;color:var(--muted);margin-left:auto}
-#access-tabs a:hover {background:var(--wash)}
-#access-tabs [aria-current] {box-shadow:0 1px 5px #0002;background:var(--paper);color:var(--accent)}
 .wb #owner :is(.desk,.settings-task) {display:grid;grid-template-columns:minmax(0,1.46fr) minmax(320px,1fr);background:var(--paper);border:var(--ring);border-radius:17px;box-shadow:0 4px 14px #00000005;overflow:clip;font-size:14px}
 .wb #owner :is(.editor,.receipt) {min-width:0;box-sizing:border-box;padding:var(--pad)}
 .wb #owner .receipt {border-left:var(--ring);display:flex;flex-direction:column;background:var(--wash)}
 .wb #owner .settings-content :is(.desk-head,h1,.benchmark h2,.access-heading h2) {font-size:16px;letter-spacing:normal;line-height:24px;display:flex;align-items:center;gap:10px;margin:0;font-weight:600}
 .wb #owner .settings-content .desk-head {font-weight:450;font-size:14px;min-height:32px}
 .wb #owner .desk-head svg,.wb #owner h1 svg {color:var(--muted)}
-.wb #owner #create .editor .desk-head {padding-bottom:22px;margin-bottom:var(--pad);border-bottom:var(--ring)}
-.wb #owner #create :is(button,summary) {display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:43px;font:inherit;line-height:1.45;padding:8px 12px;border-radius:8px;cursor:pointer}
+.wb #owner #create .editor .desk-head {margin-bottom:18px}
+.wb #owner #create :is(button,summary) {display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:36px;font:inherit;line-height:1.45;padding:5px 12px;border-radius:8px;cursor:pointer}
 .wb #owner #create button:disabled {cursor:default}
 .wb #owner #create button.minor {margin-left:auto;min-height:30px;font-size:13px;color:var(--accent);padding:5px;background:none;border:0}
 .wb #owner #create button.minor svg {color:inherit;width:16px}
-.wb #owner #create .field {display:grid;grid-template-columns:clamp(82px,6.5vw,108px) minmax(0,1fr);column-gap:14px;margin-bottom:clamp(19px,1.65vw,29px)}
-.wb #owner #create .field>:is(label,span) {font-size:14px;line-height:21px;font-weight:450;margin:0;padding:11px 0 0}
+.wb #owner #create .field {display:grid;grid-template-columns:4em minmax(0,1fr);column-gap:14px;margin-bottom:16px}
+.wb #owner #create .field>:is(label,span) {font-size:14px;line-height:21px;font-weight:500;margin:0;padding:8px 0 0}
 .wb #owner #create .field>div {min-width:0}
-.wb #owner #create :where(#guest-name,#scope-open,.options button,.duration input) {width:100%;min-width:0;min-height:44px;font-size:14px;font-weight:400;box-sizing:border-box;background:var(--paper);color:var(--ink);border:var(--ring);border-radius:8px;margin:0}
+.wb #owner #create :where(#guest-name,#scope-open,.options button,.duration input) {width:100%;min-width:0;min-height:36px;font-size:14px;font-weight:400;box-sizing:border-box;background:var(--paper);color:var(--ink);border:var(--ring);border-radius:8px;margin:0}
 .wb #owner #create #scope-open {justify-content:flex-start;gap:11px;text-align:left}
 #scope-open svg {color:var(--muted)}
 #scope-open svg:last-child {margin-left:auto}
 #scope-value {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wb #owner #create .options {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
-.wb #owner #create .options button {padding:8px 4px;position:relative}
-.wb #owner #create :is(#scope-open,.options button,summary,.minor):hover {background:var(--wash);border-color:var(--marker)}
-.wb #owner #create .options button[aria-pressed=true] {border:1px solid var(--accent);color:var(--accent);font-weight:550;box-shadow:inset 0 0 0 .5px var(--accent)}
-#owner #create .options button[aria-pressed=true]::after {content:"";position:absolute;bottom:3px;width:13px;height:2px;background:currentColor;border-radius:2px}
+.wb #owner #create .options button {padding:5px 4px;position:relative}
+
 #owner #create .duration {margin-top:10px}
 #owner #create #expiry {display:block;margin-top:8px;font-size:12px;color:var(--muted)}
 #owner #create #rights {margin-top:10px;border-radius:8px;background:var(--wash)}
 #owner #create #rights summary {list-style:none;justify-content:flex-start;font-size:13px}
 #rights summary small {margin-left:auto;font-size:12px;color:var(--muted)}
 #rights[open] summary svg:last-child {transform:rotate(180deg)}
-.access-page .permissions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));padding:10px;gap:8px}
-.wb .access-page :is(.permissions,#branches,.scope-footer) label,.wb .access-page :is(.whole,#confirm-download) {display:flex;align-items:center;gap:9px;padding:12px 10px;border:var(--ring);border-radius:7px;margin:0;background:var(--paper);font-size:13px;line-height:1.5;font-weight:450;cursor:pointer}
-.wb .access-page .permissions label:has(:checked) {border-color:var(--accent)}
+.wb .access-page :is(#branches,.scope-footer) label,.wb .access-page :is(.whole,#confirm-download) {display:flex;align-items:center;gap:9px;padding:12px 10px;border:var(--ring);border-radius:7px;margin:0;background:var(--paper);font-size:13px;line-height:1.5;font-weight:450;cursor:pointer}
 .wb .access-page #confirm-download {margin-top:10px;border-color:var(--accent)}
 .wb .access-page #directory {padding:10px;margin:0;border:var(--ring);background:var(--paper);color:var(--ink);box-sizing:border-box;border-radius:12px;box-shadow:0 12px 38px #0002;inset:auto;overflow:auto;font:inherit}
 #directory:popover-open {display:flex;flex-direction:column;gap:7px}
@@ -68,15 +57,13 @@
 .wb .access-page #directory #branches {max-height:none;overflow:visible;padding:0;margin:0;border:none}
 .wb .access-page #directory #branches label {border:none;padding:9px 10px;overflow-wrap:anywhere}
 #directory #branches label.inherited {color:var(--muted);cursor:default}
-.wb .access-page :is(#branches,.permissions) label:hover {background:var(--fill)}
+.wb .access-page #branches label:hover {background:var(--fill)}
 .wb .access-page #directory .whole {margin-top:6px}
 .scope-footer,.foot-note,.reach {display:flex;align-items:center;gap:9px;color:var(--muted);line-height:1.6;font-size:13px}
 .scope-footer {justify-content:space-between}
-#owner #create .foot-note {padding-top:18px;border-top:var(--ring)}
+#owner #create .foot-note {padding-top:0}
 #owner #create .foot-note svg {width:15px}
 #preset {width:min(490px,94vw);box-sizing:border-box}
-#preset .permissions {padding:8px 0 20px;grid-template-columns:1fr 1fr}
-#preset p {font-size:14px;color:var(--muted)}
 .pass {border-radius:13px;overflow:hidden;box-shadow:0 2px 11px #0000000d,0 0 0 1px var(--line);background:var(--paper);margin:23px 0 26px;overflow-wrap:anywhere}
 
 .ticket-head {padding:16px 20px 18px;margin-inline:1px;position:relative}
@@ -93,12 +80,12 @@
 .wb #owner .pass dd:last-child {margin-bottom:0}
 #pass-rights span+span::before {content:"、"}
 :lang(en) #pass-rights span+span::before {content:", "}
-#owner .submit-area {margin-top:auto;display:grid;gap:13px}
+#owner .submit-area {margin-top:16px;display:grid;gap:9px}
 .reach a {margin-left:auto;color:var(--accent);text-decoration:none;white-space:nowrap}
 #ready {color:var(--muted);font-size:13px}
 #ready.ready {color:var(--accent)}
 #issue-error:empty {display:none}
-.wb #owner #create button.primary {width:100%;min-height:46px;font-weight:600}
+.wb #owner #create button.primary {width:100%;min-height:38px;font-weight:500}
 #owner #key-ledger {margin-top:28px}
 #owner #key-ledger:has(#no-issued:not([hidden])) {display:none}
 #owner #key-ledger #count {font-size:14px;color:var(--muted)}
@@ -106,14 +93,10 @@
 
 .wb #owner #credential-panel .account-summary {flex-wrap:wrap;margin:0}
 .wb #owner .settings-task .editor>h1 {min-height:32px;margin-bottom:15px}
-.wb #owner #credential-panel .account-line {display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start}
+.wb #owner #credential-panel .account-line {display:grid;grid-template-columns:20px minmax(0,1fr);gap:7px 10px;align-items:start}
 .wb #owner #credential-panel .account-line button {grid-column:2;justify-self:start}
 #owner #credential-panel #credentials {max-width:none}
 #owner .account-user {min-width:0;overflow-wrap:anywhere}
-.wb #owner [data-view=share] .connection {display:flex;flex-direction:column-reverse;gap:26px;align-items:start;margin:20px 0;padding:20px 0}
-#owner [data-view=share] .connection-map {justify-content:flex-start}
-.wb #owner [data-view=share] .roles a {grid-template-columns:22px minmax(0,1fr) 16px}
-#owner .roles a span+span {display:none}
 
 /* The control size follows the labels, independently of the wide library grids. */
 .wb #owner .settings-content #display-pane {max-width:824px;--pad:24px;border-radius:14px}
@@ -136,7 +119,7 @@
   #owner #raster-preference span {grid-template-columns:1fr}
 }
 @media(min-width:1001px){
-  .wb #owner .settings-content #display-pane {grid-template-columns:1.06fr 1fr;margin-left:max(0px,(100% - clamp(1180px,70vw,1570px)) / 2)}
+  .wb #owner .settings-content #display-pane {grid-template-columns:1.06fr 1fr;margin-inline:auto}
 }
 @media(max-width:1000px){
   .wb #owner .settings-content #display-pane {grid-template-columns:1fr;max-width:520px;--pad:18px}
@@ -144,7 +127,7 @@
 }
 body.wb #owner .settings-content .embedded-update .update-summary {border:var(--ring);border-radius:14px;background:var(--wash);padding:var(--pad);margin:22px 0}
 .wb #owner #storage-pane .storage-body {max-width:none}
-.wb #owner #storage-pane .storage-body>[data-page]:not([data-page=locations]) {max-width:930px;margin-inline:auto}
+.wb #owner #storage-pane .storage-body>[data-page]:not([data-page=locations]) {max-width:820px;margin-inline:auto}
 #owner #storage-pane [data-page=locations] {display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:clamp(20px,2vw,36px);align-items:start}
 #owner #storage-pane .storage-overview {min-width:0}
 .wb #owner #storage-pane .storage-overview .vault-overview {display:block;padding:22px;background:var(--wash);border:var(--ring);border-radius:14px;margin:0}
@@ -183,17 +166,8 @@ body.wb #owner .settings-content .embedded-update .update-summary {border:var(--
 .wb #owner .docs #docs-content>a {display:block;width:auto}
 .wb #owner .docs #docs-content>p:has(>a:only-child) {margin-block:10px}
 .wb #owner .docs #docs-content h1 {font-size:19px}
-@media(min-width:1600px){
-  #owner .settings-content {--pad:clamp(36px,2.5vw,44px)}
-  .wb #owner #create .field {margin-bottom:30px}
-  .wb #owner #create :is(.field>label,.field>span,#scope-open,#guest-name,.options button),.wb #owner .pass dd {font-size:15px}
-  .wb #owner #create :is(#scope-open,#guest-name,.options button) {min-height:48px}
-  .wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools) a {padding:23px;gap:19px}
-  .wb #owner .settings-content :is(.desk-head h1,.editor h1,.benchmark h2) {font-size:17px}
-}
 @media(max-width:1250px){
   .wb #owner .settings-content {padding:24px 22px 52px;--pad:21px}
-  #access-tabs a {gap:8px;padding-inline:13px}
   .wb #owner #create .field {grid-template-columns:76px minmax(0,1fr);gap:8px}
   .wb #owner #create .options {gap:5px}
   .wb #owner #create .options button {font-size:13px;gap:5px}
@@ -206,8 +180,6 @@ body.wb #owner .settings-content .embedded-update .update-summary {border:var(--
   .wb #owner #create .field {grid-template-columns:1fr}
   .wb #owner #create .field>:is(label,span) {padding:0}
   .wb #owner #create .options button svg {display:none}
-  #access-tabs a {display:grid;grid-template-columns:auto 1fr;gap:4px 8px;font-size:14px}
-  #access-tabs small {grid-column:2;margin:0;font-size:12px}
   .wb #owner :is(.desk,.settings-task) {grid-template-columns:minmax(0,1.3fr) minmax(282px,1fr)}
 }
 @media(max-width:945px){
@@ -219,9 +191,6 @@ body.wb #owner .settings-content .embedded-update .update-summary {border:var(--
 }
 @media(max-width:740px){
   .wb #owner .settings-content {padding:14px 14px 92px;--pad:18px}
-  #access-tabs {gap:3px;padding:4px;border-radius:10px;margin-bottom:14px}
-  #access-tabs a {display:flex;flex-direction:column;justify-content:center;gap:4px;font-size:13px;padding:7px 2px;text-align:center;border-radius:7px}
-  #access-tabs small {font-size:11px}
   #owner #create .desk-head {flex-wrap:wrap;gap:4px}
   .wb #owner #create .desk-head h1 {font-size:15px}
   .wb #owner #create .field {margin-bottom:18px}
@@ -239,7 +208,7 @@ body.wb #owner .settings-content .embedded-update .update-summary {border:var(--
 }
 
 /* Keep the secondary controls compact inside the editor. */
-.wb #owner #create #guest-name {padding:10px 12px}
+.wb #owner #create #guest-name {padding:6px 12px;line-height:22px}
 .wb #owner #create .duration {display:grid;grid-template-columns:minmax(65px,1fr) minmax(0,3fr)}
 .wb #owner #create .duration input {padding:8px;flex:none}
 .wb #owner #create .options.units {grid-auto-flow:column;gap:0;border:var(--ring);border-radius:8px;overflow:hidden}
@@ -273,22 +242,292 @@ body.wb #owner .settings-content .embedded-update .update-summary {border:var(--
   .wb #owner #create .duration {grid-template-columns:minmax(0,1fr)}
   #preset .permissions {grid-template-columns:1fr}
 }
-@media(min-width:2200px){
-  .wb #owner .settings-content {padding-top:clamp(74px,7vh,130px)}
-  .wb #owner .settings-content .field {font-size:16px}
-}
 
 /* CSS pixels reflect OS/browser scaling already. Only expand wide desktop workspaces. */
 @media(min-width:2200px){
-  .wb .access-page #owner {--scale:1.18;grid-template-columns:clamp(300px,14vw,460px) minmax(0,1fr)}
-  .wb #owner #settings-nav>* {zoom:var(--scale)}
-  .wb #owner .settings-content:not(:has(>[data-view=api]:not([hidden]))) {zoom:var(--scale);padding-top:64px}
+  .wb .access-page #owner {--scale:1.18;grid-template-columns:174px minmax(0,1fr)}
+  .wb #owner .settings-content:not(:has(>[data-view=api]:not([hidden]))) {zoom:var(--scale);padding-top:28px}
   .wb #owner .docs-layout {grid-template-columns:calc(238px * var(--scale)) minmax(0,1fr)}
   .wb #owner .docs-layout :is(.contents,#docs-content)>* {zoom:var(--scale)}
 }
 @media(min-width:3000px){
-  .wb .access-page #owner {--scale:1.55}
+  .wb .access-page #owner {--scale:1.30}
 }
 @media(min-width:3600px){
-  .wb .access-page #owner {--scale:1.75}
+  .wb .access-page #owner {--scale:1.40}
 }
+
+/* Keep the shell's accent outside the workspace. Derived custom properties must
+   also resolve locally, including the detached fallback listbox. */
+.wb .access-page :is(.settings-content,dialog,#key-menu,#login-panel,#logout,#message),
+body:has(.access-page) .lc-select-menu {
+  --action:#0562eb; --accent:#005ad8; --on-action:#fff; --admin:#7240d8;
+  --blue:var(--action); --dark:var(--accent); --action-text:var(--accent);
+  --focus:var(--accent); --wb-tone:var(--accent); --accent-ink:var(--accent);
+  --tint:color-mix(in srgb,var(--action) 9%,var(--paper)); --active:var(--tint);
+  --wb-glow:var(--tint); --select-tint:var(--tint); --select-ring:color-mix(in srgb,var(--action) 24%,transparent);
+  --selected-edge:var(--accent); --selected-fill:var(--tint);
+  accent-color:var(--action);
+}
+:root[data-scheme=dark] .wb .access-page :is(.settings-content,dialog,#key-menu,#login-panel,#logout,#message),
+:root[data-scheme=dark] body:has(.access-page) .lc-select-menu {
+  --accent:#369bff; --admin:#ad88ff; --tint:color-mix(in srgb,var(--action) 20%,var(--paper));
+}
+.wb .access-page button.primary {box-shadow:none;min-height:36px;padding:7px 15px;border-radius:8px;font-size:14px;font-weight:500}
+.wb .access-page button.primary:disabled {background:var(--fill);color:var(--muted);border:var(--ring);opacity:1}
+.wb .access-page :is(.settings-content,dialog) :focus-visible {outline:2px solid var(--focus);outline-offset:2px}
+.wb .access-page :is(.settings-content,dialog) ::selection {background:#0067ec;color:white}
+@media(min-width:946px) {
+  .wb .access-page:lang(en) #owner {grid-template-columns:190px minmax(0,1fr)}
+  .wb #owner #create:lang(en) .field {grid-template-columns:92px minmax(0,1fr)}
+}
+.wb #owner .settings-content>[data-view]:is([data-view=keys],[data-view=account],[data-view=share]),#access-tabs {max-width:1024px}
+#access-tabs {display:flex;align-items:end;gap:5px;padding:0;position:relative;z-index:1;margin-bottom:-1px}
+#access-tabs a {display:flex;align-items:center;gap:8px;min-width:0;box-sizing:border-box;padding:10px 14px;
+  font-size:14px;font-weight:500;line-height:20px;color:var(--muted);text-decoration:none;
+  border:1px solid transparent;border-radius:10px 10px 0 0}
+#access-tabs a small {font-size:12px;line-height:19px;font-weight:400;padding:0 6px;background:var(--fill);color:var(--muted);border-radius:5px}
+#access-tabs svg {width:16px;height:16px}
+#access-tabs a:hover {background:var(--wash);color:var(--ink)}
+#access-tabs [aria-current] {padding:12px 17px;color:var(--ink);font-weight:600;border:var(--ring);background:var(--paper);border-bottom-color:var(--paper)}
+#access-tabs [aria-current] svg {color:var(--accent)}
+.wb #owner :is(#create,#credential-panel,[data-view=share]) {border-radius:0 13px 13px 13px;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr)}
+.wb #owner #create .desk-head h1 {gap:7px;font-size:16px;line-height:24px}
+.wb #owner #create .wb-help {display:inline-flex;align-items:center;align-self:center;line-height:1;transform:none;top:auto}
+.wb #owner #create .wb-help summary {display:grid;place-items:center;min-height:24px;width:24px;height:24px;padding:0;box-sizing:border-box}
+.wb #owner #create .wb-help summary svg {display:block;width:16px;height:16px;margin:0;position:static;transform:none}
+.wb #owner #create button.minor {color:var(--ink);background:var(--wash);border-radius:7px;padding:5px 10px}
+.wb #owner #create :is(summary,.minor):hover {background:var(--fill)}
+.wb #owner #create #scope-open {background:var(--wash);border-color:var(--control-border);font-weight:500;color:var(--accent)}
+.wb #owner #create #scope-open.has-scope {color:var(--ink)}
+.wb #owner #create #scope-open svg {color:inherit}
+.wb #owner #create #scope-open:is(:hover,[aria-expanded=true]) {background:var(--tint);border-color:var(--accent)}
+.wb #owner #create #directory :is(label,.whole) {border:none;border-radius:6px;padding:7px 9px;font-size:14px}
+.wb #owner #create #directory label:hover {background:var(--wash)}
+.wb #owner #create #directory label:has(:checked) {background:var(--tint);color:var(--accent)}
+.wb #owner #create #directory .scope-footer {border-top:var(--ring);padding-top:8px;gap:6px}
+.wb #owner #create #directory .scope-footer button {min-height:30px;font-size:13px;padding:5px 10px;white-space:nowrap}
+#clear-scope {background:none;border:none;color:var(--muted)}
+#scope-done {background:var(--action);color:var(--on-action);border:none}
+.wb #owner #create .options,.wb #preset .preset-modes {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;background:var(--fill);border-radius:9px;border:0;padding:3px}
+.wb #owner #create .options button,.wb #preset .preset-modes button {display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink);background:none;min-height:31px;line-height:20px;border:1px solid transparent;padding:4px 3px;font-size:14px;border-radius:7px;cursor:pointer}
+.wb #owner #create .options button:hover,.wb #preset .preset-modes button:hover {background:var(--wash)}
+.wb #owner #create .options button[aria-pressed=true],.wb #preset .preset-modes button[aria-pressed=true] {color:var(--accent);background:var(--paper);box-shadow:0 1px 3px #0002;font-weight:600;border-color:var(--line)}
+.wb #owner #create #rights {background:transparent;margin-top:6px}
+.wb #owner #create #rights summary {padding-inline:8px;min-height:32px}
+.wb #owner #create .foot-note {margin:0;line-height:20px;font-size:12px}
+.wb #owner #create .field:has(#rights) {margin-bottom:10px}
+.wb #owner #create .receipt {display:block}
+.review-title,.preset-title,.preset-count {display:flex;align-items:center;gap:8px}
+.review-title {font-size:15px;font-weight:600;line-height:30px}
+.review-title svg,.permissions svg {stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;width:18px;height:18px;color:var(--accent)}
+.review-title lancove-logo {width:80px;margin-left:auto}
+.wb #owner #create dl.review {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:13px 17px;align-items:baseline;margin:18px 0 0;padding:0 0 16px;border-bottom:var(--ring)}
+.wb #owner #create .review :is(dt,dd) {margin:0;padding:0;font-size:14px;line-height:22px;font-weight:450;overflow-wrap:anywhere}
+.wb #owner #create .review dt {color:var(--muted);font-size:13px}
+#pass-mode {display:inline-flex;color:var(--accent);background:var(--tint);font-size:13px;border-radius:5px;padding:0 7px}
+#pass-rights {color:var(--muted);font-size:13px;margin-top:4px}
+.wb #owner #create .delivery-note {margin:2px 0 0;font-size:13px;line-height:20px}
+.wb #owner #create #ready {font-size:12px;line-height:18px}
+.wb .access-page dialog {max-height:calc(100dvh - 32px);padding:22px;border-radius:16px;border:var(--ring);box-shadow:0 16px 70px #0003;overflow:auto;background:var(--paper);color:var(--ink)}
+.wb .access-page dialog::backdrop {background:#10131866;backdrop-filter:blur(3px)}
+.wb .access-page dialog h2 {font-size:17px;line-height:25px;margin:0;font-weight:600}
+.wb .access-page dialog p {font-size:14px;line-height:1.6;color:var(--muted)}
+.wb .access-page dialog .access-actions {display:flex;justify-content:flex-end;gap:8px;margin-top:18px;padding:0}
+.wb .access-page dialog .access-actions button {margin:0;font-size:14px;min-height:36px;line-height:20px;padding:7px 16px}
+.wb #preset .preset-title button {padding:0;width:28px;min-height:28px;font:20px/26px sans-serif;margin-left:auto;border:0;border-radius:7px;background:var(--wash);color:var(--muted)}
+.wb #preset .preset-title button:hover {color:var(--ink);background:var(--fill)}
+.wb #preset #preset-scope {margin:8px 0 16px;font-size:13px}
+#preset .preset-count {margin:18px 0 6px;font-size:13px;font-weight:500}
+#preset-count {margin-left:auto;color:var(--muted);font-size:12px}
+.wb .access-page .permissions {display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:0;background:var(--wash);border-radius:11px;overflow:clip}
+.wb .access-page .permissions label {display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 14px;background:none;border:none;border-radius:0;font-size:14px;font-weight:500;line-height:21px;cursor:pointer;margin:0}
+.wb .access-page .permissions label+label {border-top:var(--ring)}
+.wb .access-page .permissions label:hover {background:var(--fill)}
+.wb .access-page .permissions label small {display:block;font-size:12px;line-height:18px;color:var(--muted);font-weight:400}
+.wb .access-page .permissions label svg {box-sizing:content-box;padding:6px;border-radius:8px;color:var(--muted);background:var(--paper)}
+.wb .access-page .permissions label:has(:checked) svg {background:var(--tint);color:var(--accent)}
+.wb .access-page :is(.permissions,.policy-choice,#preferences) input[role=switch] {appearance:none;cursor:pointer;display:inline-flex;align-items:center;box-sizing:border-box;width:34px;height:20px;justify-self:end;min-width:34px;min-height:20px;padding:2px;border-radius:14px;background:#757b86;box-shadow:none;margin:0;border:0}
+.wb .access-page :is(.permissions,.policy-choice,#preferences) input[role=switch]::before {content:"";width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003}
+.wb .access-page :is(.permissions,.policy-choice,#preferences) input[role=switch]:checked {background:var(--action)}
+.wb .access-page :is(.permissions,.policy-choice,#preferences) input[role=switch]:checked::before {transform:translateX(14px)}
+.wb .access-page #secret {width:100%;text-align:center;font:600 22px/34px Consolas,monospace;letter-spacing:4px;background:var(--wash);border:none;color:var(--ink);padding:10px 0}
+
+/* Reachability and credentials have independent meanings. */
+.wb #owner [data-view=share] #connection {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:0;position:relative;box-sizing:border-box;
+  margin:0;padding:18px 20px;background:var(--wash);border:0;border-radius:12px}
+.wb #owner #connection .connection-map {position:absolute;right:20px;top:18px}
+#connection .connection-map svg:not(.ui-icon) {width:23px;height:23px}
+#connection .connection-map i {width:24px}
+.wb #owner #connection h2 {font-size:15px;font-weight:550;padding-inline-end:155px;line-height:24px}
+.wb #owner #connection p {margin-block:14px;line-height:1.7}
+#share-steps {margin:16px 0 18px;padding:0;counter-reset:step;list-style:none}
+#share-steps li {display:flex;gap:10px;align-items:baseline;font-size:14px;line-height:22px;margin:10px 0;counter-increment:step}
+#share-steps li::before {content:counter(step);border-radius:50%;flex:0 0 20px;height:20px;background:var(--paper);box-shadow:0 1px 2px #0001;text-align:center;font:500 12px/20px var(--wb-type);color:var(--accent)}
+.check-line {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.wb #owner #connection #recheck {display:inline-flex;align-items:center;gap:7px;line-height:20px;color:var(--ink);font-size:13px;margin:0;padding:6px 11px;border:var(--ring);background:var(--paper);border-radius:8px}
+.wb #owner #connection #recheck:hover {border-color:var(--accent)}
+#recheck svg {width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.wb #owner .roles h2 {font-size:16px;line-height:32px;margin:0 0 14px}
+.wb #owner .roles a {background:var(--paper);border-radius:10px;grid-template-columns:36px minmax(0,1fr) 16px;border:var(--ring);align-items:center;padding:12px;gap:11px;margin-bottom:9px;text-decoration:none;--identity:var(--accent)}
+#owner .roles a#role-owner {--identity:var(--admin)}
+.wb #owner .roles a:hover {border-color:var(--identity)}
+.wb #owner .roles a span+span {display:none}
+.wb #owner .roles strong {font-size:14px;font-weight:550}
+.wb #owner .roles small {margin:3px 0 0;line-height:1.55}
+.wb #owner .roles a svg:first-child {color:var(--identity);box-sizing:content-box;background:color-mix(in srgb,currentColor 10%,var(--paper));padding:9px;border-radius:11px;width:18px;height:18px}
+.wb #owner #policy-options {margin:4px 0 0;background:var(--fill);border-radius:10px}
+.wb #owner #policy-options summary {padding:10px 13px;color:var(--ink);font-weight:500;justify-content:space-between;font-size:14px}
+.wb #owner #policy-form {padding:4px 13px 14px;margin:0;background:none}
+.wb #owner #policy-form .policy-choice {display:flex;gap:10px;align-items:center;cursor:pointer;line-height:21px;font-weight:450}
+.wb #owner #policy-form p {font-size:13px;line-height:1.6}
+.wb #owner #credential-panel .ticket-head strong svg,.wb #owner #credential-panel .desk-head svg {color:var(--admin)}
+.wb #owner #credential-panel .pass {margin:14px 0;box-shadow:none;border:var(--ring)}
+.wb #owner #credential-panel .pass dl {padding:16px 20px}
+.wb #owner #credential-panel #credentials {max-width:440px}
+.wb #owner #credential-panel #credentials input {font-weight:400;min-height:36px;border:var(--ring);border-radius:8px;background:var(--wash)}
+.wb #owner #credential-panel #credentials label {font-size:14px;font-weight:500}
+.wb #owner #credential-panel :is(#disable-confirm,#signout-confirm) {padding:12px;background:var(--paper);border-radius:10px}
+.wb #owner #credential-panel #disable-confirm {border:1px solid #ed4949}
+.wb #owner #display-pane #raster-preference label {border:1px solid transparent;border-radius:9px;background:var(--wash);padding:9px 12px;cursor:pointer}
+.wb #owner #display-pane #raster-preference label:has(:checked) {background:var(--tint);border-color:var(--accent)}
+.wb #owner #display-pane #raster-preference label:hover {border-color:var(--accent)}
+.wb #owner .settings-content>[data-view=updates] {max-width:860px}
+.wb #owner .settings-content .embedded-update .update-summary {margin:14px 0;padding:16px 20px;background:var(--paper)}
+.wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools) a {box-shadow:0 2px 4px #00000004;gap:10px;border-radius:10px}
+.wb #owner #storage-pane .storage-tasks a:hover span {color:var(--accent)}
+.wb #owner #storage-pane [data-page]:not([data-page=locations]) :is(input:not([type=checkbox],[type=radio]),select,textarea) {border-radius:8px;border:var(--ring);background-color:var(--paper);font-size:14px}
+.wb #owner .docs .api-group summary {font-weight:500;background:var(--wash);border-color:transparent}
+.wb #owner .docs .api-group[open]>summary {color:var(--accent);background:var(--tint)}
+.wb #owner .docs #docs-content>p:has(>a:only-child) {margin-block:7px}
+.wb #owner .docs #docs-content>p>a:only-child {display:inline-flex;align-items:center;padding:5px 10px;line-height:21px;font-size:14px;border-radius:7px;background:var(--wash);text-decoration:none}
+.wb #owner .docs #docs-content>p>a:only-child:hover {background:var(--tint)}
+@media(max-width:1120px){
+  #access-tabs a {padding-inline:10px;gap:6px}
+  #access-tabs a:lang(en) small {display:none}
+  .wb #owner #create .options button,.wb #preset .preset-modes button {font-size:13px;gap:4px}
+  .wb #owner #create .options button:lang(en) svg {display:none}
+  .wb #owner #create dl.review {gap:10px}
+}
+@media(max-width:945px) {
+  .wb #owner :is(#create,#credential-panel,[data-view=share]) {grid-template-columns:minmax(0,1fr)}
+  #access-tabs a small {display:none}
+  .wb #owner #create .field {grid-template-columns:minmax(0,1fr)}
+  .wb #owner #create .field>:is(label,span) {padding:0}
+}
+@media(max-width:740px){
+  #access-tabs a,#access-tabs [aria-current] {padding:10px 9px;gap:5px;font-size:13px}
+  #access-tabs a:lang(en) svg {display:none}
+  .wb #owner #create .options:has([data-days]) {grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.3fr)}
+  .wb #owner #create .options.units {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .wb #owner #create .options button {padding-inline:0;font-size:13px}
+  .wb #owner #create .desk-head button.minor {padding:5px 7px}
+  .wb #owner [data-view=share] #connection {padding:14px}
+  .wb #owner #connection .connection-map {position:static;grid-row:1;margin-bottom:9px}
+  .wb #owner #connection h2 {padding:0}
+  .wb .access-page dialog {padding:16px}
+}
+@media(max-width:460px){
+  .wb #owner #create .options button svg,.wb #preset .preset-modes button svg {display:none}
+  .wb .access-page .permissions label {padding:10px;gap:8px}
+  .wb .access-page .permissions label small {font-size:12px}
+}
+@media(max-width:370px){
+  #access-tabs a svg {display:none}
+  .wb #owner #create .wb-help div {left:-125px}
+}
+@media(forced-colors:active) {
+  .wb .access-page :is(.permissions,.policy-choice,#preferences) input[role=switch] {appearance:auto}
+}
+
+/* Give every operation the same return anchor, an explicit source and one next step. */
+.wb #owner #storage-pane .storage-body:has(>#storage-back:not([hidden])) {max-width:820px;margin-inline:auto}
+.wb #owner #storage-pane .storage-body #storage-back {display:inline-flex;align-items:center;gap:7px;margin-bottom:14px;color:var(--muted);font-size:14px}
+.wb #owner #storage-pane .storage-body #storage-back:hover {color:var(--accent)}
+.wb #owner #storage-pane [data-page]:not([data-page=locations]) {box-sizing:border-box;padding:var(--pad);background:var(--paper);border:var(--ring);border-radius:14px}
+.wb #owner #storage-pane [data-page]:not([data-page=locations]) h1 {font-size:16px;line-height:24px;margin:0 0 8px}
+.wb #owner #storage-pane .storage-body .intro {margin:0 0 16px;line-height:1.6;font-size:14px}
+.wb #owner #storage-pane :is(#op-impact,#root-tip) {background:var(--wash);color:var(--ink);border:none;padding:10px 14px;border-radius:8px;line-height:1.55;font-size:13px}
+.wb #owner #storage-pane #op-library {margin:0 0 14px;background:var(--wash);border-radius:9px;padding:12px 14px;border:0}
+.wb #owner #storage-pane .task-steps {max-width:470px;margin:18px 0}
+.wb #owner #storage-pane #usage-breakdown {padding:12px;background:var(--paper);border-radius:9px;border:0;gap:8px 10px;line-height:20px}
+.wb #owner #storage-pane #usage-breakdown dt,.wb #owner #storage-pane #usage-details>p {color:var(--muted)}
+.wb #owner #storage-pane #usage-breakdown dd {color:var(--ink)}
+.wb #owner #storage-pane :is(#notes-card,#root-details,#manual)>summary {display:inline-flex;gap:8px;align-items:center;padding:7px 12px;font-weight:500;font-size:14px;border-radius:8px;color:var(--accent);background:var(--tint);cursor:pointer}
+.wb #owner #storage-pane #folder-dialog {width:min(530px,94vw);box-sizing:border-box}
+.wb #owner #storage-pane #folder-path {overflow-wrap:anywhere;border-radius:8px;padding:10px 12px;background:var(--wash);font-size:13px}
+.wb #owner #storage-pane #folders {border:var(--ring);border-radius:9px;padding:5px;max-height:40dvh}
+.wb #owner #storage-pane #folders button {border:none;border-radius:6px;text-align:left;font-weight:450;font-size:14px}
+.wb #owner #storage-pane #folders button:hover {background:var(--tint);color:var(--accent)}
+.wb .access-page #key-menu {border:var(--ring);border-radius:11px;padding:5px;background:var(--paper);box-shadow:var(--wb-pop)}
+.wb .access-page #key-menu button {padding:8px 11px;min-height:32px;border:0;border-radius:6px;font-size:14px}
+.wb .access-page #key-menu button:enabled:hover {background:var(--wash)}
+.wb .access-page :is(#detail-title,#edit-title,#code-title) {overflow-wrap:anywhere}
+.wb .access-page #key-facts {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px 18px;align-items:baseline;background:var(--wash);padding:15px;border-radius:10px;font-size:14px}
+.wb .access-page #key-facts dt {color:var(--muted)}
+.wb .access-page #key-facts dd {margin:0;overflow-wrap:anywhere}
+.wb .access-page #settings-toggle {min-height:36px}
+.wb .access-page #login-panel {padding:22px;border-radius:14px;border:var(--ring);max-width:min(420px,94vw);box-sizing:border-box}
+.wb .access-page #login-panel h1 {font-size:17px}
+.wb .access-page #login-panel summary {color:var(--accent);cursor:pointer;padding-block:10px}
+@media(max-width:600px){
+  .wb #owner #storage-pane [data-page]:not([data-page=locations]) {padding:14px}
+  .wb #owner #storage-pane #op-library {padding:10px}
+  .wb #owner #storage-pane .task-steps {margin:14px 0}
+  .wb .access-page #folder-dialog {padding:12px}
+}
+@media(pointer:coarse){
+  .wb #owner #create :is(#guest-name,#scope-open,.options button,#rights summary),.wb #preset .preset-modes button {min-height:42px}
+}
+
+.wb .access-page dialog:is(#detail,#edit,#issued) {box-sizing:border-box;margin:auto;padding:22px;width:min(434px,94vw);height:fit-content;max-height:calc(100dvh - 28px);border-radius:14px;box-shadow:var(--wb-pop)}
+.wb .access-page #detail {width:min(470px,94vw)}
+.wb .access-page #detail #key-facts {margin:16px 0;line-height:22px}
+.wb .access-page #edit-form #rename-label {display:block;margin-top:18px;font-size:14px;line-height:22px}
+.wb .access-page #edit-form #rename-label input {width:100%;box-sizing:border-box;padding:7px 12px;min-height:36px;margin:6px 0 0}
+.wb .access-page dialog:is(#edit,#issued) p {margin:11px 0 14px;line-height:1.6;text-wrap:pretty}
+.wb .access-page #edit:has(#rename-label[hidden]) #edit-ok {background:#c62935;color:white}
+.wb .access-page #edit:has(#rename-label[hidden]) #edit-title {color:var(--ink)}
+.wb .access-page #key-menu [data-command=revoke] {color:#ce3340;border-top:var(--ring);border-radius:0 0 7px 7px}
+:root[data-scheme=dark] .wb .access-page #key-menu [data-command=revoke] {color:#ff737c}
+.wb .access-page #login-panel .primary {margin-block:12px}
+.wb .access-page #login-panel details summary {display:flex;gap:8px;align-items:center}
+.wb .access-page #login-panel details summary::after {content:"";width:6px;height:6px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0}
+.wb .access-page #login-panel details[open] summary::after {transform:rotate(225deg)}
+.wb #owner .settings-content .embedded-update #status:not(:empty) {font-size:14px;line-height:1.7;margin:12px 0 20px;color:var(--muted)}
+.wb #owner .settings-content .embedded-update .version-info #installed {font-size:22px;line-height:1.4;font-weight:550}
+.wb #owner .settings-content .embedded-update .version-info #headline {font-size:14px;margin:0}
+.wb #owner #storage-pane #notes-card form button.primary {margin-top:14px}
+.wb #owner #storage-pane #op-impact {max-width:none;box-sizing:border-box}
+
+.wb #owner #storage-pane #folder-dialog header button {background:var(--wash);color:var(--ink);width:29px;height:29px;border-radius:7px;padding:0;border:0;font:19px/1 sans-serif}
+.wb #owner #storage-pane #folder-dialog .picker-tools {margin-top:16px;gap:8px;align-items:center}
+.wb #owner #storage-pane #folder-dialog :is(#drive,#up),.wb #owner #storage-pane :is(#resume,#resume~button,#roots button) {border:var(--ring);background-color:var(--paper);color:var(--ink);border-radius:8px;min-height:34px;padding:6px 12px;font-size:14px;font-weight:450}
+.wb #owner #storage-pane #folder-dialog #drive {min-width:98px}
+.wb #owner #storage-pane #folder-dialog #up:enabled:hover,.wb #owner #storage-pane #folder-dialog header button:hover {background:var(--fill)}
+.wb #owner #storage-pane #folders:empty {display:none}
+.wb #owner #storage-pane #folders button {display:flex;align-items:center;gap:10px;min-height:36px;padding:6px 10px;background:none;color:var(--ink);line-height:21px;overflow-wrap:anywhere}
+.wb #owner #storage-pane #folders button::before {content:"";flex:none;width:17px;height:14px;background:var(--accent);clip-path:polygon(0 0,38% 0,49% 17%,100% 17%,100% 100%,0 100%);border-radius:2px}
+.wb #owner #storage-pane #folders button::after {content:"";flex:none;margin-left:auto;width:6px;height:6px;transform:rotate(45deg);border:solid var(--muted);border-width:1.5px 1.5px 0 0}
+.wb #owner #storage-pane #folders button:focus-visible {outline-offset:-2px}
+.wb #owner #storage-pane #folder-dialog footer,.wb #owner #confirmation .buttons {display:flex;justify-content:flex-end;gap:9px;margin-top:16px}
+.wb #owner #confirmation {width:min(440px,94vw);box-sizing:border-box}
+.wb #owner #confirmation p {margin:12px 0 0;line-height:1.7}
+.wb #owner #confirmation .buttons button {min-height:36px;padding:7px 14px;font-size:14px}
+.wb #owner #storage-pane #chosen-files button {font-size:18px;background:var(--wash);border:0;border-radius:7px;min-width:28px;height:28px}
+
+/* A scheme change must recolor text and surface in the same frame. */
+.wb .access-page :is(a,button,summary) {transition-property:box-shadow,transform}
+.wb #owner #credential-panel .network-note {padding:12px 0 0;gap:9px;border:0}
+.wb #owner #credential-panel .account-facts {margin:0;padding:0}
+.wb #owner #credential-panel .account-line {padding:14px 0;border-bottom:0;border-top:var(--ring)}
+.wb #owner #credential-panel .account-line:last-of-type {padding-bottom:0}
+.wb #owner #credential-panel .account-line strong {font-size:14px;font-weight:550}
+.wb #owner #credential-panel .account-line p {font-size:13px;line-height:1.6;color:var(--muted)}
+.wb #owner #credential-panel .account-line button {font-size:13px;border:var(--ring);border-radius:7px;background:var(--wash);min-height:31px;padding:5px 10px;margin:0}
+.wb #owner #credential-panel .account-line button:hover {background:var(--fill)}
+.wb #owner #credential-panel #credentials {padding-bottom:0}
+.wb #owner #credential-panel #credentials input {height:36px}
+.wb #owner #credential-panel #owner-result:empty {display:none}
+.wb #owner #credential-panel #owner-state::before {background:var(--admin)}
+.wb #owner #credential-panel #credentials .key-actions {margin-top:16px}

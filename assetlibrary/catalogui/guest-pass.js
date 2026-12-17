@@ -4,6 +4,19 @@ const rights = [
   ["download","下载原文件"], ["upload","上传文件和新版本"],
   ["create","新建资产"], ["group","新建资产组"]
 ];
+// The order is the persisted mask order. Labels remain the accessible names.
+const descriptions=[
+  ["保存授权目录内的原件","M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"],
+  ["向已有资产添加文件或版本","M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"],
+  ["创建资产记录，上传需单独授权","M3 7l9-5 9 5-9 5zM3 7v10l9 5 9-5V7m-9 5v10"],
+  ["在授权目录内添加分组","M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 13h6m-3-3v6"]
+];
+function permissionRow([name,title],index,scope){
+  const [hint,path]=descriptions[index], id=scope+"-"+name;
+  return '<label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'+
+    '<span><span id="'+id+'">'+title+'</span><small id="'+id+'-hint">'+hint+'</small></span>'+
+    '<input type="checkbox" role="switch" name="'+name+'" aria-labelledby="'+id+'" aria-describedby="'+id+'-hint"></label>';
+}
 const modes = {0:"仅浏览",1:"下载交付",15:"协作编辑"};
 const hours = {hour:1,day:24,week:168,month:720,year:8760};
 const en = () => document.documentElement.lang.startsWith("en");
@@ -21,8 +34,19 @@ export function guestPass(info){
     if(Number.isInteger(stored)&&stored>=0&&stored<=15)preset=stored;
   }catch{}
   for(const slot of ["#extra","#default-options"]){
-    $(slot).innerHTML=rights.map(([name,title])=>'<label><input type="checkbox" name="'+name+'"><span>'+title+'</span></label>').join("");
+    $(slot).innerHTML=rights.map((item,i)=>permissionRow(item,i,slot.slice(1))).join("");
   }
+  function previewPreset(){
+    const current=mask("#default-options");
+    for(const btn of list("[data-preset]"))btn.setAttribute("aria-pressed",String(+btn.dataset.preset===current));
+    $("#preset-mode").textContent=modes[current]?"附加权限":"自定义权限";
+    $("#preset-count").textContent=list("#default-options input:checked").length+text(" / 4 项已开启"," / 4 enabled");
+  }
+  for(const btn of list("[data-preset]"))btn.onclick=()=>{
+    apply("#default-options",+btn.dataset.preset);
+    previewPreset();
+  };
+  $("#default-options").onchange=previewPreset;
   function apply(slot,mask){
     list(slot+" input").forEach((input,i)=>input.checked=!!(mask & (1<<i)));
   }
@@ -31,6 +55,7 @@ export function guestPass(info){
   }
   $("#preset-open").onclick=()=>{
     apply("#default-options",preset);
+    previewPreset();
     $("#preset-error").textContent="";
     $("#preset").showModal();
   };
@@ -92,6 +117,10 @@ export function guestPass(info){
     fields.scope.value=whole.checked?"all":folders.some(f=>f.checked)?"some":"";
     syncConfirm();update();
   }
+  $("#clear-scope").onclick=()=>{
+    for(const input of [whole,...folders])input.checked=false;
+    search.value="";filter();scope();search.focus();
+  };
   directory.onchange=scope;
   function syncConfirm(){
     const confirm=$("#confirm-download"), input=confirm.querySelector("input");
@@ -124,10 +153,12 @@ export function guestPass(info){
     for(const btn of list("[data-unit]"))btn.setAttribute("aria-pressed",String(btn.dataset.unit===fields.unit.value));
     for(const btn of list("[data-days]"))btn.setAttribute("aria-pressed",String(btn.dataset.days===(custom?"":String(duration))));
     for(const btn of list("[data-mode]"))btn.setAttribute("aria-pressed",String(+btn.dataset.mode===value));
-    $("#pass-name").translate=!name;$("#pass-name").textContent=name||"未命名访客";
+    $("#pass-name").translate=!name;$("#pass-name").textContent=name||"尚未填写";
     for(const el of [$("#scope-value"),$("#pass-scope")]){
-      el.translate=full||!label;el.textContent=label||"请选择目录";
+      el.translate=full||!label;el.textContent=label||(el.id==="scope-value"?"选择目录":"尚未选择");
     }
+    trigger.classList.toggle("has-scope",!!label);
+    $("#clear-scope").disabled=!label;
     $("#expiry").textContent=valid?text("预计 "+expiry+" 到期","Expires "+expiry)+(fields.unit.value==="month"?text("（每月 30 天）"," (30 days per month)"):""):"有效期为 1 小时至 365 天";
     $("#pass-time").textContent="—";
     if(valid){

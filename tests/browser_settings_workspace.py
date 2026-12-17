@@ -302,7 +302,10 @@ def local_tasks(browser, base, tmp, evidence, report):
     page.locator(".appearance summary").click()
     page.locator('.appearance [name=mode][value=dark]').check()
     page.locator(".appearance summary").click()
-    if evidence: page.screenshot(path=evidence/"settings-share-dark.png")
+    if evidence:
+        # The shell animates theme changes. Capture after the header settles.
+        page.screenshot(path=evidence/"settings-share-dark.png",animations="disabled")
+
     page.goto(base+"library-ui/storage.html#migrate")
     new=tmp/"migrated"
     page.locator("#target").fill(str(new))
@@ -378,6 +381,46 @@ def shared_tasks(browser, base, console, evidence, report):
     assert visitor.request.get(base+"api/v1/info").status in (401,403)
     click_nav(owner,"keys")
     expect(owner.locator("#create")).to_be_visible()
+    # Review is read-only. The interactive directory field and review must not
+    # show the same prompt. Opening and cancelling defaults must leave no grants.
+    assert owner.locator("#scope-value").inner_text()!=owner.locator("#pass-scope").inner_text()
+    owner.locator("#preset-open").click()
+    # The palette is a shell preference, not a per-permission status. Test a
+    # separate dialog as well as controls inside the settings workspace.
+    assert owner.evaluate("""() => {
+        const root=document.documentElement, old=root.dataset.accent;
+        const colors=()=>{
+            const nodes=document.querySelectorAll("#create .primary,#scope-open,#access-tabs [aria-current],#preset .preset-modes button,#default-options input");
+            return Array.from(nodes,el=>{
+                const s=getComputedStyle(el);
+                return [s.color,s.backgroundColor,s.borderColor,s.accentColor,s.boxShadow].join("/");
+            }).join("|");
+        };
+        try {
+            const samples=["blue","orange","rose","teal","purple","white"].map(accent=>{
+                root.dataset.accent=accent;
+                return colors();
+            });
+            return new Set(samples).size===1;
+        } finally {
+            if(old==null) delete root.dataset.accent;
+            else root.dataset.accent=old;
+        }
+    }""")
+    owner.locator('[data-preset="15"]').click()
+    expect(owner.locator("#default-options input:checked")).to_have_count(4)
+    owner.locator("#default-options label").last.click()
+    expect(owner.locator("#default-options input:checked")).to_have_count(3)
+    assert owner.locator("#default-options input").evaluate_all(
+        "items => new Set(items.map(el => Math.round(el.getBoundingClientRect().right))).size") == 1
+    owner.keyboard.press("Escape")
+    expect(owner.locator("#extra input:checked")).to_have_count(0)
+    expect(owner.locator("#preset-open")).to_be_focused()
+    owner.locator("#preset-open").click()
+    owner.locator('[data-preset="1"]').click()
+    owner.locator("#defaults .primary").click()
+    expect(owner.locator("#extra input:checked")).to_have_count(1)
+    owner.locator('[data-mode="0"]').click()
     owner.locator('#create [name=name]').fill("QA read")
     scope=owner.locator('#create [name=scope]')
     download=owner.locator('#create [name=download]')
@@ -385,6 +428,9 @@ def shared_tasks(browser, base, console, evidence, report):
     expect(download).not_to_be_checked()
     owner.locator("#create .primary").click()
     expect(owner.locator("#directory")).to_be_visible()
+    owner.locator("#whole").check()
+    owner.locator("#clear-scope").click()
+    expect(scope).to_have_value("")
     owner.locator("#whole").check()
     owner.locator("#scope-done").click()
     owner.locator('[data-mode="1"]').click()

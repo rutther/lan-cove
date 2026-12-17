@@ -33,6 +33,7 @@ export function bindFolders(api){
   const dialog=$("folder-dialog");
   async function list(where=""){
     const version=++generation;
+    $("empty-folder").hidden=true;
     $("use-folder").disabled=true;$("folder-error").textContent="";
     try{
       const r=await api("/storage/folders?path="+encodeURIComponent(where));if(version!==generation)return;
@@ -42,6 +43,8 @@ export function bindFolders(api){
       $("folders").replaceChildren(...r.folders.map(name=>{
         const b=document.createElement("button");b.textContent=name;b.onclick=()=>list(join(path,name));return b;
       }));
+      $("empty-folder").hidden=r.folders.length!==0;
+      $("folders").scrollTop=0;
       $("up").disabled=parent===path;$("use-folder").disabled=false;
     }catch(err){if(version===generation)$("folder-error").textContent=err.message;}
   }

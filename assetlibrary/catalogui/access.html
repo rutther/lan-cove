@@ -30,13 +30,13 @@
     </div>
     <div class="field"><label for="guest-name">密钥名称</label><input name="name" id="guest-name" maxlength="80" placeholder="例如，外协建模团队" required></div>
     <div class="field"><span id="scope-label">授权目录</span>
-      <div><button type="button" id="scope-open" aria-labelledby="scope-label scope-value" aria-haspopup="dialog" aria-expanded="false" aria-controls="directory"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg> <span id="scope-value"></span><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg></button>
+      <div><button type="button" id="scope-open" aria-labelledby="scope-label scope-value" aria-haspopup="dialog" aria-expanded="false" aria-controls="directory"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg> <span id="scope-value">选择目录</span><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg></button>
       <input name="scope" type="hidden" value="">
       <div id="directory" role="dialog" aria-label="授权目录" popover="auto">
         <input type="search" id="find-folder" aria-label="搜索目录" placeholder="搜索目录">
         <div id="folder-scroll"><label class="whole"><input type="checkbox" id="whole">全部目录</label>
           <div id="branches"></div></div>
-        <div class="scope-footer"><small>选中分组会包含子目录</small><button type="button" class="secondary" id="scope-done">完成</button></div>
+        <div class="scope-footer"><button type="button" id="clear-scope">清空</button><small>选中分组会包含子目录</small><button type="button" class="secondary" id="scope-done">完成</button></div>
       </div></div>
     </div>
     <div class="field"><span id="period-label">有效期</span>
@@ -63,15 +63,16 @@
     <small class="foot-note"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></svg> 访客不能删除资产或管理其他密钥。</small>
   </div>
   <aside class="receipt">
-    <div class="desk-head"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg> 实时预览</div>
-    <div class="pass">
-      <div class="ticket-head"><div><lancove-logo></lancove-logo><small>草稿</small></div>
-      <strong><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg> <span id="pass-name"></span></strong></div>
-      <dl><dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg> 授权目录</dt><dd id="pass-scope"></dd><dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg> 预计有效期</dt><dd id="pass-time"></dd>
-      <dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg> <span id="pass-mode"></span></dt><dd id="pass-rights"></dd></dl>
-    </div>
+    <div class="review-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 8-3 8 3v6q0 7-8 11-8-4-8-11zM8.5 11.5l2.5 2.5 5-5"/></svg>授权核对<lancove-logo></lancove-logo></div>
+    <dl class="review">
+      <dt>密钥名称</dt><dd id="pass-name"></dd>
+      <dt>授权目录</dt><dd id="pass-scope"></dd>
+      <dt>预计到期</dt><dd id="pass-time"></dd>
+      <dt>操作权限</dt><dd><span id="pass-mode"></span><div id="pass-rights"></div></dd>
+    </dl>
     <div class="submit-area">
       <div class="reach"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg> <span id="reach-note"></span><a href="#share">网络设置</a></div>
+      <p class="delivery-note">生成后请复制 8 位密钥，手动发给访客。</p>
       <div id="ready" aria-live="polite"></div><div role="alert" id="issue-error"></div>
       <button class="primary" disabled><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg> 生成密钥</button>
     </div>
@@ -85,7 +86,12 @@
 <section data-view="share" class="settings-task" hidden><div class="editor"><h1><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg> 网络访问</h1>
 <div class="connection" id="connection">
   <div><h2 id="share-network"></h2><p id="share-instruction"></p>
-    <button type="button" class="quiet" id="recheck">重新检测</button><span role="status" id="checked-status"></span></div>
+    <ol id="share-steps" hidden>
+      <li>在服务电脑上打开览库桌面端的「设置」。</li>
+      <li>进入「网络访问」，将访问范围改为「局域网共享」。</li>
+      <li>点击「应用并重新连接」，再回到这里检测。</li>
+    </ol>
+    <div class="check-line"><button type="button" class="quiet" id="recheck"><svg viewBox="0 0 24 24" class="line-icon" aria-hidden="true"><path d="M21 11a9 9 0 1 0-3 8M21 4v7h-7"/></svg>重新检测</button><span role="status" id="checked-status"></span></div></div>
   <div class="connection-map" aria-hidden="true">
     <svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="18" rx="3"/><path d="M16 23v5m-6 0h12"/></svg>
     <i></i><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#lock"/></svg><i></i>
@@ -99,8 +105,8 @@
   <a id="role-owner" href="#account" hidden><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#account"/></svg><span><strong>主账号</strong><small>管理全部资产、分组和访客密钥。</small></span><span>管理账号</span><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#next"/></svg></a>
 </div>
 <details id="policy-options"><summary>预设访客权限</summary>
-<form id="policy-form" class="setting-card"><label class="policy-choice"><input type="checkbox" id="require"> 要求访客使用密钥登录</label>
-<div id="directory-sharing" hidden><label class="policy-choice"><input type="checkbox" id="share-directories"> 共享全部存储库</label></div>
+<form id="policy-form" class="setting-card"><label class="policy-choice"><input type="checkbox" id="require" role="switch"> 要求访客使用密钥登录</label>
+<div id="directory-sharing" hidden><label class="policy-choice"><input type="checkbox" id="share-directories" role="switch"> 共享全部存储库</label></div>
 <p id="draft-effect"></p><button class="primary" disabled>保存访客策略</button><p role="status" id="policy-result"></p></form></details></aside></section>
 <section data-view="storage" hidden id="storage-pane"></section>
 <section data-view="display" class="settings-task" hidden id="display-pane"><div class="editor"><h1><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg> 预览引擎</h1><p class="view-lead">保存在当前浏览器，下次打开场景时生效。</p>
@@ -140,27 +146,30 @@
   <div class="key-actions"><button class="primary">保存账号密码</button><button type="button" class="quiet" id="cancel-owner">取消</button></div>
 </form>
 <p id="owner-result" role="status"></p>
-</div><aside class="receipt"><div class="desk-head"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg> 管理员身份</div>
-<div class="pass"><div class="ticket-head"><div><lancove-logo></lancove-logo></div><strong><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg> <span id="admin-name"></span></strong></div>
-<dl><dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg> 管理权限</dt><dd>全部资产、分组和访客密钥</dd><dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg> 远程登录</dt><dd id="login-state"></dd></dl></div>
 <div class="account-facts">
-  <div class="network-note"><p id="account-network"></p><a href="#share">共享设置<svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#arrow"/></svg></a></div>
   <div class="account-line" id="session-row" hidden><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#lock"/></svg><div><strong>有效登录</strong><p><span id="session-count"></span> <span>个会话，每次登录有效期为 24 小时</span></p></div>
   <button type="button" class="secondary small" id="sign-out-all">退出所有远程登录</button></div>
   <div class="account-line" id="disable-row" hidden><svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#account"/></svg><div><strong>关闭主账号远程登录</strong><p>移除账号密码并退出所有远程登录。本机管理和访客密钥继续有效。</p></div>
   <button type="button" class="quiet danger" id="disable-owner">关闭远程登录</button></div>
   <div id="disable-confirm" hidden><p>确认移除主账号并退出所有远程登录？</p><button type="button" class="secondary danger" id="confirm-disable">确认关闭远程登录</button> <button type="button" class="quiet" id="cancel-disable">取消</button></div>
   <div id="signout-confirm" hidden><p>其他设备需要重新登录。账号和密码保持不变。</p><button type="button" class="secondary" id="confirm-signout">确认退出</button> <button type="button" class="quiet" id="cancel-signout">取消</button></div>
-</div></aside>
+</div>
+</div><aside class="receipt"><div class="desk-head"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg> 管理员身份</div>
+<div class="pass"><div class="ticket-head"><div><lancove-logo></lancove-logo></div><strong><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg> <span id="admin-name"></span></strong></div>
+<dl><dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg> 管理权限</dt><dd>全部资产、分组和访客密钥</dd><dt><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg> 远程登录</dt><dd id="login-state"></dd></dl></div>
+  <div class="network-note"><p id="account-network"></p><a href="#share">共享设置<svg class="ui-icon" width="20" height="20" aria-hidden="true"><use href="/library-ui/controls.svg#arrow"/></svg></a></div>
+</aside>
 </section></div></div>
 <div id="key-menu" popover="auto" aria-label="密钥操作"><button data-command="view">查看详情</button><button data-command="copy">复制密钥</button><button data-command="rename">修改名称</button><button data-command="revoke">停用密钥</button></div>
-<dialog id="detail" aria-labelledby="detail-title"><h2 id="detail-title"></h2><dl id="key-facts"></dl><button type="button" class="secondary" id="show-code">查看密钥</button><button type="button" class="secondary" data-close>关闭</button></dialog>
-<dialog id="preset" aria-labelledby="preset-heading">
-<form id="defaults"><h2 id="preset-heading">默认访客权限</h2>
-<p>应用到当前草稿和本浏览器中此库的新密钥。已签发的密钥保持不变。</p>
+<dialog id="detail" aria-labelledby="detail-title"><h2 id="detail-title"></h2><dl id="key-facts"></dl><div class="access-actions"><button type="button" class="secondary" data-close>关闭</button><button type="button" class="primary" id="show-code">查看密钥</button></div></dialog>
+<dialog id="preset" aria-labelledby="preset-heading" aria-describedby="preset-scope">
+<form id="defaults"><div class="preset-title"><h2 id="preset-heading">默认访客权限</h2><button type="button" aria-label="关闭" data-close>×</button></div>
+<p id="preset-scope">应用到当前草稿和本浏览器中此库的新密钥。已签发的密钥保持不变。</p>
+<div class="preset-modes" role="group" aria-label="操作权限"><button type="button" data-preset="0"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg> 仅浏览</button><button type="button" data-preset="1"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> 下载交付</button><button type="button" data-preset="15"><svg class="line-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></svg> 协作编辑</button></div>
+<div class="preset-count"><span id="preset-mode"></span><output id="preset-count"></output></div>
 <div class="permissions" id="default-options"></div>
 <div id="preset-error" role="alert"></div>
 <div class="access-actions"><button type="button" class="secondary" data-close>取消</button><button class="primary">保存预设</button></div></form></dialog>
-<dialog id="issued"><h2 id="code-title">密钥已生成</h2><p>可在有效期内从列表的三点菜单再次复制。</p><input id="secret" aria-label="新密钥" readonly><div class="access-actions"><button type="button" class="secondary" data-close>完成</button><button id="copy-key" class="primary">复制密钥</button></div></dialog>
-<dialog id="edit"><form id="edit-form"><h2 id="edit-title"></h2><label id="rename-label">名称<input name="name" maxlength="80"></label><p id="edit-note"></p><p id="edit-error" role="alert"></p><div class="access-actions"><button type="button" class="secondary" data-close>取消</button><button id="edit-ok" class="primary">保存</button></div></form></dialog>
+<dialog id="issued" aria-labelledby="code-title"><h2 id="code-title">密钥已生成</h2><p>请手动转发。到期前可从密钥列表再次复制。</p><input id="secret" aria-label="新密钥" readonly><div class="access-actions"><button type="button" class="secondary" data-close>完成</button><button id="copy-key" class="primary">复制密钥</button></div></dialog>
+<dialog id="edit" aria-labelledby="edit-title" aria-describedby="edit-note"><form id="edit-form"><h2 id="edit-title"></h2><label id="rename-label">名称<input name="name" maxlength="80"></label><p id="edit-note"></p><p id="edit-error" role="alert"></p><div class="access-actions"><button type="button" class="secondary" data-close>取消</button><button id="edit-ok" class="primary">保存</button></div></form></dialog>
 </main></body></html>
