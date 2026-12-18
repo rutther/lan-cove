@@ -5,6 +5,28 @@
   --fill:color-mix(in srgb,var(--ink) 7%,var(--paper));
   --ring:1px solid var(--line);
 }
+/* Keep the black canvas. Surface levels are achromatic and local to settings.
+   Dark tracks are recessed; the selected segment is raised above the track. */
+:root[data-scheme=dark] .wb .access-page {
+  --wash:#242424;
+  --fill:#323232;
+  --line:#393939;
+  --control-border:#505050;
+  --ring:1px solid var(--line);
+  --segment-track:#080808;
+  --segment-face:#303030;
+  --field-bg:#0c0c0c;
+}
+:root[data-scheme=dark] .wb .access-page #settings-nav {--wash:#111;--fill:#303030}
+:root[data-scheme=dark] .wb .access-page :is(.settings-content,#login-panel) {--paper:#151515}
+:root[data-scheme=dark] .wb .access-page :is(dialog,#directory,#key-menu),
+:root[data-scheme=dark] body:has(.access-page) .lc-select-menu {
+  --paper:#1b1b1b;
+  --wash:#292929;
+  --fill:#383838;
+}
+:root[data-scheme=dark] .wb #owner .docs-layout #docs-content {background:var(--field-bg)}
+:root[data-scheme=dark] .wb .access-page dialog::backdrop {background:#0009}
 .wb .access-page button.primary:not(:disabled) {background:var(--action);color:var(--on-action);border-color:transparent}
 .wb .access-page button.primary:not(:disabled):hover {filter:brightness(.93)}
 .wb .access-page .line-icon {vertical-align:middle;flex:none}
@@ -208,9 +230,9 @@ body.wb #owner .settings-content .embedded-update .update-summary {border:var(--
 }
 
 /* Keep the secondary controls compact inside the editor. */
-.wb #owner #create #guest-name {padding:6px 12px;line-height:22px}
+.wb #owner #create #guest-name {padding:6px 12px;line-height:22px;background:var(--field-bg,var(--paper))}
 .wb #owner #create .duration {display:grid;grid-template-columns:minmax(65px,1fr) minmax(0,3fr)}
-.wb #owner #create .duration input {padding:8px;flex:none}
+.wb #owner #create .duration input {padding:8px;flex:none;background:var(--field-bg,var(--paper))}
 .wb #owner #create .options.units {grid-auto-flow:column;gap:0;border:var(--ring);border-radius:8px;overflow:hidden}
 .wb #owner #create .units button {border:none;box-shadow:none;border-radius:0;font-size:13px;min-height:40px}
 .wb #owner #create .units button[aria-pressed=true] {background:var(--fill)}
@@ -288,7 +310,7 @@ body:has(.access-page) .lc-select-menu {
   border:1px solid transparent;border-radius:10px 10px 0 0}
 #access-tabs a small {font-size:12px;line-height:19px;font-weight:400;padding:0 6px;background:var(--fill);color:var(--muted);border-radius:5px}
 #access-tabs svg {width:16px;height:16px}
-#access-tabs a:hover {background:var(--wash);color:var(--ink)}
+#access-tabs a:hover:not([aria-current]) {background:var(--wash);color:var(--ink)}
 #access-tabs [aria-current] {padding:12px 17px;color:var(--ink);font-weight:600;border:var(--ring);background:var(--paper);border-bottom-color:var(--paper)}
 #access-tabs [aria-current] svg {color:var(--accent)}
 .wb #owner :is(#create,#credential-panel,[data-view=share]) {border-radius:0 13px 13px 13px;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr)}
@@ -309,10 +331,10 @@ body:has(.access-page) .lc-select-menu {
 .wb #owner #create #directory .scope-footer button {min-height:30px;font-size:13px;padding:5px 10px;white-space:nowrap}
 #clear-scope {background:none;border:none;color:var(--muted)}
 #scope-done {background:var(--action);color:var(--on-action);border:none}
-.wb #owner #create .options,.wb #preset .preset-modes {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;background:var(--fill);border-radius:9px;border:0;padding:3px}
+.wb #owner #create .options,.wb #preset .preset-modes {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;background:var(--segment-track,var(--fill));border-radius:9px;border:0;padding:3px}
 .wb #owner #create .options button,.wb #preset .preset-modes button {display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink);background:none;min-height:31px;line-height:20px;border:1px solid transparent;padding:4px 3px;font-size:14px;border-radius:7px;cursor:pointer}
 .wb #owner #create .options button:hover,.wb #preset .preset-modes button:hover {background:var(--wash)}
-.wb #owner #create .options button[aria-pressed=true],.wb #preset .preset-modes button[aria-pressed=true] {color:var(--accent);background:var(--paper);box-shadow:0 1px 3px #0002;font-weight:600;border-color:var(--line)}
+.wb #owner #create .options button[aria-pressed=true],.wb #preset .preset-modes button[aria-pressed=true] {color:var(--accent);background:var(--segment-face,var(--paper));box-shadow:0 1px 3px #0002;font-weight:600;border-color:var(--line)}
 .wb #owner #create #rights {background:transparent;margin-top:6px}
 .wb #owner #create #rights summary {padding-inline:8px;min-height:32px}
 .wb #owner #create .foot-note {margin:0;line-height:20px;font-size:12px}
@@ -396,7 +418,7 @@ body:has(.access-page) .lc-select-menu {
 .wb #owner .settings-content .embedded-update .update-summary {margin:14px 0;padding:16px 20px;background:var(--paper)}
 .wb #owner #storage-pane .storage-tasks :is(#library-tools section,.transfer-tools) a {box-shadow:0 2px 4px #00000004;gap:10px;border-radius:10px}
 .wb #owner #storage-pane .storage-tasks a:hover span {color:var(--accent)}
-.wb #owner #storage-pane [data-page]:not([data-page=locations]) :is(input:not([type=checkbox],[type=radio]),select,textarea) {border-radius:8px;border:var(--ring);background-color:var(--paper);font-size:14px}
+.wb #owner #storage-pane [data-page]:not([data-page=locations]) :is(input:not([type=checkbox],[type=radio]),select,textarea) {border-radius:8px;border:var(--ring);background-color:var(--field-bg,var(--paper));font-size:14px}
 .wb #owner .docs .api-group summary {font-weight:500;background:var(--wash);border-color:transparent}
 .wb #owner .docs .api-group[open]>summary {color:var(--accent);background:var(--tint)}
 .wb #owner .docs #docs-content>p:has(>a:only-child) {margin-block:7px}
@@ -527,7 +549,7 @@ body:has(.access-page) .lc-select-menu {
 .wb #owner #credential-panel .account-line button {font-size:13px;border:var(--ring);border-radius:7px;background:var(--wash);min-height:31px;padding:5px 10px;margin:0}
 .wb #owner #credential-panel .account-line button:hover {background:var(--fill)}
 .wb #owner #credential-panel #credentials {padding-bottom:0}
-.wb #owner #credential-panel #credentials input {height:36px}
+.wb #owner #credential-panel #credentials input {height:36px;background:var(--field-bg,var(--wash))}
 .wb #owner #credential-panel #owner-result:empty {display:none}
 .wb #owner #credential-panel #owner-state::before {background:var(--admin)}
 .wb #owner #credential-panel #credentials .key-actions {margin-top:16px}

@@ -306,6 +306,32 @@ def local_tasks(browser, base, tmp, evidence, report):
         # The shell animates theme changes. Capture after the header settles.
         page.screenshot(path=evidence/"settings-share-dark.png",animations="disabled")
 
+    # Dark surfaces must be distinguishable even without the accent color.
+    click_nav(page,"keys")
+    expect(page.locator("#create")).to_be_visible()
+    def dark_levels():
+        return page.evaluate(r"""() => {
+          const gray = selector => {
+            const bg=getComputedStyle(document.querySelector(selector)).backgroundColor;
+            const [r,g,b]=bg.match(/\d+/g).map(Number);
+            if (r!==g || r!==b || !bg.startsWith('rgb(')) throw Error(selector+' '+bg);
+            return r;
+          };
+          return [gray('.settings-content'),gray('#create'),gray('#create .receipt'),
+                  gray('#guest-name'),gray('#create .options'),
+                  gray('#create [data-days][aria-pressed=true]'),gray('#access-tabs [aria-current]')];
+        }""")
+    page.locator("#access-tabs [aria-current]").hover()
+    levels=dark_levels()
+    canvas,editor,review,field,track,selected,tab=levels
+    assert canvas==0 and editor==tab and editor-canvas>=12 and review-editor>=12, levels
+    assert field<editor and selected-track>=24, levels
+    page.locator('#create [data-days="7"]').click()
+    expect(page.locator('#create [data-days="7"]')).to_have_attribute('aria-pressed','true')
+    assert dark_levels()[5]==selected
+    if evidence:
+        page.screenshot(path=evidence/"settings-keys-dark.png",animations="disabled")
+
     page.goto(base+"library-ui/storage.html#migrate")
     new=tmp/"migrated"
     page.locator("#target").fill(str(new))
