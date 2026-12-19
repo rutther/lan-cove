@@ -4,9 +4,9 @@
   </Style>
   <Style x:Key="Action" TargetType="Button">
     <Setter Property="Background" Value="#FFFFFF"/>
-    <Setter Property="Foreground" Value="#000000"/>
-    <Setter Property="BorderBrush" Value="#BFBFBF"/>
-    <Setter Property="BorderThickness" Value="1.2"/>
+    <Setter Property="Foreground" Value="#192D49"/>
+    <Setter Property="BorderBrush" Value="#C7D1E0"/>
+    <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Padding" Value="9,0"/>
     <Setter Property="Height" Value="40"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -17,7 +17,7 @@
       <Setter.Value>
         <ControlTemplate TargetType="Button">
           <Grid>
-          <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+          <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" Padding="{TemplateBinding Padding}">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
           </Border>
           <Border x:Name="FocusRing" BorderBrush="Transparent" BorderThickness="2" CornerRadius="6" IsHitTestVisible="False" Margin="-2"/>
@@ -28,8 +28,9 @@
             <MultiTrigger>
               <MultiTrigger.Conditions><Condition Property="Tag" Value="entry"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
               <Setter TargetName="Frame" Property="Background" Value="#EDF4FF"/>
+              <Setter TargetName="Frame" Property="BorderBrush" Value="#5992F6"/>
             </MultiTrigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="BorderBrush" Value="#0032FF"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="BorderBrush" Value="#165BE6"/></Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Frame" Property="BorderBrush" Value="#DDDDDD"/>
               <Setter TargetName="Frame" Property="Background" Value="#F4F4F4"/>
@@ -64,18 +65,18 @@
   <Style TargetType="TextBox">
     <Setter Property="SnapsToDevicePixels" Value="True"/>
     <Setter Property="Background" Value="White"/>
-    <Setter Property="Foreground" Value="Black"/>
-    <Setter Property="BorderBrush" Value="#BFBFBF"/>
+    <Setter Property="Foreground" Value="#192D49"/>
+    <Setter Property="BorderBrush" Value="#C7D1E0"/>
     <Setter Property="Padding" Value="10,0"/>
     <Setter Property="Height" Value="40"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
-          <Border x:Name="Frame" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.2" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+          <Border x:Name="Frame" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1.2" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
             <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#0032FF"/></Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#165BE6"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".45"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -99,7 +100,7 @@
             <ContentPresenter VerticalAlignment="Center"/>
           </DockPanel>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="#0032FF"/><Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/></Trigger>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="#165BE6"/><Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="#7D99FF"/></Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Opacity" Value=".8"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Track" Property="Background" Value="#AAAAAA"/><Setter TargetName="Knob" Property="HorizontalAlignment" Value="Left"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
@@ -121,8 +122,8 @@
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
       <Border Name="Surface" Background="White" CornerRadius="4" Padding="10,8">
         <DockPanel>
-          <Path Name="Mark" DockPanel.Dock="Right" Data="M1 6 L5 10 L13 2" Width="16" Stroke="#0032FF" StrokeThickness="2" VerticalAlignment="Center" Visibility="Hidden"/>
-          <TextBlock Text="{TemplateBinding Header}" FontSize="13" TextWrapping="Wrap" Foreground="Black" Margin="0,0,6,0"/>
+          <Path Name="Mark" DockPanel.Dock="Right" Data="M1 6 L5 10 L13 2" Width="16" Stroke="#165BE6" StrokeThickness="2" VerticalAlignment="Center" Visibility="Hidden"/>
+          <TextBlock Text="{TemplateBinding Header}" FontSize="13" TextWrapping="Wrap" Foreground="#192D49" Margin="0,0,6,0"/>
         </DockPanel>
       </Border>
       <ControlTemplate.Triggers>

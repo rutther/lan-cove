@@ -13,8 +13,8 @@ namespace LanCoveSettings
 {
     sealed partial class SettingsWindow
     {
-        static readonly Brush Black = Brushes.Black, White = Brushes.White;
-        static readonly Brush Blue = Paint("#0032FF"), Hairline = Paint("#D9D9D9"), Line = Paint("#BFBFBF");
+        static readonly Brush Black = Paint("#192D49"), White = Brushes.White;
+        static readonly Brush Blue = Paint("#165BE6"), Hairline = Paint("#DFE6EF"), Line = Paint("#C7D1E0");
         static readonly Dictionary<string, Geometry> Glyphs = new Dictionary<string, Geometry> {
             {"backup",Geometry.Parse("M4 15V20H20V15 M12 3V15 M7 10L12 15L17 10")},
             {"verify",Geometry.Parse("M12 2L20 5V12Q20 18 12 22Q4 18 4 12V5Z M8 11L11 14L16 9")},
@@ -84,7 +84,7 @@ namespace LanCoveSettings
         static TextBlock Text(string value, double size, Brush color = null, bool strong = false)
         {
             return new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap, FontSize = size, Foreground = color ?? Black,
-                FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
+                FontWeight = strong ? FontWeights.Medium : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
         }
         static TextBlock Truncated(string value, double size, bool strong = false)
         {
@@ -108,7 +108,7 @@ namespace LanCoveSettings
         }
         static TextBlock MonoText(string value, double size, Brush color)
         {
-            var text = Text(value, size, color, true); text.FontFamily = Mono; return text;
+            var text = Text(value, size, color); text.FontFamily = Mono; return text;
         }
         static Border Fact(string label, string value)
         {

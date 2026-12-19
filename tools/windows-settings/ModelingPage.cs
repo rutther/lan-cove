@@ -26,9 +26,9 @@ namespace LanCoveSettings
                 bool busy = state.Flag("busy"), installed = state.Flag("installed");
                 string error = state.String("error"), done = state.String("done");
                 var head = new WrapPanel();
-                head.Children.Add(Tile("cube", Blue));
+                head.Children.Add(Illustration("cube",48));
                 head.Children.Add(Space(12));
-                head.Children.Add(Text("Blender " + state.String("version"), 20, Black, true));
+                head.Children.Add(Text("Blender " + state.String("version"), 17, Black));
                 head.Children.Add(Space(12));
                 string label = busy ? T("处理中", "Working") :
                     error.Length > 0 ? T("请检查", "Check required") :
@@ -100,7 +100,7 @@ namespace LanCoveSettings
             var stateNow = await pipe.Request("model-status", null);
             render(stateNow);
             body.Children.Add(Gap(12));
-            body.Children.Add(Text(T("使用说明", "Using this component"), 16, Black, true));
+            body.Children.Add(Text(T("使用说明", "Using this component"), 14, Black));
             body.Children.Add(Gap(8));
             foreach (var line in new [] {
                 T("可重新运行完整安装包，勾选独立建模组件，或在这里导入览库专用 ZIP。", "Run the full installer again and select the modeling component, or import a LAN-COVE ZIP here."),

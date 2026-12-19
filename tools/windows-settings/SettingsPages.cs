@@ -156,20 +156,26 @@ namespace LanCoveSettings
             return switchControl;
         }
 
-        FrameworkElement Storage(Record data, FrameworkElement work = null)
+        FrameworkElement Storage(Record data)
         {
             var body = Body(T("存储设置", "Storage settings"));
             var write = data.Child("write");
-            body.Children.Add(Truncated(T("操作目录  ","Folder  ") + Current.String("name") + "   ·   " + data.String("root"),13,true));
+            var folder = Split(36,0,10);
+            folder.Children.Add(Illustration("folder",35));
+            var name = new StackPanel();
+            name.Children.Add(Truncated(Current.String("name"),15));
+            var directory = Truncated(data.String("root"),12);
+            directory.Foreground = Muted;
+            name.Children.Add(directory);
+            Add(folder,name,0,2);
+            body.Children.Add(folder);
             body.Children.Add(Gap(6));
             if (!write.Flag("online"))
                 body.Children.Add(Text(T("写入位置离线。请连接原磁盘或选择其他位置。", "Upload location offline. Reconnect the drive or choose another location."), 13, Attention));
-            body.Children.Add(Gap(8));
-            var row = Split(0, 145, 8);
-            row.Children.Add(Text(T("存储位置", "Storage locations"), 15, Black, true));
-            var add = Button(T("添加位置", "Add location"), "storage-add", () => Navigate("storage-add"), "black", glyph: "folder", iconFirst: true);
-            add.HorizontalAlignment = HorizontalAlignment.Right; Add(row, add, 0, 2);
-            body.Children.Add(row); body.Children.Add(Gap(9));
+            body.Children.Add(Gap(12));
+            var add = Button(T("添加位置", "Add location"), "storage-add", () => Navigate("storage-add"), "outline", glyph: "chooser", iconFirst: true,height:29);
+            body.Children.Add(Pair(Text(T("存储位置", "Storage locations"), 14), add));
+            body.Children.Add(Gap(6));
             body.Children.Add(Location(T("内置存储", "Built-in storage"), data.String("internal_path"),
                 T("随目录迁移", "Moves with folder"), null, data.Number("free") >= 0, true, write.String("root_id")));
             foreach (Record location in data.List("locations"))
@@ -188,27 +194,19 @@ namespace LanCoveSettings
                 body.Children.Add(Location(location.String("name"), location.String("location"), role, location.String("id"),
                     location.Flag("online"), purpose == "managed", write.String("root_id")));
             }
-            body.Children.Add(Gap(8));
-            body.Children.Add(Text(T("备份与迁移","Backup and migration"),15,Black,true));
-            body.Children.Add(Gap(6));
-            var transfers=new StackPanel();
-            transfers.Children.Add(Entry(T("备份目录","Back up folder"),T("生成 ZIP，外部原件需单独备份","Create a ZIP. Back up external originals separately."),"backup","storage-work-backup","storage-work-backup"));
-            if (screen == "storage-work-backup") transfers.Children.Add(work);
-            transfers.Children.Add(Rule());
-            transfers.Children.Add(Entry(T("从备份恢复","Restore backup"),T("恢复到新目录，保留现有文件","Restore into a new folder without overwriting existing files."),"restore","storage-restore","storage-restore"));
-            transfers.Children.Add(Rule());
-            transfers.Children.Add(Entry(T("迁移目录","Move folder"),T("复制并校验，完成后原目录只读","Copy and verify. The original becomes read-only."),"migrate","storage-work-migrate","storage-work-migrate"));
-            if (screen == "storage-work-migrate") transfers.Children.Add(work);
-            body.Children.Add(Group(transfers)); body.Children.Add(Gap(8));
-            body.Children.Add(Text(T("检查与清理","Maintenance"),15,Black,true));
-            body.Children.Add(Gap(6));
-            var checks = new StackPanel();
-            checks.Children.Add(Entry(MaintenanceTitle("verify"),T("核对已保存文件的校验值","Compare files with their stored checksums."),"verify","storage-work-verify","storage-work-verify"));
-            if (screen == "storage-work-verify") checks.Children.Add(work);
-            checks.Children.Add(Rule());
-            checks.Children.Add(Entry(MaintenanceTitle("cleanup"),T("先计算可释放空间，再确认清理","Review recoverable space before clearing."),"cleanup","storage-work-cleanup","storage-work-cleanup"));
-            if (screen == "storage-work-cleanup") checks.Children.Add(work);
-            body.Children.Add(Group(checks));
+            body.Children.Add(Gap(14));
+            body.Children.Add(Text(T("备份与迁移","Backup and migration"),14));
+            body.Children.Add(Gap(7));
+            body.Children.Add(Tiles(
+                Entry(T("备份目录","Back up"),T("导出 ZIP 压缩包","Export a ZIP"),"backup","storage-work-backup","storage-work-backup",true),
+                Entry(T("从备份恢复","Restore"),T("恢复到新目录","Create a copy"),"restore","storage-restore","storage-restore",true),
+                Entry(T("迁移目录","Move"),T("复制并校验文件","Copy and verify"),"migrate","storage-work-migrate","storage-work-migrate",true)));
+            body.Children.Add(Gap(14));
+            body.Children.Add(Text(T("维护","Maintenance"),14));
+            body.Children.Add(Gap(7));
+            body.Children.Add(Tiles(
+                Entry(MaintenanceTitle("verify"),T("核对已保存的文件","Verify stored files"),"verify","storage-work-verify","storage-work-verify"),
+                Entry(MaintenanceTitle("cleanup"),T("查看可释放空间","Estimate free space"),"cleanup","storage-work-cleanup","storage-work-cleanup")));
             return body;
         }
 
@@ -219,7 +217,7 @@ namespace LanCoveSettings
             var details = new StackPanel();
             var summary = Text(role + " · " + (online ? T("可用", "Available") : T("离线", "Offline")), 12, online ? Muted : Attention);
             var title = new WrapPanel { Orientation = Orientation.Horizontal };
-            var caption = Truncated(name,14,true);
+            var caption = Truncated(name,13);
             caption.Margin=new Thickness(0,0,8,0);
             title.SizeChanged+=delegate{caption.MaxWidth=Math.Max(1,title.ActualWidth-10);};
             title.Children.Add(caption);title.Children.Add(summary);

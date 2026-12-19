@@ -21,11 +21,13 @@ namespace LanCoveSettings
 
         async Task<FrameworkElement> MaintenancePage(string kind)
         {
-            var storage = await pipe.Request("storage", new { instance_id = Current.String("instance_id") });
+            var body = Body(MaintenanceTitle(kind));
             string instance = Current.String("instance_id");
             Func<Task<Record>> read = () => pipe.Request("storage-work-status", new { instance_id = instance, kind = kind });
             Record live = await read();
             var panel = new StackPanel();
+            panel.Children.Add(Illustration(kind,52));
+            panel.Children.Add(Gap(10));
             panel.Children.Add(Truncated(Current.String("name")+"  ·  "+Current.String("root"),13,true));
             panel.Children.Add(Gap(8));
             string description;
@@ -152,9 +154,8 @@ namespace LanCoveSettings
             field.TextChanged += delegate { formPath = field.Text.Trim(); prepare.IsEnabled = formPath.Length > 0; };
             render(live);
             PollPage(read, render);
-            var block = Inset(panel,10);
-            block.Loaded += delegate { block.BringIntoView(); };
-            return Storage(storage, block);
+            body.Children.Add(WrapCard(panel));
+            return body;
         }
 
         static string SpaceText(long bytes)

@@ -28,7 +28,7 @@ namespace LanCoveSettings
     {
         static readonly Assembly ResourcesAssembly = typeof(SettingsWindow).Assembly;
         static readonly FontFamily Mono = new FontFamily("Cascadia Mono, Consolas");
-        static readonly Brush Muted = Paint("#535353"), Soft = Paint("#F3F5F7"), Attention = Paint("#9B3500");
+        static readonly Brush Muted = Paint("#526883"), Soft = Paint("#EAF3FF"), Attention = Paint("#9B3500");
         readonly WorkspacePipe pipe;
         readonly Grid shell = new Grid();
         readonly ContentControl page = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -49,15 +49,15 @@ namespace LanCoveSettings
             DpiChanged += (sender, args) => FitDisplay(args.NewDpi.DpiScaleX, false);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = White;
-            FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI");
-            FontSize = 14;
+            FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI, Microsoft YaHei");
+            FontSize = 13;
             UseLayoutRounding = SnapsToDevicePixels = true;
             using (var stream = Resource("Theme.xaml"))
                 Resources.MergedDictionaries.Add((ResourceDictionary) XamlReader.Load(stream));
 
-            var frame = new DockPanel { Background = White };
+            var frame = new DockPanel { Background = Paint("#F5F8FC") };
             Content = frame;
-            var top = new Border { Child = header, BorderBrush = Hairline, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 5, 16, 5) };
+            var top = new Border { Child = header, Background = White, BorderBrush = Hairline, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 8, 16, 8) };
             DockPanel.SetDock(top, Dock.Top);
             frame.Children.Add(top);
             status.TextWrapping = TextWrapping.Wrap;
@@ -120,10 +120,11 @@ namespace LanCoveSettings
             ((MenuItem)menu.Items[english ? 1 : 0]).IsChecked = true;
             DockPanel.SetDock(languageButton, Dock.Right); header.Children.Add(languageButton);
             var brand = Row();
+            DockPanel.SetDock(brand, Dock.Left);
             var icon = new Image { Source = ImageResource("Icon.png"), Width = 23, Height = 23, Margin = new Thickness(0, 0, 9, 0) };
             brand.Children.Add(icon);
             brand.Children.Add(Text(T("览库", "LAN-COVE"), 15, Black, true));
-            if (snapshot.String("version").Length > 0) {
+            if (screen=="home" && snapshot.String("version").Length > 0) {
                 brand.Children.Add(Space(11));
                 var version = Text("v" + snapshot.String("version") + " " + snapshot.String("revision") + " · #" + snapshot.String("build_number"), 12, Muted);
                 version.ToolTip = snapshot.String("revision") + "  " + snapshot.String("build_commit");
@@ -267,13 +268,15 @@ namespace LanCoveSettings
             var content = new StackPanel { Margin = new Thickness(16, 12, 16, 14) };
             if (title != null)
             {
-                var line = new DockPanel();
                 string parent = BackScreen();
-                line.Children.Add(Button(parent == "home" ? T("首页", "Home") : T("返回", "Back"),
-                    "home-back", () => Navigate(parent), "outline", glyph: "back", iconFirst: true, height: 30));
-                line.Children.Add(Space(16));
-                line.Children.Add(Text(title, 18, Black, true));
-                content.Children.Add(line); content.Children.Add(Gap(12));
+                var back = Button(parent == "home" ? T("首页", "Home") : T("返回", "Back"),
+                    "home-back", () => Navigate(parent), "outline", glyph: "back", iconFirst: true, height: 30);
+                var line = new DockPanel();
+                line.Children.Add(back);
+                line.Children.Add(Space(13));
+                line.Children.Add(Text(title, 16));
+                content.Children.Add(line);
+                content.Children.Add(Gap(12));
             }
             return content;
         }
@@ -293,28 +296,50 @@ namespace LanCoveSettings
             return new Border { Padding = new Thickness(11,vertical,11,vertical), Child = element };
         }
 
-        FrameworkElement Entry(string title, string detail, string icon, string id, string destination)
+        FrameworkElement Entry(string title, string detail, string icon, string id, string destination, bool vertical = false)
         {
-            bool expanded = screen == destination;
-            var button = Button(title, id, () => Navigate(expanded ? "storage" : destination));
+            var button = Button(title, id, () => Navigate(destination));
             button.Height = double.NaN;
-            button.HorizontalAlignment = HorizontalAlignment.Stretch;
-            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            button.Padding = new Thickness(11, screen.StartsWith("storage",StringComparison.Ordinal) ? 4 : 7, 12, screen.StartsWith("storage",StringComparison.Ordinal) ? 4 : 7);
-            button.BorderThickness = new Thickness(0);
+            button.HorizontalAlignment = button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            button.VerticalAlignment = VerticalAlignment.Stretch;
+            button.Padding = vertical ? new Thickness(6,11,6,12) : new Thickness(11,12,10,12);
             button.Tag = "entry";
-            button.Background = Brushes.Transparent;
+            button.BorderBrush = Hairline;
             var label = new StackPanel();
-            label.Children.Add(Text(title,14,Black,true));
-            var sub = Text(expanded ? T("收起","Collapse") : detail,12,Muted);
-            sub.TextWrapping = TextWrapping.Wrap;
+            var name = Text(title, 14);
+            var sub = Text(detail, 12, Muted);
+            var art = Illustration(icon, vertical ? 39 : 34);
+            if (vertical)
+            {
+                label.Children.Add(art);
+                label.Children.Add(Gap(6));
+                name.TextAlignment = sub.TextAlignment = TextAlignment.Center;
+                button.Content = label;
+            }
+            else
+            {
+                var layout = Split(35, 0, 10);
+                layout.Children.Add(art);
+                Add(layout,label,0,2);
+                button.Content = layout;
+            }
+            label.Children.Add(name);
+            label.Children.Add(Gap(3));
             label.Children.Add(sub);
-            var layout = Split(20,0,11);
-            layout.Children.Add(Symbol(icon,17,Blue));
-            Add(layout, Pair(label,Symbol(expanded ? "chevron" : "arrow",14,Muted)),0,2);
-            if (expanded) button.Background = Paint("#EDF4FF");
-            button.Content = layout;
+            System.Windows.Automation.AutomationProperties.SetHelpText(button, detail);
             return button;
+        }
+
+        static Grid Tiles(params FrameworkElement[] items)
+        {
+            var row = new Grid();
+            for(int i=0; i<items.Length; i++)
+            {
+                if(i>0) row.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(9) });
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                Add(row,items[i],0,i*2);
+            }
+            return row;
         }
 
         FrameworkElement Home()
@@ -342,7 +367,7 @@ namespace LanCoveSettings
             {
                 if (paths.Children.Count > 0) paths.Children.Add(Rule());
                 var line = Split(18,0,10);
-                line.Children.Add(Symbol("folder",15,Blue));
+                line.Children.Add(Illustration("folder",18));
                 var info = new StackPanel();
                 info.Children.Add(Truncated(folder.String("name"),13,true));
                 var path = Truncated(folder.String("root"),12); path.Foreground = Muted;
@@ -358,27 +383,25 @@ namespace LanCoveSettings
                 browse.Height = double.NaN;
                 browse.Padding = new Thickness(11,6,12,6);
                 browse.BorderThickness = new Thickness(0);
-                browse.Content = Pair(line,Symbol("external",14,Muted));
+                browse.Content = line;
                 browse.ToolTip = T("在览库中浏览  ","Browse in LAN-COVE  ")+folder.String("root");
                 paths.Children.Add(browse);
             }
             if(available.Count == 0) paths.Children.Add(Inset(Text(T("暂无可用目录，请打开目录管理。","No folders available. Open Manage folders."),13,Muted)));
             content.Children.Add(Group(paths)); content.Children.Add(Gap(12));
-            var options = new StackPanel();
+
             if (current.Exists)
             {
-                options.Children.Add(Entry(T("网络设置","Network settings"),Permission(current),"globe","go-network","network"));
-                options.Children.Add(Rule());
+                var network = Entry(T("网络设置","Network settings"),Permission(current),"globe","go-network","network");
                 var write = current.Child("write");
                 var detail = !write.Flag("online") ? T("写入位置离线","Upload location offline") :
                     current.String("name") + "  ·  " + (1+current.Integer("additional_locations")) + T(" 个存储位置"," storage locations");
-                options.Children.Add(Entry(T("存储设置","Storage settings"),detail,"disk","go-storage","storage"));
-                options.Children.Add(Rule());
+                content.Children.Add(Tiles(network, Entry(T("存储设置","Storage settings"),detail,"disk","go-storage","storage")));
+                content.Children.Add(Gap(9));
             }
-            options.Children.Add(Entry(T("三维建模","3D modeling"),T("管理独立 Blender 组件","Manage the Blender component"),"cube","model-open","modeling"));
-            options.Children.Add(Rule());
-            options.Children.Add(Entry(T("软件更新","Software updates"),T("检查新版本","Check for a new version"),"refresh","update-open","updates"));
-            content.Children.Add(Group(options));
+            content.Children.Add(Tiles(
+                Entry(T("三维建模","3D modeling"),T("管理 Blender 组件","Manage Blender"),"cube","model-open","modeling"),
+                Entry(T("软件更新","Software updates"),T("检查新版本","Check for updates"),"refresh","update-open","updates")));
             return content;
         }
 
@@ -406,7 +429,7 @@ namespace LanCoveSettings
                 try { Clipboard.SetText(current.String("address")); Report(T("已复制访问地址。", "Address copied.")); }
                 catch (System.Runtime.InteropServices.ExternalException) { Report(T("无法访问剪贴板。请重试。", "Could not access the clipboard."),true); }
             }, glyph:"copy",iconFirst:true);
-            var box = Box(Paint("#F1F6FF"),8,10);
+            var box = Box(Paint("#E5EFFF"),9,12);
             var actions = Row();
             actions.Children.Add(copy);
             if (open != null) { actions.Children.Add(Space(7)); actions.Children.Add(open); }

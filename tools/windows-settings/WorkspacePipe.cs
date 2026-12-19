@@ -126,6 +126,14 @@ namespace LanCoveSettings
             var item = Get(key);
             return item is int || item is long ? Convert.ToInt64(item) : -1;
         }
+        public long Timestamp(string key)
+        {
+            // Python time.time() includes fractional seconds.
+            object item = Get(key);
+            if (!(item is int || item is long || item is decimal || item is double)) return 0;
+            double seconds = Convert.ToDouble(item);
+            return seconds > 0 && seconds < 253402300800d ? (long)seconds : 0;
+        }
         public int Integer(string key) { return (int) Number(key); }
         public Record Child(string key) { return new Record(Get(key)); }
         public IEnumerable<Record> List(string key)
