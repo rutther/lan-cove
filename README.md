@@ -7,21 +7,21 @@
 
 <p align="center">在自己的文件目录中管理模型、图纸、视频和网页组件，在浏览器里预览、查版本，或共享给局域网里的同事。</p>
 
-<p align="center"><strong>正式版 1.8.9 R1 · 构建 18</strong> · 客户端「检查更新」使用此版本</p>
+<p align="center"><strong>正式版 1.8.10 R1 · 构建 19</strong> · 客户端「检查更新」使用此版本</p>
 
 <p align="center">
-  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.9/LanCove-1.8.9-Windows-x64-Setup.exe"><img src="./docs/images/download-windows.svg" alt="下载 Windows x64 安装包（.exe）" width="204"></a>
+  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.10/LanCove-1.8.10-Windows-x64-Setup.exe"><img src="./docs/images/download-windows.svg" alt="下载 Windows x64 安装包（.exe）" width="204"></a>
   &nbsp;
-  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.9/lancove-1.8.9-linux.tar.gz"><img src="./docs/images/download-linux.svg" alt="下载 Linux 服务端（.tar.gz）" width="164"></a>
+  <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.10/lancove-1.8.10-linux.tar.gz"><img src="./docs/images/download-linux.svg" alt="下载 Linux 服务端（.tar.gz）" width="164"></a>
 </p>
 
-<p align="center"><a href="https://github.com/rutther/lan-cove/releases/tag/v1.8.9">1.8.9 发行说明</a> · <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.9/SHA256SUMS.txt">SHA-256 校验文件</a></p>
+<p align="center"><a href="https://github.com/rutther/lan-cove/releases/tag/v1.8.10">1.8.10 发行说明</a> · <a href="https://github.com/rutther/lan-cove/releases/download/v1.8.10/SHA256SUMS.txt">SHA-256 校验文件</a></p>
 
 ### 如何更新
 
-在「设置 → 软件更新」点击「检查更新」。升级前请备份目录与外部文件并完成传输。Windows 安装包未签名，请核对上方 SHA-256 校验文件。启动后确认 **1.8.9 R1 · #18**。
+在「设置 → 软件更新」点击「检查更新」。升级前请备份目录与外部文件并完成传输。Windows 安装包未签名，请核对上方 SHA-256 校验文件。启动后确认 **1.8.10 R1 · #19**。
 
-[构建清单](https://github.com/rutther/lan-cove/releases/download/v1.8.9/lancove-build.json) · [源码](https://github.com/rutther/lan-cove/tree/v1.8.9) · [三维与建模更新](./docs/release/1.8.9.md)
+[构建清单](https://github.com/rutther/lan-cove/releases/download/v1.8.10/lancove-build.json) · [源码](https://github.com/rutther/lan-cove/tree/v1.8.10) · [Windows 客户端更新](./docs/release/1.8.10.md)
 
 ## 看一版作品用了哪些文件
 
