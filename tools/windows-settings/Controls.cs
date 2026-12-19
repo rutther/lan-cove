@@ -16,6 +16,10 @@ namespace LanCoveSettings
         static readonly Brush Black = Brushes.Black, White = Brushes.White;
         static readonly Brush Blue = Paint("#0032FF"), Hairline = Paint("#D9D9D9"), Line = Paint("#BFBFBF");
         static readonly Dictionary<string, Geometry> Glyphs = new Dictionary<string, Geometry> {
+            {"backup",Geometry.Parse("M4 15V20H20V15 M12 3V15 M7 10L12 15L17 10")},
+            {"verify",Geometry.Parse("M12 2L20 5V12Q20 18 12 22Q4 18 4 12V5Z M8 11L11 14L16 9")},
+            {"cleanup",Geometry.Parse("M4 18L14 4L21 10L12 21H7Z M9 11L16 17 M12 21H21")},
+            {"migrate",Geometry.Parse("M3 6H21 M16 2L21 6L16 10 M21 18H3 M8 14L3 18L8 22")},
             {"folder", Geometry.Parse("M3,7.5 H10 L12,9.5 H21 V20 H3 Z M3,7.5 V5 H10 L11.5,6.5 H21 V9.5")},
             {"cube", Geometry.Parse("M12 2L21 7V17L12 22L3 17V7Z M3 7L12 12L21 7 M12 12V22")},
             {"chooser", Geometry.Parse("M3,7.5 H10 L12,9.5 H21 V20 H3 Z M10,14.5 H16 M13.8,12.2 L16,14.5 13.8,16.8")},
@@ -40,7 +44,7 @@ namespace LanCoveSettings
             return row;
         }
 
-        static Border Tile(string icon, Brush background, double size = 38)
+        static Border Tile(string icon, Brush background, double size = 28)
         {
             var tile = Box(background, size == 38 ? 11 : 8, 0);
             tile.Width = size; tile.Height = size; tile.Child = Symbol(icon, size == 38 ? 20 : 17, White);
@@ -48,19 +52,19 @@ namespace LanCoveSettings
         }
 
         Button Button(string title, string id, Action action, string kind = "outline", double width = 0,
-            string glyph = null, bool iconFirst = false, double height = 40)
+            string glyph = null, bool iconFirst = false, double height = 32)
         {
             var button = new Button { Style = (Style) FindResource("Action"), Height = height,
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
             if (width > 0) button.Width = width;
             var inverse = kind == "inverse";
             if (kind == "blue" || kind == "black" || inverse) {
-                button.Background = kind == "black" ? Black : Blue;
+                button.Background = Blue;
                 button.Foreground = White;
                 button.BorderBrush = inverse ? White : button.Background;
             } else if (kind == "white") button.BorderThickness = new Thickness(0);
             var row = Row();
-            var text = Text(title, id.StartsWith("copy") ? 13 : 14, null, true);
+            var text = Text(title, 13, null, kind == "blue");
             var color = new System.Windows.Data.Binding("Foreground") { Source = button };
             text.SetBinding(TextBlock.ForegroundProperty, color);
             var sign = glyph == null ? null : Symbol(glyph, id.StartsWith("copy") ? 15 : 17, Black);
@@ -69,13 +73,8 @@ namespace LanCoveSettings
             row.Children.Add(text);
             if (!iconFirst && sign != null) { row.Children.Add(Space(8)); row.Children.Add(sign); }
             button.Content = row;
-            if (id == "picker-apply" || id == "storage-save" || id == "network-apply" || id == "network-discard" || id == "update-check")
-            {
-                button.Tag = "disabled-style";
-                var enabledInk = button.Foreground;
-                var mutedInk = Paint("#737373");
-                button.IsEnabledChanged += delegate { button.Foreground = button.IsEnabled ? enabledInk : mutedInk; };
-            }
+            var enabledInk = button.Foreground;
+            button.IsEnabledChanged += delegate { button.Foreground = button.IsEnabled ? enabledInk : Paint("#696969"); };
             if (id == "copy-home") button.Padding = new Thickness(8, 0, 8, 0);
             Identify(button, id, title);
             button.Click += delegate { action(); };
@@ -84,12 +83,12 @@ namespace LanCoveSettings
 
         static TextBlock Text(string value, double size, Brush color = null, bool strong = false)
         {
-            return new TextBlock { Text = value, FontSize = size, Foreground = color ?? Black,
+            return new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap, FontSize = size, Foreground = color ?? Black,
                 FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
         }
         static TextBlock Truncated(string value, double size, bool strong = false)
         {
-            var text = Text(value, size, Black, strong); text.TextTrimming = TextTrimming.CharacterEllipsis;
+            var text = Text(value, size, Black, strong); text.TextWrapping = TextWrapping.NoWrap; text.TextTrimming = TextTrimming.CharacterEllipsis;
             text.ToolTip = value;
             ToolTipService.SetInitialShowDelay(text, 650);
             text.ToolTipOpening += delegate(object sender, ToolTipEventArgs args) {

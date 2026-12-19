@@ -44,8 +44,9 @@ namespace LanCoveSettings
             screen = initialPage;
             english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
             Title = T("览库 · 设置", "LAN-COVE settings");
-            Width = 1027; Height = 805; MinWidth = 760; MinHeight = 540;
-            MaxHeight = SystemParameters.WorkArea.Height;
+            FitDisplay(VisualTreeHelper.GetDpi(this).DpiScaleX, true);
+            SourceInitialized += delegate { FitDisplay(VisualTreeHelper.GetDpi(this).DpiScaleX, true); };
+            DpiChanged += (sender, args) => FitDisplay(args.NewDpi.DpiScaleX, false);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = White;
             FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI");
@@ -54,15 +55,18 @@ namespace LanCoveSettings
             using (var stream = Resource("Theme.xaml"))
                 Resources.MergedDictionaries.Add((ResourceDictionary) XamlReader.Load(stream));
 
-            var frame = new DockPanel();
+            var frame = new DockPanel { Background = White };
             Content = frame;
-            var top = new Border { Child = header, BorderBrush = Hairline, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(20, 6, 20, 6) };
+            var top = new Border { Child = header, BorderBrush = Hairline, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 5, 16, 5) };
             DockPanel.SetDock(top, Dock.Top);
             frame.Children.Add(top);
             status.TextWrapping = TextWrapping.Wrap;
             System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
             var footer = new Border { Child = status, BorderBrush = Hairline, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(30, 9, 30, 9) };
             DockPanel.SetDock(footer, Dock.Bottom);
+            footer.Visibility = Visibility.Collapsed;
+            status.MaxHeight = 68;
+            status.TextTrimming = TextTrimming.CharacterEllipsis;
             frame.Children.Add(footer);
             shell.Children.Add(page);
             frame.Children.Add(shell);
@@ -85,6 +89,21 @@ namespace LanCoveSettings
             };
         }
 
+        void FitDisplay(double scale, bool initial)
+        {
+            var area = SystemParameters.WorkArea;
+            MinWidth = MinHeight = 0;
+            MaxWidth = Math.Min(Math.Floor(1080 / scale), Math.Max(1, area.Width - 20));
+            MaxHeight = Math.Max(1, area.Height - 20);
+            MinWidth = Math.Min(MaxWidth, Math.Min(398, Math.Floor(720 / scale)));
+            MinHeight = Math.Min(MaxHeight, 300);
+            if (initial)
+            {
+                Width = Math.Min(MaxWidth, Math.Floor(720 / scale));
+                Height = Math.Min(MaxHeight, Math.Floor(720 / scale));
+            }
+        }
+
         string T(string zh, string en) { return english ? en : zh; }
         Record Current { get { return snapshot.Child("current"); } }
 
@@ -93,11 +112,12 @@ namespace LanCoveSettings
             Title = T("览库 · 设置", "LAN-COVE settings");
             header.Children.Clear();
             var languageButton = Button(english ? "EN" : "简中", "language",
-                delegate { }, "outline", glyph: "globe", iconFirst: true, height: 34);
+                delegate { }, "outline", glyph: "globe", iconFirst: true, height: 30);
             Identify(languageButton, "language", T("切换语言", "Change language"));
             var menu = Menu(languageButton, true);
             menu.Items.Add(MenuItem("简体中文", () => SetLanguage("zh-CN")));
             menu.Items.Add(MenuItem("English", () => SetLanguage("en")));
+            ((MenuItem)menu.Items[english ? 1 : 0]).IsChecked = true;
             DockPanel.SetDock(languageButton, Dock.Right); header.Children.Add(languageButton);
             var brand = Row();
             var icon = new Image { Source = ImageResource("Icon.png"), Width = 23, Height = 23, Margin = new Thickness(0, 0, 9, 0) };
@@ -105,9 +125,9 @@ namespace LanCoveSettings
             brand.Children.Add(Text(T("览库", "LAN-COVE"), 15, Black, true));
             if (snapshot.String("version").Length > 0) {
                 brand.Children.Add(Space(11));
-                var commit = snapshot.String("build_commit");
-                brand.Children.Add(Text("v" + snapshot.String("version") + " " + snapshot.String("revision") + " · #" + snapshot.String("build_number")
-                    + (commit.Length >= 8 ? " · " + commit.Substring(0,8) : ""), 12, Muted));
+                var version = Text("v" + snapshot.String("version") + " " + snapshot.String("revision") + " · #" + snapshot.String("build_number"), 12, Muted);
+                version.ToolTip = snapshot.String("revision") + "  " + snapshot.String("build_commit");
+                brand.Children.Add(version);
             }
             header.Children.Add(brand);
         }
@@ -120,7 +140,19 @@ namespace LanCoveSettings
             menu.CustomPopupPlacementCallback = (size, target, offset) => new[] {
                 new System.Windows.Controls.Primitives.CustomPopupPlacement(
                     new Point(alignRight ? target.Width - size.Width : 0, target.Height + 3),
-                    System.Windows.Controls.Primitives.PopupPrimaryAxis.Vertical)
+                    System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal),
+                new System.Windows.Controls.Primitives.CustomPopupPlacement(
+                    new Point(alignRight ? target.Width - size.Width : 0, -size.Height - 3),
+                    System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal)
+            };
+            menu.Style = (Style)FindResource("DropList");
+            menu.ItemContainerStyle = (Style)FindResource("DropOption");
+            menu.MaxHeight = 240;
+            menu.Opened += delegate { menu.Focus(); };
+            menu.Closed += delegate { if (button.IsLoaded) button.Focus(); };
+            button.SizeChanged += delegate { menu.Width = alignRight ? 154 : button.ActualWidth; };
+            button.PreviewKeyDown += (sender, args) => {
+                if (args.Key == Key.Down || args.Key == Key.F4) { args.Handled = true; menu.IsOpen = true; }
             };
             button.ContextMenu = menu;
             button.Click += delegate { menu.IsOpen = true; };
@@ -173,7 +205,8 @@ namespace LanCoveSettings
 
         void Report(string message, bool error = false)
         {
-            status.Text = message;
+            ((Border)status.Parent).Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+            status.ToolTip = status.Text = message;
             status.Foreground = error ? Attention : Muted;
         }
 
@@ -213,7 +246,7 @@ namespace LanCoveSettings
                         ? await MaintenancePage(screen.Substring("storage-work-".Length)) : Home();
                     break;
             }
-            page.Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content };
+            page.Content = new ScrollViewer { Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content };
             if (snapshot.String("warning").Length > 0) Report(snapshot.String("warning"), true);
         }
 
@@ -231,133 +264,166 @@ namespace LanCoveSettings
 
         StackPanel Body(string title = null)
         {
-            var content = new StackPanel { Margin = new Thickness(30, 26, 30, 26), MaxWidth = 1180 };
+            var content = new StackPanel { Margin = new Thickness(16, 12, 16, 14) };
             if (title != null)
             {
-                var line = Row();
+                var line = new DockPanel();
                 string parent = BackScreen();
                 line.Children.Add(Button(parent == "home" ? T("首页", "Home") : T("返回", "Back"),
-                    "home-back", () => Navigate(parent), "outline", glyph: "back", iconFirst: true, height: 36));
+                    "home-back", () => Navigate(parent), "outline", glyph: "back", iconFirst: true, height: 30));
                 line.Children.Add(Space(16));
-                line.Children.Add(Text(title, 23, Black, true));
-                content.Children.Add(line); content.Children.Add(Gap(18));
+                line.Children.Add(Text(title, 18, Black, true));
+                content.Children.Add(line); content.Children.Add(Gap(12));
             }
             return content;
+        }
+
+        static bool Online(Record item) { return item.Flag("available") || item.Flag("current"); }
+
+        static Grid Pair(UIElement left, UIElement right, int gap = 10)
+        {
+            var grid = Split(0, 0, gap);
+            grid.ColumnDefinitions[2].Width = GridLength.Auto;
+            grid.Children.Add(left); Add(grid, right, 0, 2);
+            return grid;
+        }
+
+        static Border Inset(UIElement element, double vertical = 8)
+        {
+            return new Border { Padding = new Thickness(11,vertical,11,vertical), Child = element };
+        }
+
+        FrameworkElement Entry(string title, string detail, string icon, string id, string destination)
+        {
+            bool expanded = screen == destination;
+            var button = Button(title, id, () => Navigate(expanded ? "storage" : destination));
+            button.Height = double.NaN;
+            button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            button.Padding = new Thickness(11, screen.StartsWith("storage",StringComparison.Ordinal) ? 4 : 7, 12, screen.StartsWith("storage",StringComparison.Ordinal) ? 4 : 7);
+            button.BorderThickness = new Thickness(0);
+            button.Tag = "entry";
+            button.Background = Brushes.Transparent;
+            var label = new StackPanel();
+            label.Children.Add(Text(title,14,Black,true));
+            var sub = Text(expanded ? T("收起","Collapse") : detail,12,Muted);
+            sub.TextWrapping = TextWrapping.Wrap;
+            label.Children.Add(sub);
+            var layout = Split(20,0,11);
+            layout.Children.Add(Symbol(icon,17,Blue));
+            Add(layout, Pair(label,Symbol(expanded ? "chevron" : "arrow",14,Muted)),0,2);
+            if (expanded) button.Background = Paint("#EDF4FF");
+            button.Content = layout;
+            return button;
         }
 
         FrameworkElement Home()
         {
             var content = Body();
             var current = Current;
-            var top = Box(White, 15, 22, Hairline);
-            var details = new StackPanel();
-            details.Children.Add(WithIcon(T("文件目录", "Folders"), "folder", Blue));
-            var directories = snapshot.List("libraries").ToList();
-            foreach (var directory in directories.Take(3))
-            {
-                details.Children.Add(Gap(9));
-                details.Children.Add(Truncated(directory.String("name"), 15, true));
-                details.Children.Add(Truncated(directory.String("root"), 13));
-            }
-            details.Children.Add(Gap(12));
-            details.Children.Add(Button(T("管理目录", "Manage folders") + " (" + directories.Count + ")", "library-list", () => Navigate("libraries"), "black", glyph: "chooser", iconFirst: true));
             if (current.Exists)
             {
-                var columns = Split(0, 302, 22);
-                columns.Children.Add(details);
                 var open = Button(T("打开览库", "Open LAN-COVE"), "open-browser", () => Run(async () => {
                     await pipe.Request("open-browser", new { instance_id = current.String("instance_id") });
-                }), "white", glyph: "external", height: 36);
-                Add(columns, AddressCard(current, open), 0, 2);
-                top.Child = columns;
+                }), "blue", glyph:"external");
+                content.Children.Add(AddressCard(current,open));
+                content.Children.Add(Gap(12));
             }
-            else top.Child = details;
-            content.Children.Add(top);
-            content.Children.Add(Gap(16));
+            var entries = snapshot.List("libraries").OrderByDescending(x => x.Flag("current")).ToList();
+            var available = entries.Where(Online).ToList();
+            var offline = entries.Count - available.Count;
+            var title = new StackPanel();
+            title.Children.Add(Text(T("文件目录", "Folders"),15,Black,true));
+            title.Children.Add(Text(string.Format(T("{0} 个可用  ·  {1} 个离线", "{0} available  ·  {1} offline"),available.Count,offline),12,Muted));
+            var manage = Button(T("管理目录","Manage folders"), "library-list", () => Navigate("libraries"), glyph:"chooser",iconFirst:true);
+            content.Children.Add(Pair(title,manage)); content.Children.Add(Gap(7));
+            var paths = new StackPanel();
+            foreach(var folder in available.Take(3))
+            {
+                if (paths.Children.Count > 0) paths.Children.Add(Rule());
+                var line = Split(18,0,10);
+                line.Children.Add(Symbol("folder",15,Blue));
+                var info = new StackPanel();
+                info.Children.Add(Truncated(folder.String("name"),13,true));
+                var path = Truncated(folder.String("root"),12); path.Foreground = Muted;
+                info.Children.Add(path);
+                Add(line,info,0,2);
+                var key = folder.String("key");
+                var browse = Button(folder.String("name"), "home-browse-" + key, () => Run(async () => {
+                    await pipe.Request("browse-directory", new { key });
+                }));
+                browse.Tag = "entry";
+                browse.Background = Brushes.Transparent;
+                browse.HorizontalAlignment = browse.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                browse.Height = double.NaN;
+                browse.Padding = new Thickness(11,6,12,6);
+                browse.BorderThickness = new Thickness(0);
+                browse.Content = Pair(line,Symbol("external",14,Muted));
+                browse.ToolTip = T("在览库中浏览  ","Browse in LAN-COVE  ")+folder.String("root");
+                paths.Children.Add(browse);
+            }
+            if(available.Count == 0) paths.Children.Add(Inset(Text(T("暂无可用目录，请打开目录管理。","No folders available. Open Manage folders."),13,Muted)));
+            content.Children.Add(Group(paths)); content.Children.Add(Gap(12));
+            var options = new StackPanel();
             if (current.Exists)
             {
-                var secondary = Split(0, 0, 16);
-                var net = Card(T("网络", "Network"), "globe");
-                var netDetails = Split(0, 100, 6);
-                netDetails.Children.Add(Fact(T("访问范围", "Access"), Access(current)));
-                Add(netDetails, Fact(T("端口", "Port"), current.Integer("port").ToString()), 0, 2);
-                net.Children.Add(netDetails); net.Children.Add(Gap(20));
-                net.Children.Add(Button(T("网络设置", "Network settings"), "go-network", () => Navigate("network"), "black", glyph: "arrow"));
-                var disk = Card(T("存储", "Storage"), "disk");
+                options.Children.Add(Entry(T("网络设置","Network settings"),Permission(current),"globe","go-network","network"));
+                options.Children.Add(Rule());
                 var write = current.Child("write");
-                disk.Children.Add(Fact(T("已登记位置", "Registered locations"), (1 + current.Integer("additional_locations")).ToString()));
-                disk.Children.Add(Gap(20));
-                disk.Children.Add(Button(T("存储设置", "Storage settings"), "go-storage", () => Navigate("storage"), "black", glyph: "arrow"));
-                if (!write.Flag("online")) Report(T("默认写入位置离线。", "The default write location is offline."), true);
-                secondary.Children.Add(WrapCard(net)); Add(secondary, WrapCard(disk), 0, 2);
-                content.Children.Add(secondary); content.Children.Add(Gap(16));
+                var detail = !write.Flag("online") ? T("写入位置离线","Upload location offline") :
+                    current.String("name") + "  ·  " + (1+current.Integer("additional_locations")) + T(" 个存储位置"," storage locations");
+                options.Children.Add(Entry(T("存储设置","Storage settings"),detail,"disk","go-storage","storage"));
+                options.Children.Add(Rule());
             }
-            var updater = Box(White, 15, 20, Hairline);
-            var updateGrid = Split(0, 136, 10);
-            var update = new StackPanel();
-            update.Children.Add(WithIcon(T("软件更新", "Software updates"), "refresh", Blue));
-            update.Children.Add(Gap(5));
-            update.Children.Add(Text(T("当前版本 ", "Installed version ") + snapshot.String("version"), 13, Muted));
-            updateGrid.Children.Add(update);
-            var check = Button(T("查看更新", "View updates"), "update-open", () => Navigate("updates"), "blue", glyph: "arrow");
-            check.HorizontalAlignment = HorizontalAlignment.Right;
-            Add(updateGrid, check, 0, 2);
-            updater.Child = updateGrid;
-            var modules = Split(0, 0, 16);
-            var modeling = Box(White, 15, 20, Hairline);
-            var row = Split(0, 120, 8);
-            var title = new StackPanel();
-            title.Children.Add(WithIcon(T("三维建模", "3D modeling"), "cube", Blue));
-            title.Children.Add(Gap(5));
-            title.Children.Add(Text(T("独立 Blender 组件", "Private Blender"), 13, Muted));
-            row.Children.Add(title);
-            var manage = Button(T("管理组件", "Manage"), "model-open", () => Navigate("modeling"), "outline", glyph: "arrow");
-            manage.HorizontalAlignment = HorizontalAlignment.Right;
-            Add(row, manage, 0, 2);
-            modeling.Child = row;
-            modules.Children.Add(modeling);
-            Add(modules, updater, 0, 2);
-            content.Children.Add(modules);
+            options.Children.Add(Entry(T("三维建模","3D modeling"),T("管理独立 Blender 组件","Manage the Blender component"),"cube","model-open","modeling"));
+            options.Children.Add(Rule());
+            options.Children.Add(Entry(T("软件更新","Software updates"),T("检查新版本","Check for a new version"),"refresh","update-open","updates"));
+            content.Children.Add(Group(options));
             return content;
         }
 
-        StackPanel Card(string title, string glyph)
+        static Border Group(UIElement child)
         {
-            var content = new StackPanel();
-            content.Children.Add(WithIcon(title, glyph, Black));
-            content.Children.Add(Gap(14));
-            return content;
+            var box = Box(White,6,0,Hairline); box.Child=child; return box;
         }
+        Border WrapCard(UIElement child) { return Group(Inset(child,11)); }
 
-        Border WrapCard(UIElement content)
+        string Permission(Record current)
         {
-            var box = Box(White, 15, 20, Hairline);
-            box.Child = content;
-            return box;
+            return !current.Flag("shared") ? T("仅本机访问","This computer only") :
+                current.Flag("lan_browse") ? T("访客免密只读","Read-only without a key") : T("访客需要访问密钥","Access key required");
         }
-
-        string Access(Record current) { return current.Flag("shared") ? T("局域网共享", "Local network") : T("仅本机访问", "This computer only"); }
 
         Border AddressCard(Record current, Button open = null)
         {
-            var box = Box(Blue, 13, 16);
-            var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            details.Children.Add(Pill(Access(current), White, Black, true));
-            details.Children.Add(Gap(9));
-            details.Children.Add(Text(current.Flag("shared") ? T("局域网地址", "Local network address") : T("本机地址", "Local address"), 13, White, true));
-            details.Children.Add(Gap(3));
-            var address = MonoText(current.String("address"), 15, White);
-            address.TextWrapping = TextWrapping.Wrap;
-            details.Children.Add(address);
-            details.Children.Add(Gap(12));
-            var actions = Row();
-            if (open != null) { actions.Children.Add(open); actions.Children.Add(Space(6)); }
-            actions.Children.Add(Button(T("复制地址", "Copy address"), "copy-address", () => {
+            var wrap = new Grid();
+            var details = new StackPanel {Margin = new Thickness(0,3,8,3)};
+            details.Children.Add(Text(current.Flag("shared") ? T("局域网地址","Local network address") : T("本机地址","Local address"),12,Muted));
+            var url = MonoText(current.String("address"),14,Black);
+            url.TextWrapping = TextWrapping.Wrap;
+            details.Children.Add(url);
+            var copy = Button(T("复制地址", "Copy address"), "copy-address", () => {
                 try { Clipboard.SetText(current.String("address")); Report(T("已复制访问地址。", "Address copied.")); }
-                catch (System.Runtime.InteropServices.ExternalException) { Report(T("无法访问剪贴板。请重试。", "Could not access the clipboard. Try again."), true); }
-            }, "inverse", glyph: "copy", iconFirst: true, height: 36));
-            details.Children.Add(actions);
-            box.Child = details;
+                catch (System.Runtime.InteropServices.ExternalException) { Report(T("无法访问剪贴板。请重试。", "Could not access the clipboard."),true); }
+            }, glyph:"copy",iconFirst:true);
+            var box = Box(Paint("#F1F6FF"),8,10);
+            var actions = Row();
+            actions.Children.Add(copy);
+            if (open != null) { actions.Children.Add(Space(7)); actions.Children.Add(open); }
+            actions.HorizontalAlignment=HorizontalAlignment.Right;
+            wrap.ColumnDefinitions.Add(new ColumnDefinition());
+            var right = new ColumnDefinition { Width = GridLength.Auto };
+            wrap.ColumnDefinitions.Add(right);
+            wrap.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            wrap.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            wrap.Children.Add(details); Add(wrap,actions,0,1);
+            wrap.SizeChanged += delegate {
+                bool compact = wrap.ActualWidth < actions.DesiredSize.Width + 255;
+                Grid.SetRow(actions,compact ? 1 : 0);
+                Grid.SetColumn(actions,compact ? 0 : 1);
+                actions.HorizontalAlignment=compact?HorizontalAlignment.Left:HorizontalAlignment.Right;
+            };
+            box.Child=wrap;
             return box;
         }
 
@@ -365,57 +431,54 @@ namespace LanCoveSettings
         {
             var content = Body(T("文件目录", "Folders"));
             var actions = new WrapPanel();
-            actions.Children.Add(Button(T("添加已有目录", "Add an existing folder"), "library-other", () => ChooseLibrary(), "black", glyph: "chooser", iconFirst: true));
-            var create = Button(T("新建存储库", "Create library"), "library-create", () => Navigate("create-library"), glyph: "folder", iconFirst: true);
-            var restore = Button(T("从备份恢复", "Restore backup"), "library-restore", () => Navigate("restore-library"), glyph: "restore", iconFirst: true);
-            create.Margin = restore.Margin = new Thickness(8, 0, 0, 0);
-            actions.Children.Add(create);
-            actions.Children.Add(restore);
-            content.Children.Add(actions); content.Children.Add(Gap(20));
-            var records = snapshot.List("libraries").ToArray();
-            if (records.Length == 0) content.Children.Add(Text(T("还没有已保存的存储库。", "No saved libraries yet."), 14, Muted));
-            foreach (Record saved in records)
+            actions.Children.Add(Button(T("添加已有目录","Add folder"),"library-other",()=>ChooseLibrary(),"blue",glyph:"chooser",iconFirst:true));
+            actions.Children.Add(Button(T("新建目录","New library"),"library-create",()=>Navigate("create-library"),glyph:"folder",iconFirst:true));
+            actions.Children.Add(Button(T("从备份恢复","Restore backup"),"library-restore",()=>Navigate("restore-library"),glyph:"restore",iconFirst:true));
+            foreach(Button b in actions.Children) b.Margin=new Thickness(0,0,6,6);
+            content.Children.Add(actions);
+            var records = snapshot.List("libraries").OrderByDescending(x=>x.Flag("current")).ToArray();
+            if(records.Length==0)content.Children.Add(Text(T("暂无已登记目录","No saved folders"),14,Muted));
+            foreach(bool online in new[]{true,false})
             {
-                var selected = saved;
-                string path = saved.String("root");
-                string id = saved.String("instance_id");
-                var row = Split(0, 150, 12);
-                var label = new StackPanel();
-                label.Children.Add(Truncated(saved.String("name"), 17, true));
-                label.Children.Add(Gap(4));
-                label.Children.Add(Truncated(path.Length > 0 ? path : T("目录待定位", "Folder needs locating"), 13));
-                if (saved.Number("scene_count") >= 0)
+                var items = records.Where(x=>Online(x)==online).ToArray();
+                if(items.Length==0)continue;
+                var section = new StackPanel();
+                var heading = Text((online?T("可用","Available"):T("离线或无法访问","Unavailable"))+"  "+items.Length,13,online?Black:Attention,true);
+                heading.Margin=new Thickness(0,6,0,6);
+                content.Children.Add(heading);
+                foreach(var saved in items)
                 {
-                    label.Children.Add(Gap(4));
-                    label.Children.Add(Text(string.Format(T("{0} 项资产 · {1} 个场景", "Assets: {0} · Scenes: {1}"),
-                        saved.Number("asset_count"), saved.Number("scene_count")), 13, Muted));
+                    if(section.Children.Count>0)section.Children.Add(Rule());
+                    var path=saved.String("root");
+                    var key=saved.String("key");
+                    var info=new StackPanel();
+                    var name=Truncated(saved.String("name"),14,true);
+                    var count=online && saved.Number("scene_count")>=0 ? string.Format(T("{0} 项资产 · {1} 个场景","Assets {0} · Scenes {1}"),saved.Number("asset_count"),saved.Number("scene_count")) : "";
+                    var countLabel = Text(count,12,Muted);
+                    var caption = Pair(name,countLabel);
+                    caption.SizeChanged += delegate {
+                        countLabel.Visibility = caption.ActualWidth < (english ? 245 : 185) ? Visibility.Collapsed : Visibility.Visible;
+                        if(countLabel.Visibility==Visibility.Collapsed && count.Length>0) System.Windows.Automation.AutomationProperties.SetHelpText(name,count);
+                    };
+                    info.Children.Add(caption);
+                    var location=Truncated(path.Length>0?path:T("待定位","Locate folder"),12);location.Foreground=Muted;
+                    info.Children.Add(location);
+                    var buttons=Row();
+                    buttons.Children.Add(!online || path.Length==0 ?
+                        Button(T("重新定位","Locate"),"locate-"+saved.String("instance_id"),()=>ChooseLibrary(saved)) :
+                        Button(T("浏览","Browse"),"browse-"+key,()=>Run(async()=>{await pipe.Request("browse-directory",new { key });})));
+                    if(!saved.Flag("current") && path.Length>0){
+                        buttons.Children.Add(Space(6));
+                        var remove=Button(T("移除登记","Unregister"),"forget-"+key,()=>Run(async()=>{
+                            await pipe.Request("forget-directory",new { key });
+                            await Refresh();Report(T("已移除登记，磁盘文件保留。","Unregistered. Files kept on disk."));
+                        }));
+                        remove.ToolTip=T("仅从列表移除，保留磁盘文件。","Remove from the list only. Files stay on disk.");
+                        buttons.Children.Add(remove);
+                    }
+                    section.Children.Add(Inset(Pair(info,buttons),7));
                 }
-                if (!saved.Flag("current") && !saved.Flag("available"))
-                {
-                    label.Children.Add(Gap(4));
-                    label.Children.Add(Text(path.Length == 0 ? T("需要确认位置", "Folder needed") : T("目录离线或无法访问", "Folder unavailable"), 12, Attention));
-                }
-                row.Children.Add(label);
-                FrameworkElement action;
-                if (path.Length == 0 || !saved.Flag("available"))
-                    action = Button(T("定位目录", "Locate folder"), "locate-" + id, () => ChooseLibrary(selected));
-                else action = Button(T("浏览目录", "Browse folder"), "browse-" + saved.String("key"), () => Run(async () => {
-                    await pipe.Request("browse-directory", new { key = selected.String("key") });
-                }));
-                action.HorizontalAlignment = HorizontalAlignment.Right;
-                var controls = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
-                controls.Children.Add(action);
-                if (!saved.Flag("current") && path.Length > 0)
-                {
-                    controls.Children.Add(Gap(4));
-                    controls.Children.Add(Button(T("移除登记", "Unregister folder"), "forget-" + saved.String("key"), () => Run(async () => {
-                        await pipe.Request("forget-directory", new { key = selected.String("key") });
-                        await Refresh();
-                        Report(T("已移除目录登记，文件仍在原位置。", "Folder unregistered. Files remain in place."));
-                    })));
-                }
-                Add(row, controls, 0, 2);
-                content.Children.Add(WrapCard(row)); content.Children.Add(Gap(8));
+                content.Children.Add(Group(section));
             }
             return content;
         }

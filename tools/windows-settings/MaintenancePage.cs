@@ -12,8 +12,8 @@ namespace LanCoveSettings
         {
             switch (kind)
             {
-                case "backup": return T("备份当前库", "Back up library");
-                case "migrate": return T("搬迁存储库", "Move library");
+                case "backup": return T("备份目录", "Back up folder");
+                case "migrate": return T("迁移目录", "Move folder");
                 case "verify": return T("检查文件完整性", "Verify files");
                 default: return T("清理缓存", "Clean cache");
             }
@@ -21,11 +21,13 @@ namespace LanCoveSettings
 
         async Task<FrameworkElement> MaintenancePage(string kind)
         {
-            var content = Body(MaintenanceTitle(kind));
+            var storage = await pipe.Request("storage", new { instance_id = Current.String("instance_id") });
             string instance = Current.String("instance_id");
             Func<Task<Record>> read = () => pipe.Request("storage-work-status", new { instance_id = instance, kind = kind });
             Record live = await read();
             var panel = new StackPanel();
+            panel.Children.Add(Truncated(Current.String("name")+"  ·  "+Current.String("root"),13,true));
+            panel.Children.Add(Gap(8));
             string description;
             switch (kind)
             {
@@ -74,7 +76,9 @@ namespace LanCoveSettings
             panel.Children.Add(heading); panel.Children.Add(details);
 
             Action<Record> render = null;
-            var prepare = Button(T("检查条件", "Check requirements"), "maintenance-prepare", () => Run(async () => {
+            var prepare = Button(kind == "cleanup" ? T("计算可清理空间", "Estimate space") :
+                kind == "verify" ? T("准备校验", "Prepare verification") :
+                T("检查目标位置", "Check destination"), "maintenance-prepare", () => Run(async () => {
                 render(await pipe.Request("storage-work-start", new { instance_id = instance, kind = kind, target = formPath }));
             }), "blue");
             Action<string> change = action => Run(async () => {
@@ -94,7 +98,7 @@ namespace LanCoveSettings
                 button.Margin = new Thickness(0, 0, 8, 0); actions.Children.Add(button);
             }
             panel.Children.Add(actions);
-            content.Children.Add(WrapCard(panel));
+
 
             render = state => {
                 live = state;
@@ -148,7 +152,9 @@ namespace LanCoveSettings
             field.TextChanged += delegate { formPath = field.Text.Trim(); prepare.IsEnabled = formPath.Length > 0; };
             render(live);
             PollPage(read, render);
-            return content;
+            var block = Inset(panel,10);
+            block.Loaded += delegate { block.BringIntoView(); };
+            return Storage(storage, block);
         }
 
         static string SpaceText(long bytes)

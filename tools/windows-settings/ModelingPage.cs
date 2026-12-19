@@ -11,7 +11,7 @@ namespace LanCoveSettings
         async Task<FrameworkElement> ModelingPage()
         {
             var body = Body(T("三维建模", "3D modeling"));
-            var box = Box(White, 15, 24, Hairline);
+            var box = Box(White, 7, 12, Hairline);
             var panel = new StackPanel();
             box.Child = panel;
             body.Children.Add(box);
@@ -25,7 +25,7 @@ namespace LanCoveSettings
                 panel.Children.Clear();
                 bool busy = state.Flag("busy"), installed = state.Flag("installed");
                 string error = state.String("error"), done = state.String("done");
-                var head = Row();
+                var head = new WrapPanel();
                 head.Children.Add(Tile("cube", Blue));
                 head.Children.Add(Space(12));
                 head.Children.Add(Text("Blender " + state.String("version"), 20, Black, true));
@@ -40,15 +40,17 @@ namespace LanCoveSettings
                     "Build editable projects and scene packages locally. Viewing, arranging and sharing models work without this component."), 14, Muted);
                 intro.TextWrapping = TextWrapping.Wrap;
                 panel.Children.Add(intro);
-                panel.Children.Add(Gap(20));
-                panel.Children.Add(Rule());
-                panel.Children.Add(Gap(17));
-                panel.Children.Add(Text(T("安装位置", "Install location"), 13, Muted));
-                panel.Children.Add(Gap(4));
-                var location = Text(state.String("path"), 14);
-                location.TextWrapping = TextWrapping.Wrap;
-                panel.Children.Add(location);
-                panel.Children.Add(Gap(18));
+                panel.Children.Add(Gap(12));
+                if (state.String("path").Length > 0) {
+                    panel.Children.Add(Rule());
+                    panel.Children.Add(Gap(10));
+                    panel.Children.Add(Text(T("安装位置", "Install location"), 13, Muted));
+                    panel.Children.Add(Gap(4));
+                    var location = Text(state.String("path"), 14);
+                    location.TextWrapping = TextWrapping.Wrap;
+                    panel.Children.Add(location);
+                    panel.Children.Add(Gap(12));
+                }
                 if (busy) {
                     var pending = state.String("pending");
                     panel.Children.Add(Text(pending == "check" ? T("正在校验文件并试运行…", "Verifying files and launch…") :
@@ -97,7 +99,7 @@ namespace LanCoveSettings
             };
             var stateNow = await pipe.Request("model-status", null);
             render(stateNow);
-            body.Children.Add(Gap(20));
+            body.Children.Add(Gap(12));
             body.Children.Add(Text(T("使用说明", "Using this component"), 16, Black, true));
             body.Children.Add(Gap(8));
             foreach (var line in new [] {

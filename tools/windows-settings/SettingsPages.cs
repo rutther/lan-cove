@@ -44,40 +44,33 @@ namespace LanCoveSettings
                 return content;
             }
             if (draft == null || draft.Identity != current.String("instance_id")) draft = new NetworkDraft(current);
-            var currentCards = Split(0, 250, 16);
-            currentCards.Children.Add(AddressCard(current));
-            var identity = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            identity.Children.Add(Fact(T("存储库", "Library"), current.String("name")));
-            identity.Children.Add(Gap(12));
-            string guestAccess = !current.Flag("shared") ? T("仅本机", "Local only")
-                : current.Flag("lan_browse") ? T("免密只读", "Read-only without a key") : T("需要访问密钥", "Access key required");
-            identity.Children.Add(Fact(T("访客权限", "Guest access"), guestAccess));
-            Add(currentCards, WrapCard(identity), 0, 2);
-            content.Children.Add(currentCards); content.Children.Add(Gap(16));
-
+            content.Children.Add(AddressCard(current));
+            content.Children.Add(Gap(8));
+            content.Children.Add(Truncated(current.String("name")+"   ·   "+Permission(current),13));
+            content.Children.Add(Gap(12));
             var form = new StackPanel();
-            form.Children.Add(Text(T("访问配置", "Access configuration"), 17, Black, true));
+            form.Children.Add(Text(T("访问权限", "Access"), 15, Black, true));
             form.Children.Add(Gap(8));
             var lan = Toggle(T("允许局域网设备访问", "Allow local network access"),
-                T("开启后，同一网络中的设备可连接这座存储库。", "Devices on this network can connect to this library."),
+                T("同一网络中的设备可以访问览库。", "Devices on this network can reach LAN-COVE."),
                 "network-lan", draft.Shared, form);
             form.Children.Add(Rule());
             var guest = Toggle(T("允许免密浏览", "Allow browsing without a key"),
                 T("访客可浏览和下载。写入需要授权。", "Guests can browse and download. Writing requires permission."),
                 "network-guest", draft.Guest, form);
             form.Children.Add(Gap(10));
-            var fields = Split(0, 160, 12);
+            var fields = Split(0, 92, 10);
             var addressField = new StackPanel();
             addressField.Children.Add(Text(T("监听地址", "Listen address"), 13, Muted));
             addressField.Children.Add(Gap(5));
             var addresses = snapshot.List("interfaces").ToArray();
-            var address = new Button { Height = 38, Style = (Style) FindResource("Action"), HorizontalContentAlignment = HorizontalAlignment.Left };
+            var address = new Button { Height = 34, Style = (Style) FindResource("Action"), HorizontalContentAlignment = HorizontalAlignment.Stretch };
             Identify(address, "network-adapter", T("选择监听地址", "Choose listen address"));
             var menu = Menu(address);
             var portField = new StackPanel();
             var label = Text(T("端口", "Port"), 13, Muted);
             portField.Children.Add(label); portField.Children.Add(Gap(5));
-            var port = new TextBox { Text = draft.Port, Height = 38, MaxLength = 5 };
+            var port = new TextBox { Text = draft.Port, Height = 34, MaxLength = 5 };
             Identify(port, "network-port", T("端口", "Port"));
             System.Windows.Automation.AutomationProperties.SetLabeledBy(port, label);
             portField.Children.Add(port);
@@ -86,13 +79,13 @@ namespace LanCoveSettings
             Add(fields, portField, 0, 2);
             form.Children.Add(fields);
             content.Children.Add(WrapCard(form));
-            content.Children.Add(Gap(15));
+            content.Children.Add(Gap(7));
 
             var buttons = Row();
             buttons.HorizontalAlignment = HorizontalAlignment.Right;
             var note = Text("", 13, Muted);
             note.TextWrapping = TextWrapping.Wrap;
-            var discard = Button(T("撤销草稿", "Discard changes"), "network-discard", () => {
+            var discard = Button(T("放弃更改", "Discard changes"), "network-discard", () => {
                 draft = null; Run(Render);
             });
             var apply = Button(T("应用更改", "Apply changes"), "network-apply", () => Run(async () => {
@@ -111,27 +104,25 @@ namespace LanCoveSettings
                 address.IsEnabled = draft.Shared && addresses.Length > 0;
                 guest.IsEnabled = draft.Shared;
                 var selected = addresses.FirstOrDefault(item => item.String("address") == draft.Host);
-                var addressContent = Row();
                 string value = !draft.Shared ? "127.0.0.1" : selected == null ? T("选择监听地址", "Choose listen address") : NetworkName(selected);
-                addressContent.Children.Add(Text(value, 14));
-                if (draft.Shared && addresses.Length > 0)
-                {
-                    addressContent.Children.Add(Space(10));
-                    addressContent.Children.Add(Symbol("chevron", 14, Black));
-                }
-                address.Content = addressContent;
+                var selectedText = Truncated(value,13);
+                address.Content = Pair(selectedText,Symbol("chevron",12,Muted));
+                foreach (MenuItem item in menu.Items) item.IsChecked = (string)item.Tag == draft.Host;
                 apply.IsEnabled = validPort && validAddress && draft.Changed(current);
                 discard.IsEnabled = draft.Changed(current);
                 note.Text = !validPort ? T("请输入 1 至 65535 之间的端口。", "Enter a port from 1 to 65535.")
                     : !validAddress ? T("请选择在线的局域网地址。", "Choose an available local network address.")
                     : apply.IsEnabled && (draft.Shared != current.Flag("shared") || (draft.Shared && draft.Host != current.String("bind")) || number != current.Integer("port"))
-                    ? T("应用后会重新连接。使用旧地址的访客需要新地址。", "Applying will reconnect the service. Guests may need the new address.")
+                    ? T("应用后访问地址将改为 ", "New address after applying: ") + "http://" + (draft.Shared ? draft.Host : "127.0.0.1") + ":" + number + "/"
                     : "";
+                note.Visibility = note.Text.Length>0 ? Visibility.Visible : Visibility.Collapsed;
             };
             foreach (var item in addresses)
             {
                 string ip = item.String("address");
-                menu.Items.Add(MenuItem(NetworkName(item), () => { draft.Host = ip; update(); }));
+                var option = MenuItem(NetworkName(item), () => { draft.Host = ip; update(); });
+                option.Tag = ip;
+                menu.Items.Add(option);
             }
             lan.Click += delegate {
                 draft.Shared = lan.IsChecked == true;
@@ -155,8 +146,8 @@ namespace LanCoveSettings
             var switchControl = new CheckBox { Style = (Style) FindResource("Switch"), IsChecked = value, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             Identify(switchControl, id, name);
             var row = Split(0, 56, 10);
-            var details = new StackPanel { Margin = new Thickness(0, 9, 0, 9) };
-            details.Children.Add(Text(name, 15, Black, true));
+            var details = new StackPanel { Margin = new Thickness(0, 6, 0, 6) };
+            details.Children.Add(Text(name, 14, Black, true));
             var help = Text(description, 13, Muted);
             help.TextWrapping = TextWrapping.Wrap;
             details.Children.Add(help);
@@ -165,30 +156,22 @@ namespace LanCoveSettings
             return switchControl;
         }
 
-        FrameworkElement Storage(Record data)
+        FrameworkElement Storage(Record data, FrameworkElement work = null)
         {
             var body = Body(T("存储设置", "Storage settings"));
             var write = data.Child("write");
-            var primary = new StackPanel();
-            primary.Children.Add(WithIcon(T("默认写入位置", "Default write location"), "disk", Blue));
-            primary.Children.Add(Gap(11));
-            primary.Children.Add(Truncated(write.String("path"), 15, true));
-            primary.Children.Add(Gap(6));
-            var help = Text(write.Flag("online")
-                ? T("新上传的文件存到这里。已有文件继续从原位置读取。", "New uploads go here. Existing files stay in their original locations.")
-                : T("此位置离线。连接原磁盘或选择其他写入位置后才能上传。", "This location is offline. Connect the drive or choose another write location to upload."),
-                13, write.Flag("online") ? Muted : Attention);
-            help.TextWrapping = TextWrapping.Wrap;
-            primary.Children.Add(help);
-            body.Children.Add(WrapCard(primary)); body.Children.Add(Gap(19));
-
-            var row = Split(0, 192, 10);
-            row.Children.Add(Text(T("存储位置", "Storage locations"), 18, Black, true));
+            body.Children.Add(Truncated(T("操作目录  ","Folder  ") + Current.String("name") + "   ·   " + data.String("root"),13,true));
+            body.Children.Add(Gap(6));
+            if (!write.Flag("online"))
+                body.Children.Add(Text(T("写入位置离线。请连接原磁盘或选择其他位置。", "Upload location offline. Reconnect the drive or choose another location."), 13, Attention));
+            body.Children.Add(Gap(8));
+            var row = Split(0, 145, 8);
+            row.Children.Add(Text(T("存储位置", "Storage locations"), 15, Black, true));
             var add = Button(T("添加位置", "Add location"), "storage-add", () => Navigate("storage-add"), "black", glyph: "folder", iconFirst: true);
             add.HorizontalAlignment = HorizontalAlignment.Right; Add(row, add, 0, 2);
             body.Children.Add(row); body.Children.Add(Gap(9));
-            body.Children.Add(Location(T("存储库内置存储", "Storage inside the library"), data.String("internal_path"),
-                T("跟随存储库", "Part of the library"), null, data.Number("free") >= 0, true, write.String("root_id")));
+            body.Children.Add(Location(T("内置存储", "Built-in storage"), data.String("internal_path"),
+                T("随目录迁移", "Moves with folder"), null, data.Number("free") >= 0, true, write.String("root_id")));
             foreach (Record location in data.List("locations"))
             {
                 body.Children.Add(Gap(7));
@@ -205,33 +188,45 @@ namespace LanCoveSettings
                 body.Children.Add(Location(location.String("name"), location.String("location"), role, location.String("id"),
                     location.Flag("online"), purpose == "managed", write.String("root_id")));
             }
-            body.Children.Add(Gap(20));
-            body.Children.Add(Text(T("整库与维护", "Library maintenance"), 18, Black, true));
-            body.Children.Add(Gap(9));
-            var tools = new WrapPanel();
-            foreach (string kind in new[] { "backup", "migrate", "verify", "cleanup" })
-            {
-                string task = kind;
-                var button = Button(MaintenanceTitle(task), "storage-work-" + task, () => Navigate("storage-work-" + task));
-                button.Margin = new Thickness(0, 0, 8, 8);
-                tools.Children.Add(button);
-            }
-            tools.Children.Insert(1, Button(T("从备份恢复", "Restore backup"), "storage-restore",
-                () => Navigate("storage-restore")));
-            ((Button)tools.Children[1]).Margin = new Thickness(0, 0, 8, 8);
-            body.Children.Add(tools);
+            body.Children.Add(Gap(8));
+            body.Children.Add(Text(T("备份与迁移","Backup and migration"),15,Black,true));
+            body.Children.Add(Gap(6));
+            var transfers=new StackPanel();
+            transfers.Children.Add(Entry(T("备份目录","Back up folder"),T("生成 ZIP，外部原件需单独备份","Create a ZIP. Back up external originals separately."),"backup","storage-work-backup","storage-work-backup"));
+            if (screen == "storage-work-backup") transfers.Children.Add(work);
+            transfers.Children.Add(Rule());
+            transfers.Children.Add(Entry(T("从备份恢复","Restore backup"),T("恢复到新目录，保留现有文件","Restore into a new folder without overwriting existing files."),"restore","storage-restore","storage-restore"));
+            transfers.Children.Add(Rule());
+            transfers.Children.Add(Entry(T("迁移目录","Move folder"),T("复制并校验，完成后原目录只读","Copy and verify. The original becomes read-only."),"migrate","storage-work-migrate","storage-work-migrate"));
+            if (screen == "storage-work-migrate") transfers.Children.Add(work);
+            body.Children.Add(Group(transfers)); body.Children.Add(Gap(8));
+            body.Children.Add(Text(T("检查与清理","Maintenance"),15,Black,true));
+            body.Children.Add(Gap(6));
+            var checks = new StackPanel();
+            checks.Children.Add(Entry(MaintenanceTitle("verify"),T("核对已保存文件的校验值","Compare files with their stored checksums."),"verify","storage-work-verify","storage-work-verify"));
+            if (screen == "storage-work-verify") checks.Children.Add(work);
+            checks.Children.Add(Rule());
+            checks.Children.Add(Entry(MaintenanceTitle("cleanup"),T("先计算可释放空间，再确认清理","Review recoverable space before clearing."),"cleanup","storage-work-cleanup","storage-work-cleanup"));
+            if (screen == "storage-work-cleanup") checks.Children.Add(work);
+            body.Children.Add(Group(checks));
             return body;
         }
 
         FrameworkElement Location(string name, string path, string role, string id, bool online, bool writable, string active)
         {
-            var row = Split(0, 195, 12);
+            var row = Split(0, 0, 8);
+            row.ColumnDefinitions[2].Width = GridLength.Auto;
             var details = new StackPanel();
-            details.Children.Add(Truncated(name, 15, true));
+            var summary = Text(role + " · " + (online ? T("可用", "Available") : T("离线", "Offline")), 12, online ? Muted : Attention);
+            var title = new WrapPanel { Orientation = Orientation.Horizontal };
+            var caption = Truncated(name,14,true);
+            caption.Margin=new Thickness(0,0,8,0);
+            title.SizeChanged+=delegate{caption.MaxWidth=Math.Max(1,title.ActualWidth-10);};
+            title.Children.Add(caption);title.Children.Add(summary);
+            details.Children.Add(title);
             details.Children.Add(Gap(3));
             details.Children.Add(Truncated(path.Length > 0 ? path : T("目录待定位", "Folder needs locating"), 13));
-            details.Children.Add(Gap(3));
-            details.Children.Add(Text(role + " · " + (online ? T("可用", "Available") : T("离线", "Offline")), 12, online ? Muted : Attention));
+
             row.Children.Add(details);
             FrameworkElement action = null;
             if (writable && (id ?? "") == active)
@@ -249,7 +244,7 @@ namespace LanCoveSettings
                 action.HorizontalAlignment = HorizontalAlignment.Right; action.VerticalAlignment = VerticalAlignment.Center;
                 Add(row, action, 0, 2);
             }
-            return WrapCard(row);
+            return Group(Inset(row,6));
         }
 
         string formName = "", formArchive = "", formPath = "";
@@ -283,7 +278,7 @@ namespace LanCoveSettings
             form.Children.Add(external);
             form.Children.Add(Text(T("登记已有文件夹。原件继续保存在原处。", "Register an existing folder and keep the originals in place."), 13, Muted));
             form.Children.Add(Gap(15));
-            var chosenPath = new TextBox { Height = 38, Text = formPath };
+            var chosenPath = new TextBox { Height = 34, Text = formPath };
             Identify(chosenPath, "storage-path", T("目录", "Folder"));
             var select = Button(T("选择目录", "Choose folder"), "storage-pick", () => {
                 var path = FolderDialog.Select(this, T("选择存储目录", "Choose storage folder"));
@@ -306,14 +301,14 @@ namespace LanCoveSettings
         FrameworkElement LibraryTask(bool restoring)
         {
             string operation = restoring ? "restore-library" : "create-library";
-            string title = restoring ? T("恢复为独立副本", "Restore as a separate copy") : T("新建存储库", "Create library");
+            string title = restoring ? T("恢复为独立副本", "Restore as a separate copy") : T("新建目录", "New library");
             var body = Body(title);
             var form = new StackPanel();
-            var input = new TextBox { Height = 38, MaxLength = 160, Margin = new Thickness(0, 4, 0, 12), Text = formName };
-            var archive = new TextBox { Height = 38, Text = formArchive };
+            var input = new TextBox { Height = 34, MaxLength = 160, Margin = new Thickness(0, 4, 0, 12), Text = formName };
+            var archive = new TextBox { Height = 34, Text = formArchive };
             if (formPath.Length == 0 && Current.Exists) formPath = Path.GetDirectoryName(Current.String("root")) ?? "";
-            var folder = new TextBox { Height = 38, Text = formPath };
-            Identify(input, "library-task-name", T("存储库名称", "Library name"));
+            var folder = new TextBox { Height = 34, Text = formPath };
+            Identify(input, "library-task-name", T("目录名称", "Library name"));
             Identify(folder, "library-task-parent", T("存放目录", "Destination"));
             Identify(archive, "library-task-zip", T("备份 ZIP", "Backup ZIP"));
             if (restoring)
@@ -328,7 +323,7 @@ namespace LanCoveSettings
                 form.Children.Add(Gap(5));
                 form.Children.Add(PickerRow(archive, selectZip)); form.Children.Add(Gap(12));
             }
-            form.Children.Add(Text(T("存储库名称", "Library name"), 13, Muted));
+            form.Children.Add(Text(T("目录名称", "Library name"), 13, Muted));
             form.Children.Add(input);
             form.Children.Add(Text(T("存放目录", "Destination folder"), 13, Muted));
             form.Children.Add(Gap(5));
@@ -379,10 +374,7 @@ namespace LanCoveSettings
 
         static Grid PickerRow(TextBox field, Button pick)
         {
-            var row = Split(0, 140, 8);
-            row.Children.Add(field);
-            Add(row, pick, 0, 2);
-            return row;
+            return Pair(field,pick,8);
         }
     }
 }
