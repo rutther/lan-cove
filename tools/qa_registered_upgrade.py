@@ -1,4 +1,4 @@
-"""Exercise published Windows installations against an unpublished 1.8.7 Setup.
+"""Exercise published Windows installations against an unpublished 1.8.9 Setup.
 
 Run in a fresh disposable Windows guest. --verify-only never launches an installer.
 """
@@ -24,7 +24,7 @@ from contextlib import closing
 from urllib.request import Request, urlopen
 
 
-TARGET = "1.8.7"
+TARGET = "1.8.9"
 RELEASES = {
     "1.8.6": ("d8f58faea52ce65bc976e7f5ed7cb200f3e67c35b32d40684eaec7d0b6122a51",
               "1cfac3468fb17c612bbeff457affec1d9181e46a7d1090e7c29d4a312bf51bc7"),
