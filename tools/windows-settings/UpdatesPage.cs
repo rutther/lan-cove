@@ -53,7 +53,7 @@ namespace LanCoveSettings
             var topSpace = Gap(0);
             info.Children.Add(topSpace);
             info.Children.Add(illustration);
-            info.Children.Add(Gap(6));
+            info.Children.Add(Gap(14));
             info.Children.Add(title);
             info.Children.Add(Gap(5));
             info.Children.Add(badge);
@@ -93,8 +93,8 @@ namespace LanCoveSettings
             // Fit the illustration and the controls in short viewports before scrolling.
             Action fit = delegate {
                 double height = page.ActualHeight;
-                illustration.Width = illustration.Height = Math.Min(130, Math.Max(64, height - 235));
-                topSpace.Height = Math.Max(0, (height - 340) * 0.40);
+                illustration.Width = illustration.Height = Math.Min(82, Math.Max(48, height - 245));
+                topSpace.Height = Math.Max(0, (height - 307) * 0.40);
             };
             SizeChangedEventHandler resize = delegate { fit(); };
             info.Loaded += delegate { fit(); page.SizeChanged += resize; };

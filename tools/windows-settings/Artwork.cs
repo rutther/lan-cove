@@ -7,31 +7,22 @@ namespace LanCoveSettings
 {
     sealed partial class SettingsWindow
     {
-        // WPF drawings stay sharp at every display scale. Coordinates are in a 64-unit artboard.
+        // Keep strokes and optical margins proportional on a common 24-unit grid.
         sealed class Artwork
         {
             readonly DrawingGroup drawing = new DrawingGroup();
             public Artwork()
             {
                 drawing.Children.Add(new GeometryDrawing(Brushes.Transparent, null,
-                    new RectangleGeometry(new Rect(0, 0, 64, 64))));
+                    new RectangleGeometry(new Rect(0, 0, 24, 24))));
             }
 
-            public void Layer(string outline, string light, string shade = null)
+            public void Path(string data, Brush stroke, Brush fill = null, double width = 1.4)
             {
-                Brush fill = Paint(light);
-                if (shade != null)
-                    fill = new LinearGradientBrush(((SolidColorBrush)fill).Color,
-                        ((SolidColorBrush)Paint(shade)).Color, 70);
-                drawing.Children.Add(new GeometryDrawing(fill, null, Geometry.Parse(outline)));
-            }
-
-            public void Line(string outline, string tint, double weight)
-            {
-                var pen = new Pen(Paint(tint), weight) {
+                Pen pen = stroke == null ? null : new Pen(stroke, width) {
                     StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
                 };
-                drawing.Children.Add(new GeometryDrawing(null,pen,Geometry.Parse(outline)));
+                drawing.Children.Add(new GeometryDrawing(fill, pen, Geometry.Parse(data)));
             }
 
             public Image Finish(double size)
@@ -42,64 +33,60 @@ namespace LanCoveSettings
             }
         }
 
+        static readonly Brush Ink = Paint("#234368"), Tint = Paint("#DBEAFF");
+
         static Image Illustration(string kind, double size)
         {
             var a = new Artwork();
-            const string snow = "#FFFFFF";
             switch (kind)
             {
                 case "folder":
-                case "backup":
-                case "restore":
-                    a.Layer("M4 15 Q4 10 10 10 H24 L30 16 H53 Q59 16 59 22 V48 Q59 53 54 53 H9 Q4 53 4 48Z","#FFCC54","#DC7400");
-                    a.Layer("M10 26 L11 19 H53 V35 H10Z","#FFF9F0","#FFF2D3");
-                    a.Layer("M4 26 Q4 22 9 22 H56 Q61 22 60 27 L57 49 Q56 54 51 54 H11 Q6 54 6 49Z","#FFE67D","#FFAF24");
-                    a.Line("M9 23 H56","#FFF1A4",1.4);
-                    if (kind == "backup") {
-                        a.Layer("M30 34 H62 V52 Q62 57 57 57 H35 Q30 57 30 52Z","#458DFD","#1143CA");
-                        a.Layer("M28 32 Q28 29 31 29 H61 Q64 29 64 32 V36 H28Z","#96DEFF","#579CFF");
-                        a.Line("M42 43 H50",snow,3);
-                    }
-                    if (kind == "restore") {
-                        a.Layer("M46 27 A16 16 0 1 1 45.99 27Z","#40C9FF","#075BDE");
-                        a.Line("M38 42 A8 8 0 1 1 42 50 M38 36 V42 H44",snow,2.9);
-                    }
+                    a.Path("M2 7 Q2 4 4.5 4 H9 L11.5 6.5 H19.5 Q22 6.5 22 9 V17 Q22 20 19 20 H5 Q2 20 2 17Z",Blue,Tint);
+                    a.Path("M2 9 H22",Blue);
                     break;
-                case "disk":
+                case "backup":
+                    a.Path("M3 9 H21 V18 Q21 20.5 18.5 20.5 H5.5 Q3 20.5 3 18Z",Ink);
+                    a.Path("M2 5 Q2 3.5 3.5 3.5 H20.5 Q22 3.5 22 5 V8 Q22 9 21 9 H3 Q2 9 2 8Z",Blue,Tint);
+                    a.Path("M9 13 H15",Blue,null,1.7);
+                    break;
+                case "restore":
+                    a.Path("M3 11 A9 9 0 1 1 5 17",Ink);
+                    a.Path("M3 6 V11 H8",Blue,null,1.7);
+                    a.Path("M12 7.5 V12.5 L15.5 14.5",Blue,null,1.7);
+                    break;
                 case "migrate":
-                    a.Layer("M4 41 L11 16 Q12 12 18 12 H46 Q52 12 53 16 L60 41Z","#B2E6FF","#529CFF");
-                    a.Layer("M4 39 Q4 35 9 35 H55 Q60 35 60 40 V49 Q60 54 55 54 H9 Q4 54 4 49Z","#3474E8","#173DB1");
-                    a.Line("M12 44 H25","#D0F4FF",3);
-                    a.Line("M51 44 H52","#62F7FF",3);
-                    if (kind == "migrate") {
-                        a.Layer("M38 4 A17 17 0 1 1 37.99 4Z","#658BFF","#1942DC");
-                        a.Line("M29 17 H46 L42 13 M47 25 H30 L34 29",snow,2.7);
-                    }
+                    a.Path("M2 7 H20 M15.5 2.5 L20 7 L15.5 11.5",Blue,null,1.7);
+                    a.Path("M22 17 H4 M8.5 12.5 L4 17 L8.5 21.5",Ink,null,1.7);
                     break;
                 case "verify":
-                    a.Layer("M32 3 Q43 10 57 12 V29 Q56 49 32 61 Q8 49 7 29 V12 Q21 10 32 3Z","#55D5FF","#1253D4");
-                    a.Layer("M32 3 Q43 10 57 12 V29 Q56 49 32 61Z","#154EF2","#112DAD");
-                    a.Line("M19 31 L28 40 L45 22",snow,5);
+                    a.Path("M12 2 Q16 4.4 20 5 V11 Q20 18.5 12 22 Q4 18.5 4 11 V5 Q8 4.4 12 2 Z",Ink,Tint);
+                    a.Path("M8.2 11.7 L11 14.5 L16 9.5",Blue,null,1.8);
                     break;
                 case "cleanup":
-                    a.Layer("M24 20 Q29 14 35 19 L56 35 Q61 39 56 45 L45 58 H20 L6 47 Q3 44 6 40Z","#FFAD85","#F45244");
-                    a.Layer("M6 40 L15 30 L41 51 L35 58 H20 L6 47 Q3 44 6 40Z","#8CDFFF","#327AF6");
-                    a.Layer("M46 2 Q47 12 56 13 Q47 14 46 24 Q45 14 36 13 Q45 12 46 2 M58 16 Q59 21 64 22 Q59 23 58 28 Q57 23 52 22 Q57 21 58 16","#FFCF49","#FF8D17");
+                    a.Path("M4 17 Q2.5 15.5 4 14 L13 4 Q14.5 2.5 16 4 L21 8.5 Q22.5 10 21 11.5 L12.7 20.5 H8Z",Ink);
+                    a.Path("M4 17 Q2.5 15.5 4 14 L7 10.7 L15.5 18 L13 20.5 H8Z",Blue,Tint);
+                    a.Path("M12 20.5 H22",Blue);
+                    break;
+                case "disk":
+                    a.Path("M2.4 14 L5 5.5 Q5.4 4 7 4 H17 Q18.6 4 19 5.5 L21.6 14",Ink);
+                    a.Path("M5 12.5 H19 Q22 12.5 22 15.5 V17 Q22 20 19 20 H5 Q2 20 2 17 V15.5 Q2 12.5 5 12.5Z",Ink,Tint);
+                    a.Path("M6 16.2 H10 M18 16.2 H18.1",Blue,null,1.8);
                     break;
                 case "cube":
-                    a.Layer("M32 3 L59 18 L32 34 L5 18Z","#FFC45C","#FF8A32");
-                    a.Layer("M5 18 L32 34 V62 L5 46Z","#FFAA42","#FA6427");
-                    a.Layer("M59 18 L32 34 V62 L59 46Z","#FF7323","#D83911");
-                    a.Line("M19 11 L45 26 V40","#FFF0B3",3);
+                    a.Path("M12 2 L21 7 L12 12 L3 7Z",null,Tint);
+                    a.Path("M12 2 L21 7 V17 L12 22 L3 17 V7Z",Ink);
+                    a.Path("M3 7 L12 12 L21 7 M12 12 V22",Blue);
                     break;
                 case "globe":
-                    a.Layer("M32 4 A28 28 0 1 1 31.99 4Z","#56DCFF","#0041D8");
-                    a.Line("M5 32 H59 M32 5 C15 16 15 48 32 59 C49 48 49 16 32 5 M11 15 Q32 27 53 15 M11 49 Q32 37 53 49","#D6FAFF",2.5);
+                    a.Path("M12 2 C5.8 6 5.8 18 12 22 C18.2 18 18.2 6 12 2Z",Blue,Tint);
+                    a.Path("M2 12 H22",Blue);
+                    a.Path("M12 2 A10 10 0 1 1 11.99 2Z",Ink);
                     break;
-                default:
-                    a.Layer("M32 4 A28 28 0 1 1 31.99 4Z","#43CFFF","#163EF2");
-                    a.Line("M32 47 V17 L19 30 M32 17 L45 30",snow,5);
+                case "refresh":
+                    a.Path("M3 10 A9.2 9.2 0 0 1 20 7 L20.8 9 M20.8 4 V9 H15.8",Blue,null,1.65);
+                    a.Path("M21 14 A9.2 9.2 0 0 1 4 17 L3.2 15 M3.2 20 V15 H8.2",Ink,null,1.65);
                     break;
+                default: throw new ArgumentOutOfRangeException("kind");
             }
             return a.Finish(size);
         }
@@ -107,26 +94,21 @@ namespace LanCoveSettings
         static Image ReleaseArt(string state)
         {
             var a = new Artwork();
-            a.Layer("M32 6 A26 26 0 1 1 31.99 6Z","#E2F3FF","#FBFDFF");
-            a.Layer("M7 42 Q6 40 9 39 L30 30 Q32 29 34 30 L55 39 Q58 40 57 42 V44 Q57 45 55 46 L34 55 Q32 56 30 55 L9 46 Q7 45 7 44Z","#448FFF","#1338CD");
-            a.Layer("M8 40 L32 30 L56 40 L32 51Z","#72E5FF","#2877FF");
-            a.Layer("M7 34 Q6 32 9 31 L30 22 Q32 21 34 22 L55 31 Q58 32 57 34 V36 Q57 37 55 38 L34 47 Q32 48 30 47 L9 38 Q7 37 7 36Z","#A9ECFFFF","#982F80FF");
-            a.Line("M8 34 L32 44 L56 34","#D2FFFFFF",0.6);
-            a.Layer("M32 7 A16 16 0 1 1 31.99 7Z","#87DDFF","#0A46CE");
-            a.Layer("M32 8 A15 15 0 1 1 31.99 8Z",state=="error" ? "#FFB94B" : "#45B9FF",
-                state=="error" ? "#DF5019" : "#1436E8");
-            if(state=="current" || state=="verified")
-                a.Line("M24.8 23 L30 28.2 L39.8 17.8","#FFFFFF",3);
-            else if(state=="error")
-                a.Line("M32 15 V25 M32 30 V30.2","#FFFFFF",3);
-            else if(state=="downloading")
-                a.Line("M32 16 V30 L25.5 23.5 M32 30 L38.5 23.5","#FFFFFF",3);
-            else if(state=="checking")
-                a.Line("M30 15 A6 6 0 1 1 29.99 15 M34.5 25.5 L40 31","#FFFFFF",2.6);
-            else a.Line("M32 30 V16 L25.5 22.5 M32 16 L38.5 22.5","#FFFFFF",3);
-            a.Layer("M11 13 Q11 17 15 17 Q11 17 11 21 Q11 17 7 17 Q11 17 11 13 M53 6 Q53 12 59 12 Q53 12 53 18 Q53 12 47 12 Q53 12 53 6","#FFBC2F","#FF8F00");
-            a.Layer("M60 23 A1.4 1.4 0 1 1 59.99 23Z M5 26 A1 1 0 1 1 4.99 26Z","#54BAFF");
-            return a.Finish(130);
+            var accent = state == "error" ? Attention : Blue;
+            a.Path("M20.7 9 A9.2 9.2 0 1 0 20.7 15",accent,null,1.05);
+            a.Path("M17.2 8.1 L20.7 9 L21.6 5.5",accent,null,1.05);
+            string mark;
+            switch (state)
+            {
+                case "current":
+                case "verified": mark = "M8.3 12.1 L10.9 14.7 L15.8 9.8"; break;
+                case "error": mark = "M12 7.8 V12.4 M12 15.8 V15.86"; break;
+                case "downloading": mark = "M12 8 V16 M8.6 12.6 L12 16 L15.4 12.6"; break;
+                case "checking": mark = "M11 7.6 A3.4 3.4 0 1 1 10.99 7.6 M13.5 13.5 L16.1 16.1"; break;
+                default: mark = "M12 16 V8 M8.6 11.4 L12 8 L15.4 11.4"; break;
+            }
+            a.Path(mark,accent,null,1.25);
+            return a.Finish(82);
         }
     }
 }

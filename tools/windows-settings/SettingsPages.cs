@@ -161,7 +161,7 @@ namespace LanCoveSettings
             var body = Body(T("存储设置", "Storage settings"));
             var write = data.Child("write");
             var folder = Split(36,0,10);
-            folder.Children.Add(Illustration("folder",35));
+            folder.Children.Add(Illustration("folder",28));
             var name = new StackPanel();
             name.Children.Add(Truncated(Current.String("name"),15));
             var directory = Truncated(data.String("root"),12);

@@ -26,7 +26,7 @@ namespace LanCoveSettings
                 bool busy = state.Flag("busy"), installed = state.Flag("installed");
                 string error = state.String("error"), done = state.String("done");
                 var head = new WrapPanel();
-                head.Children.Add(Illustration("cube",48));
+                head.Children.Add(Illustration("cube",34));
                 head.Children.Add(Space(12));
                 head.Children.Add(Text("Blender " + state.String("version"), 17, Black));
                 head.Children.Add(Space(12));

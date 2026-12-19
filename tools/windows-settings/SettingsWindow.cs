@@ -302,17 +302,17 @@ namespace LanCoveSettings
             button.Height = double.NaN;
             button.HorizontalAlignment = button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             button.VerticalAlignment = VerticalAlignment.Stretch;
-            button.Padding = vertical ? new Thickness(6,11,6,12) : new Thickness(11,12,10,12);
+            button.Padding = vertical ? new Thickness(6,15,6,13) : new Thickness(11,12,10,12);
             button.Tag = "entry";
             button.BorderBrush = Hairline;
             var label = new StackPanel();
             var name = Text(title, 14);
             var sub = Text(detail, 12, Muted);
-            var art = Illustration(icon, vertical ? 39 : 34);
+            var art = Illustration(icon, vertical ? 32 : 28);
             if (vertical)
             {
                 label.Children.Add(art);
-                label.Children.Add(Gap(6));
+                label.Children.Add(Gap(8));
                 name.TextAlignment = sub.TextAlignment = TextAlignment.Center;
                 button.Content = label;
             }

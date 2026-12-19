@@ -26,7 +26,7 @@ namespace LanCoveSettings
             Func<Task<Record>> read = () => pipe.Request("storage-work-status", new { instance_id = instance, kind = kind });
             Record live = await read();
             var panel = new StackPanel();
-            panel.Children.Add(Illustration(kind,52));
+            panel.Children.Add(Illustration(kind,38));
             panel.Children.Add(Gap(10));
             panel.Children.Add(Truncated(Current.String("name")+"  ·  "+Current.String("root"),13,true));
             panel.Children.Add(Gap(8));
