@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 
@@ -45,7 +46,11 @@ namespace LanCoveSettings
             english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
             Title = T("览库 · 设置", "LAN-COVE settings");
             FitDisplay(VisualTreeHelper.GetDpi(this).DpiScaleX, true);
-            SourceInitialized += delegate { FitDisplay(VisualTreeHelper.GetDpi(this).DpiScaleX, true); };
+            SourceInitialized += delegate {
+                FitDisplay(VisualTreeHelper.GetDpi(this).DpiScaleX, true);
+                var source = PresentationSource.FromVisual(this) as HwndSource;
+                if (source != null) source.AddHook(DriveChange);
+            };
             DpiChanged += (sender, args) => FitDisplay(args.NewDpi.DpiScaleX, false);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = White;
@@ -173,6 +178,22 @@ namespace LanCoveSettings
                 ChangeSnapshot(await pipe.Request("language", new { language = language }));
                 if (screen == "libraries") await Refresh(); else await Render();
             });
+        }
+
+        int driveChange;
+        IntPtr DriveChange(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            // WM_DEVICECHANGE, DBT_DEVICEARRIVAL or DBT_DEVICEREMOVECOMPLETE.
+            if (message == 0x219 && lParam != IntPtr.Zero && (wParam.ToInt64() == 0x8000 || wParam.ToInt64() == 0x8004))
+                RefreshDrives(++driveChange);
+            return IntPtr.Zero;
+        }
+
+        async void RefreshDrives(int request)
+        {
+            await Task.Delay(800);
+            if (!closed && request == driveChange && !working && (screen == "home" || screen == "libraries"))
+                Run(Refresh);
         }
 
         async Task Refresh()

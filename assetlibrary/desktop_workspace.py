@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import __version__, BUILD, REVISION, COMMIT, known_libraries, local_catalogs, maintenance, storage
 from .library import Problem
+from .desktop_service import NETWORK_NOTICE, PENDING_NOTICE
 
 LOG = logging.getLogger(__name__)
 
@@ -57,9 +58,16 @@ class DesktopWorkspace:
             if library_counts:
                 record.update(summary)
             records.append(record)
+        notice = getattr(service, "startup_notice", "")
+        if current is None:
+            warning = self.notice()
+        elif notice in (NETWORK_NOTICE, PENDING_NOTICE) or (notice and any(not item["available"] for item in records)):
+            warning = self.preference.text(notice)
+        else:
+            warning = ""
         return {"version": __version__, "revision": REVISION, "build_number": str(BUILD), "build_commit": COMMIT, "language": self.preference.language, "current": current,
                 "libraries": records, "interfaces": self.interfaces(),
-                "warning": service.bookmark_error or (self.notice() if current is None else "")}
+                "warning": service.bookmark_error or warning}
 
     def storage(self, request):
         lib = self.require_library(request)

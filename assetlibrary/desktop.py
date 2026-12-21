@@ -19,7 +19,7 @@ from .backup import restore
 from .cli import app_home
 from .desktop_language import LanguagePreference
 from .desktop_native import NativeSettings
-from .desktop_service import DesktopService, check_remembered, read_identity, startup_library
+from .desktop_service import DesktopService, check_remembered, read_identity
 from .desktop_workspace import DesktopWorkspace
 from .library import Problem
 
@@ -187,20 +187,6 @@ def run(background=False):
     updater.desktop = True
     updater.language_preferences = preference
     service = DesktopService(home / "desktop.json", updater)
-    def load_startup_target():
-        pending = updater.profile_receipt(home / "Library", "", 0)
-        if pending.is_file():
-            record = json.loads(pending.read_text(encoding="utf8"))
-            if record.get("status") == "pending" and updater.matches_install(record):
-                root = Path(record["root"])
-                launch = record["launch"]
-                settings = dict(record["identity"], root=str(root), bind=launch["host"], port=launch["port"],
-                                shared=launch["shared"], lan_browse=launch["lan_browse"])
-                updater.bind_library(root, launch["host"], launch["port"], launch["shared"], launch["lan_browse"])
-                check_remembered(root, record["identity"])
-                return root, settings
-        return startup_library(home)
-
     initial = home / "Library"
     startup_attempted = False
     assistant_refresh_pending = False
@@ -956,6 +942,11 @@ def run(background=False):
             if native_job.get("state") == "working":
                 native_job.update(state="failed" if error else "complete", path=str(dest),
                                   error=tr(error) if error else "", warning=tr(warning) if warning else "")
+                if not error and not service.running:
+                    try:
+                        native_open({"path": str(dest), "instance_id": identity["instance_id"]})
+                    except (ValueError, OSError, Problem, sqlite3.Error) as exc:
+                        native_job.update(state="failed", error=tr(str(exc)))
                 reset(scope="library")
             elif error:
                 changed("恢复失败" if restoring else "创建失败"); show(); messagebox.showerror(tr("无法恢复备份" if restoring else "创建失败"), tr(error), parent=win)
@@ -1018,30 +1009,17 @@ def run(background=False):
         nonlocal initial, startup_attempted
         startup_attempted = True
         try:
-            if retry and service.running:
+            if retry and service.running and updater.recovery_error:
                 record = json.loads(updater.receipt_path.read_text(encoding="utf8"))
                 service.retry_update(record)
                 sync_status()
                 return
-
-            initial, settings = load_startup_target()
-            if retry:
-                check_remembered(initial, settings)
-            current_ips = lan_ips()
-            ips[:] = current_ips
+            ips[:] = lan_ips()
             render_adapters()
-            shared = bool(settings.get("shared")) and settings.get("bind") in ips
-            offline = bool(settings.get("shared")) and not shared
-            port = settings.get("port", 8786)
-            if type(port) != int or not 1 <= port <= 65535:
-                port = 8786
-            service.activate(initial, shared, settings["bind"] if shared else "127.0.0.1",
-                             remember=not offline, user_opened=False, preferred_port=port,
-                             lan_browse=settings.get("lan_browse", True) is True, strict_port=retry)
+            initial = service.start_desktop(ips)
             sync_status()
-            reset()
-            if offline:
-                changed("原共享地址已离线；本次仅供本机访问。")
+            reset(service.startup_notice or None)
+            if service.startup_notice and not background:
                 show()
         except Exception as exc:
             error = str(exc)

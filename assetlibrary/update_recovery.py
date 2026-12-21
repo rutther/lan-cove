@@ -81,11 +81,28 @@ def legacy_desktop_checkpoint(home, install, previous, old_version, current):
     preferences = home/"desktop.json"
     if not preferences.is_file():
         return
-    saved=json.loads(preferences.read_text(encoding="utf8"))
-    root=Path(saved["root"]).resolve()
-    actual=identity(root)
-    if any(saved.get(k) and saved[k]!=actual[k] for k in ("library_id","instance_id")):
-        raise ValueError("原存储库的位置或身份发生变化，请检查 "+str(root))
+    # A stale shortcut is not a live database. Retain the previous executable
+    # even when there is no source for a checkpoint. Never touch a replacement.
+    from . import known_libraries
+    try:
+        saved = json.loads(preferences.read_text(encoding="utf-8-sig"))
+        if (not isinstance(saved, dict) or not isinstance(saved.get("root"), str)
+                or not Path(saved["root"]).is_absolute()):
+            raise ValueError
+        root = Path(saved["root"]).resolve()
+        remembered = known_libraries.at_path(home, root)
+        if not remembered:
+            raise ValueError
+        actual = identity(root)
+        if any(row.get(k) and row[k] != actual[k]
+               for row in (saved, remembered) for k in ("library_id", "instance_id")):
+            raise ValueError
+    except (OSError, ValueError, TypeError, sqlite3.Error):
+        previous_dir = home / "updates"
+        previous_dir.mkdir(parents=True, exist_ok=True)
+        retained = Path(tempfile.mkdtemp(prefix="previous-", dir=previous_dir))
+        shutil.copy2(previous, retained / "AssetTeam.exe")
+        return
     home_updates=home/"updates"
     home_updates.mkdir(parents=True,exist_ok=True)
     folder=Path(tempfile.mkdtemp(prefix=f"{current}-",dir=home_updates))

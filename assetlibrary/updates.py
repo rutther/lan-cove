@@ -244,6 +244,7 @@ class Updater:
         self.draining = False
         self.last_install = self.read_install()
         self.checkpoint = None
+        self.deferred_root = None
         self.recovery_error = ""
         self.recovering = False
         self.desktop = False
@@ -269,12 +270,42 @@ class Updater:
                 and (not record.get("to_build") or record["to_build"] == self.build)
                 and (not record.get("to_commit") or record["to_commit"] == COMMIT))
 
-    def bind_library(self, root, host, port, shared, lan_browse):
+    def desktop_receipt(self):
+        """Broken launch metadata must not prevent an independent desktop startup."""
+        path = self.profile_receipt(self.home / "Library", "", 0)
+        try:
+            record = json.loads(path.read_text(encoding="utf-8-sig"))
+            if not isinstance(record, dict) or record.get("status") not in ("pending", "verified"):
+                raise ValueError
+            if record.get("status") == "pending" and self.matches_install(record):
+                launch, identity = record["launch"], record["identity"]
+                if (not isinstance(record["root"], str) or not Path(record["root"]).is_absolute()
+                        or "\x00" in record["root"] or not isinstance(launch, dict)
+                        or not isinstance(launch.get("host"), str) or type(launch.get("port")) is not int
+                        or not isinstance(identity, dict) or not identity.get("library_id")
+                        or not identity.get("instance_id") or not isinstance(record["checkpoint"], str)
+                        or Path(record["checkpoint"]).parent.resolve() != (self.home/"updates").resolve()):
+                    raise ValueError
+            return record
+        except FileNotFoundError:
+            return {}
+        except (ValueError, TypeError, KeyError, OSError, RuntimeError):
+            self.last_install = "无法读取上次更新记录，未确认原存储库。"
+            return {}
+
+    def desktop_pending(self):
+        record = self.desktop_receipt()
+        if record.get("status") == "pending" and self.matches_install(record):
+            return record
+        return None
+
+    def bind_library(self, root, host, port, shared, lan_browse, *, independent=False):
         root = Path(root).resolve()
         self.launch = dict(root=str(root),host=host,port=port,shared=shared,lan_browse=lan_browse,desktop=self.desktop)
         # A desktop installation remembers one active library. Project servers are independent.
         self.receipt_path = self.profile_receipt(root,host,port)
         self.checkpoint = None
+        self.deferred_root = None
         self.recovery_error = ""
         self.remember_path = None
         if self.base and not self.desktop:
@@ -292,7 +323,22 @@ class Updater:
             self.adopt_linux_checkpoint(root)
             if not self.receipt_path.is_file():
                 return
-        record = json.loads(self.receipt_path.read_text(encoding="utf8"))
+        if self.desktop:
+            record = self.desktop_receipt()
+            if not record:
+                return
+            if record.get("status") == "pending" and self.matches_install(record):
+                original = Path(record["root"])
+                # The receipt belongs to the old directory only. Do not validate,
+                # complete or overwrite it on behalf of a different directory.
+                if independent and original.resolve() != root:
+                    self.deferred_root = original.resolve()
+                    self.last_install = "已启动其他目录，更新前的存储库仍待核对。"
+                    self.state = "idle"
+                    self.message = ""
+                    return
+        else:
+            record = json.loads(self.receipt_path.read_text(encoding="utf8"))
         self.task_id = record.get("task_id", "")
         if record.get("status")=="verified":
             if self.remember_path and self.remember_path.exists():

@@ -222,7 +222,7 @@ def exercise(args, evidence):
     port = 8786
     with socket.socket() as endpoint:
         endpoint.bind(("127.0.0.1", port))
-    if old not in ("1.8.5", "1.8.6", "1.8.7", "1.8.9", qa.TARGET):
+    if old not in ("1.8.5", "1.8.6", "1.8.7", "1.8.9", "1.8.10", qa.TARGET):
         establish_legacy_selection(exe, library, port, old)
     others = {}
     offline = workspace / "Offline Library"

@@ -29,7 +29,7 @@ def _identity(row):
 
 
 def _absolute(value):
-    return isinstance(value, str) and bool(value) and Path(value).is_absolute()
+    return isinstance(value, str) and bool(value) and "\x00" not in value and Path(value).is_absolute()
 
 
 def _network(row):
@@ -139,7 +139,7 @@ def _legacy(home):
             # Earlier desktop settings can contain a location alone. Preserve it even
             # when a removable drive is absent. Validate any saved IDs at actual open time.
             record = {k: row.get(k) or "" for k in ID}
-            record["name"] = row.get("name") or Path(root).name or root
+            record["name"] = (row.get("name") if isinstance(row.get("name"), str) else "") or Path(root).name or root
             rows.append((_key(root), root, record, used, origin, network))
             continue
         elif path.name.startswith("update-") or path.name in ("last-update.json", "checkpoint.json"):
@@ -341,6 +341,23 @@ def remember(home, root, identity, *, opened=True, source="desktop", network=Non
              time.time_ns() if opened else 0, source, json.dumps(_network(network or {})), network is not None or source == "serve"))
         if (prior and prior[0]) or before != db.execute("SELECT * FROM libraries WHERE key=?", (key,)).fetchone():
             directory_history.mark(db, key)
+
+
+def reserve_local(home, name):
+    """Reserve a fresh sibling. Removed roots also stay reserved across reinstalls."""
+    with _catalog(home) as db:
+        reserved = {r[0] for r in db.execute("SELECT key FROM libraries")}
+    number = 1
+    while True:
+        path = home / (name if number == 1 else f"{name}-{number}")
+        number += 1
+        if _key(path) in reserved:
+            continue
+        try:
+            path.mkdir()
+        except FileExistsError:
+            continue
+        return path
 
 
 def forget(home, root):

@@ -1,4 +1,4 @@
-"""Exercise published Windows installations against an unpublished 1.8.10 Setup.
+"""Exercise published Windows installations against an unpublished 1.8.11 Setup.
 
 Run in a fresh disposable Windows guest. --verify-only never launches an installer.
 """
@@ -24,8 +24,10 @@ from contextlib import closing
 from urllib.request import Request, urlopen
 
 
-TARGET = "1.8.10"
+TARGET = "1.8.11"
 RELEASES = {
+    "1.8.10": ("1dc0d5d021a82a2e3b4cbe64a6f398ff897b6bb347b2235f098ab4baf9a4eaaa",
+               "0d62ea1ae30bad90956d8047d560d963bdd7b8cb3462562f15660aa23f63e6b0"),
     "1.8.9": ("bb48fc02535d62361af708f5e4729fce885fcffb367df540d7a251aac51a30a8",
               "1540a0151d8ade8a4c4dd2177455a888d18fc5342a315665508b6ba5b7bb434e"),
     "1.8.7": ("1534fdf33ad57256e6269065c7c29095a6ed26ddb6165a6bf585e82769e54162",
@@ -45,6 +47,7 @@ RELEASES = {
 }
 REG = r"Software\AssetTeam\Installer"
 SERVER_BUNDLES = {
+    "1.8.10": "98de7c90557467467480d3c052518510ca849852b8fba19640f4b8379990b5d4",
     "1.8.9": "59009c2fcb7c12c9536e521c2b3d389f225fba00a3711da9471deaeef46c4f4a",
     "1.8.7": "9d8fa3db37fe6f9705cc205be9aadc12d72070cbb13d0b873a0b0f8450484d17",
     "1.8.6": "4859b9cdd18c63fad35abe20b585b71f1cd49fc2e5c96a174884e3b1d0f2ff46",
@@ -84,7 +87,7 @@ def registration():
 
 
 def product_state(version):
-    revision = {"1.8.1": "-r2", "1.8.7": "-build-3", "1.8.9": "-build-18"}.get(version, "")
+    revision = {"1.8.1": "-r2", "1.8.7": "-build-3", "1.8.9": "-build-18", "1.8.10": "-build-19"}.get(version, "")
     if version == TARGET:
         revision = "-build-" + str(runpy.run_path(str(Path(__file__).resolve().parents[1] / "assetlibrary" / "_build.py"))["BUILD"])
     product = uuid.uuid5(uuid.NAMESPACE_URL, "urn:asset-team:product-" + version + revision)
@@ -439,7 +442,7 @@ def run(args, evidence):
         stop_fixture(otherport, other, old, exe)
     def start_update():
         return handoff(args.candidate, evidence["candidate_sha256"], old, primary, exe, mainport, desktop)
-    if old in ("1.8.4", "1.8.5", "1.8.6", "1.8.7", "1.8.9"):
+    if old in ("1.8.4", "1.8.5", "1.8.6", "1.8.7", "1.8.9", "1.8.10"):
         # Test the published preflight inside the real primary process; its own
         # one-file parent/child PIDs must be distinguished from the other service.
         def live_check():

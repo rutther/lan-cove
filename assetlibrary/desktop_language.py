@@ -10,6 +10,9 @@ from .error_messages import error_message
 LANGUAGES = ("zh-CN", "en")
 
 ENGLISH = {
+    "已启用本机存储。更新前的目录仍待核对，原文件已保留。": "Local storage is ready. The previous folder still needs verification. Original files are preserved.",
+    "原目录暂不可用，已打开其他目录。原目录恢复后会重新显示。": "Another folder is open. Your previous folder will reappear when available.",
+    "已启用本机存储。旧目录恢复后会自动显示，原文件不会被覆盖。": "Local storage is ready. Previous folders will reappear when available. Original files are preserved.",
     "请先处理已有作业。": "Complete or cancel the existing operation first.",
     "作业状态已变化，请重新检查。": "The operation changed. Check its status again.",
     "请等待存储作业完成，或先暂停作业。": "Wait for the storage operation to finish or pause it first.",

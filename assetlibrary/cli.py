@@ -35,7 +35,7 @@ def app_home():
     return Path(os.environ.get("XDG_DATA_HOME",Path.home()/".local"/"share"))/"asset-team"
 
 
-def make_server(root,host,port,shared,*,lan_browse=False,updater=None,activity_tracker=None):
+def make_server(root,host,port,shared,*,lan_browse=False,updater=None,activity_tracker=None,independent=False):
     try:
         ip=ipaddress.ip_address(host)
     except ValueError:
@@ -45,7 +45,7 @@ def make_server(root,host,port,shared,*,lan_browse=False,updater=None,activity_t
     if not 0<=port<=65535:
         raise Problem("端口须在 0 至 65535 之间。")
     if updater:
-        updater.bind_library(root,host,port,shared,lan_browse)
+        updater.bind_library(root,host,port,shared,lan_browse,independent=independent)
     app=create_app(root,shared=shared,host=host,lan_browse=lan_browse,updater=updater)
     if activity_tracker is not None:
         app.wsgi_app = activity_tracker.middleware(app.wsgi_app)
